@@ -1,0 +1,114 @@
+{
+  "label": "new",
+  "round": 2,
+  "exe": "D:\\Qiuizi\\project\\Quire\\target\\release\\quire.exe",
+  "profile": "D:\\Qiuizi\\project\\Quire\\verification\\daynight-v1\\profiles\\bench-new-r2",
+  "port": 9372,
+  "timestamps": {
+    "connectMs": 5568,
+    "domReadyMs": 6030,
+    "firstBitmapMs": 6194
+  },
+  "memory": {
+    "initial": {
+      "wsMiB": 702.5,
+      "privateMiB": 421.9,
+      "quireCount": 1,
+      "webviewCount": 6,
+      "pids": [
+        66276,
+        6816,
+        71784,
+        72848,
+        53416,
+        55144,
+        44000
+      ]
+    },
+    "after": {
+      "wsMiB": 1205.5,
+      "privateMiB": 836.1,
+      "quireCount": 1,
+      "webviewCount": 6,
+      "pids": [
+        66276,
+        6816,
+        71784,
+        72848,
+        53416,
+        55144,
+        44000
+      ]
+    },
+    "idle30s": {
+      "wsMiB": 811.9,
+      "privateMiB": 488,
+      "quireCount": 1,
+      "webviewCount": 6,
+      "pids": [
+        66276,
+        6816,
+        71784,
+        72848,
+        53416,
+        55144,
+        44000
+      ]
+    },
+    "peak": {
+      "wsMiB": 1205.5,
+      "privateMiB": 836.1
+    }
+  },
+  "started": {
+    "pid": 66276,
+    "exe": "D:\\Qiuizi\\project\\Quire\\target\\release\\quire.exe",
+    "profile": "D:\\Qiuizi\\project\\Quire\\verification\\daynight-v1\\profiles\\bench-new-r2",
+    "port": 9372,
+    "startedAt": "2026-12-27T01:24:16.3256248+08:00",
+    "files": [
+      "D:\\Qiuizi\\project\\Quire\\verification\\daynight-v1\\data\\bench-200.pdf"
+    ]
+  },
+  "info": {
+    "w": 1320,
+    "h": 860,
+    "dpr": 2,
+    "pages": 200,
+    "zoom": "121%"
+  },
+  "turnMs": [
+    19,
+    33,
+    506,
+    15,
+    124,
+    22,
+    214,
+    32,
+    166,
+    19
+  ],
+  "jumpMs": 320,
+  "zoomPct": "121% -> 133%",
+  "zoomMs": 43,
+  "themeSwitchMs": 293,
+  "themeBefore": "light",
+  "themeAfter": "dark",
+  "switchToBenchMs": [
+    123,
+    109
+  ],
+  "switchToTxtMs": [
+    142,
+    104
+  ],
+  "tabs": [
+    "bench-200.pdf",
+    "utf-8.txt"
+  ],
+  "debugSurfaceGone": {
+    "gone": true
+  },
+  "stopMethod": "stop-quire.ps1 (recorded PID) + verify port closed"
+}

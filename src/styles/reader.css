@@ -1,0 +1,894 @@
+/* ==========================================================================
+   Quire 阅读页：外壳、侧栏目录/书签、工具行、查找栏、正文排版、PDF/Office 视图
+   颜色全部取自 base.css 变量；主题切换只换颜色，不在此复制整套视图。
+   ========================================================================== */
+
+/* ---------------- 外壳 ---------------- */
+
+.reader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+}
+.reader.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.reader.is-active {
+  visibility: visible;
+  z-index: 1;
+}
+
+.main-col {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------------- 侧栏骨架 ---------------- */
+
+.sidebar.reader-side {
+  width: var(--reader-side-w);
+}
+
+.side-tabs {
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 0 16px;
+  height: 50px;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+  z-index: 2;
+}
+.side-tabs [role="tab"] {
+  position: relative;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 0 10px;
+  cursor: pointer;
+}
+.side-tabs [role="tab"][aria-selected="true"] {
+  color: var(--text);
+  font-weight: 600;
+}
+.side-tabs [role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 2px 2px 0 0;
+}
+
+.side-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  position: relative;
+  z-index: 2;
+  /* 上段文字区有不透明底色保护；向下渐隐，让底部湖景露出（湖景自身顶部已渐隐） */
+  background: linear-gradient(
+    180deg,
+    var(--bg-sidebar) 0%,
+    var(--bg-sidebar) 24%,
+    color-mix(in srgb, var(--bg-sidebar) 62%, transparent) 46%,
+    transparent 68%
+  );
+}
+
+.side-empty {
+  padding: 16px 10px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.7;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.side-txt-hint .link-btn {
+  align-self: flex-start;
+}
+
+/* ---------------- 目录树 ---------------- */
+
+.side-outline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  border-radius: 10px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+.side-outline:hover {
+  background: var(--bg-hover);
+}
+.side-outline.side-l1 {
+  height: 40px;
+  padding: 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.side-outline.side-l2 {
+  height: 40px;
+  padding: 0 10px 0 22px;
+  font-size: 14px;
+}
+.side-outline.side-l3 {
+  height: 34px;
+  padding: 0 10px 0 38px;
+  font-size: 13.5px;
+  color: var(--text-2);
+  position: relative;
+}
+.side-outline.side-l3::before {
+  content: "";
+  position: absolute;
+  left: 26px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: var(--line);
+}
+.side-outline .side-caret {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+.side-outline .side-num {
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  min-width: 22px;
+  flex-shrink: 0;
+}
+.side-outline .side-outline-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.side-outline.active {
+  background: var(--bg-active);
+  color: var(--selected-text);
+}
+
+/* PDF 页码列表 */
+.side-page {
+  height: 34px;
+  flex-shrink: 0;
+  text-align: left;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.side-page:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.side-page.active {
+  background: var(--bg-active);
+  color: var(--selected-text);
+  font-weight: 600;
+}
+
+/* ---------------- 书签列表 ---------------- */
+
+.bookmark-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 10px;
+}
+.bookmark-item:hover {
+  background: var(--bg-hover);
+}
+.bm-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.bm-main svg {
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+.bm-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.bm-title {
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bm-sub {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.bookmark-item.is-invalid .bm-sub {
+  color: var(--warn);
+}
+.bm-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.bm-relocate {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.bm-relocate:hover {
+  background: var(--accent-soft);
+}
+
+/* ---------------- 工具 / 面包屑栏 ---------------- */
+
+.docbar {
+  flex-shrink: 0;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 14px 0 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-canvas);
+}
+.docbar-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.doc-crumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.crumb-first {
+  flex-shrink: 0;
+}
+.crumb-sep {
+  color: var(--text-3);
+}
+.crumb-second {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.doc-tools {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.aa-btn {
+  width: 34px;
+  height: 34px;
+  border: none;
+  background: transparent;
+  border-radius: 9px;
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.aa-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* 浮层（偏好 popover / 更多菜单）定位 */
+.popup-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  z-index: 80;
+}
+.popup-panel.align-right {
+  right: 0;
+}
+.popup-panel.align-left {
+  left: 0;
+}
+.aa-popover {
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ---------------- PDF 工具行 ---------------- */
+
+.pdf-tools-row {
+  flex-shrink: 0;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.pdf-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.zoom-pct {
+  min-width: 46px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.page-jump {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.page-input {
+  width: 46px;
+  height: 28px;
+  text-align: center;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: 12.5px;
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.page-total {
+  font-size: 12.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+/* ---------------- 查找栏 ---------------- */
+
+.find-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: var(--bg-strip);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+.find-input {
+  flex: 1;
+  max-width: 320px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-input);
+  color: var(--text);
+  padding: 0 8px;
+  font-size: 13px;
+}
+.find-count {
+  min-width: 64px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------- 提示条 / 编码选择 ---------------- */
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.notice-warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.notice-info {
+  background: var(--accent-soft);
+  color: var(--text-2);
+}
+.enc-select {
+  height: 28px;
+  background: var(--bg-input);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font-size: 12.5px;
+  padding: 0 6px;
+  max-width: 160px;
+}
+
+/* ---------------- 正文容器 ---------------- */
+
+.reader-main.content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+  position: relative;
+  background: var(--bg-canvas);
+}
+.content-pdf {
+  background: var(--pdf-backdrop);
+}
+
+.state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 240px;
+  padding: 36px 28px;
+  color: var(--text-2);
+  font-size: 13.5px;
+  text-align: center;
+  line-height: 1.7;
+}
+.state-card b {
+  color: var(--text);
+  font-size: 15px;
+}
+
+/* ---------------- Markdown 排版 ---------------- */
+
+.prose {
+  max-width: 828px;
+  margin: 0 auto;
+  padding: 30px 40px 96px;
+  color: var(--text);
+  font-size: var(--prose-size, 18px);
+  line-height: var(--prose-lh, 1.8);
+  word-break: break-word;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4,
+.prose h5,
+.prose h6 {
+  line-height: 1.3;
+  scroll-margin-top: 18px;
+}
+.prose h1 {
+  font-size: 40px;
+  font-weight: 750;
+  margin: 0.35em 0 0.7em;
+}
+.prose h2 {
+  font-size: 27px;
+  font-weight: 700;
+  margin: 1.5em 0 0.6em;
+}
+.prose h3 {
+  font-size: 20.5px;
+  font-weight: 650;
+  margin: 1.3em 0 0.5em;
+}
+.prose h4,
+.prose h5,
+.prose h6 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.prose p {
+  margin: 0.9em 0;
+}
+.prose strong {
+  font-weight: 700;
+}
+.prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.prose blockquote {
+  margin: 1em 0;
+  padding: 14px 18px;
+  background: var(--quote-bg);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--quote-line);
+  border-radius: 12px;
+  color: var(--text);
+}
+.prose blockquote p {
+  margin: 0.4em 0;
+}
+.prose ul,
+.prose ol {
+  padding-left: 1.5em;
+  margin: 0.8em 0;
+}
+.prose li {
+  margin: 0.3em 0;
+}
+.prose hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 2em 0;
+}
+.prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+
+/* 表格：无竖线，表头圆角外观，超宽仅表格自身横滚 */
+.prose table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 1.2em 0;
+  font-size: 0.92em;
+  line-height: 1.6;
+  display: block;
+  overflow-x: auto;
+}
+.prose th,
+.prose td {
+  padding: 11px 16px;
+  text-align: left;
+  white-space: nowrap;
+}
+.prose th {
+  background: var(--table-head);
+  font-weight: 600;
+}
+.prose thead th:first-child {
+  border-top-left-radius: 10px;
+}
+.prose thead th:last-child {
+  border-top-right-radius: 10px;
+}
+.prose td {
+  border-bottom: 1px solid var(--table-line);
+}
+.prose tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* 代码 */
+.prose code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--code-bg);
+  color: var(--code-text);
+  padding: 1px 5px;
+  border-radius: 6px;
+}
+.prose pre {
+  background: var(--pre-bg);
+  border: 1px solid var(--pre-border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  overflow-x: auto;
+  font-size: 14px;
+  line-height: 1.65;
+  margin: 1.1em 0;
+}
+.prose pre code {
+  background: none;
+  padding: 0;
+  color: var(--pre-text);
+}
+
+/* 高亮 / 查找命中 */
+mark {
+  background: var(--mark-bg);
+  color: var(--mark-text, inherit);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+mark.find-hit {
+  background: var(--find-hit);
+}
+mark.find-hit.current {
+  background: var(--find-cur-bg);
+  color: var(--find-cur-text);
+}
+
+/* ---------------- 纯文本 ---------------- */
+
+.plain-text {
+  max-width: 828px;
+  margin: 0 auto;
+  padding: 30px 40px 96px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono);
+  font-size: calc(var(--prose-size, 18px) - 3px);
+  line-height: var(--prose-lh, 1.8);
+  color: var(--text);
+  tab-size: 4;
+}
+
+/* ---------------- 远程图片占位 ---------------- */
+
+.remote-img {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 1em 0;
+  color: var(--text-2);
+  font-size: 13px;
+  background: var(--bg-strip);
+}
+.remote-img-text {
+  flex: 1;
+  min-width: 0;
+}
+.remote-img-loaded {
+  display: block;
+  max-width: 100%;
+  border-radius: 10px;
+}
+
+/* ---------------- PDF 视图 ---------------- */
+
+.pdf-stack {
+  width: max-content;
+  min-width: 100%;
+  margin: 0 auto;
+  padding: 24px 28px 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+.pdf-page {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.pdf-sheet {
+  position: relative;
+  background: #fff;
+  border-radius: 4px;
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  color: #374151;
+  flex-shrink: 0;
+}
+.pdf-sheet img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+.pdf-sheet .pdf-stale {
+  position: absolute;
+  inset: 0;
+  opacity: 0.55;
+}
+.pdf-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #6b7280;
+  font-size: 12.5px;
+  text-align: center;
+  padding: 16px;
+}
+.pdf-placeholder .spinner {
+  border-color: rgba(0, 0, 0, 0.15);
+  border-top-color: #6b7280;
+}
+.pdf-unsupported b {
+  color: #374151;
+  font-size: 13.5px;
+}
+.pdf-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px;
+  color: #8a2c2c;
+  font-size: 12.5px;
+  text-align: center;
+}
+.pdf-error .btn {
+  color: #1f2937;
+  background: #f3f4f6;
+  border-color: #d1d5db;
+}
+.pdf-updating {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  background: rgba(20, 21, 26, 0.82);
+  color: #eceef2;
+  font-size: 11.5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+.pdf-page-no {
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+/* ---------------- Office 视图 ---------------- */
+
+.content-docx,
+.content-pptx {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 18px 8px;
+}
+.content-xlsx {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 14px 8px;
+}
+.office-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.office-host {
+  flex: 1;
+  min-height: 0;
+}
+.office-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-2);
+  background: color-mix(in srgb, var(--bg-canvas) 72%, transparent);
+  font-size: 13px;
+}
+
+/* ---------------- 外链确认浮层 ---------------- */
+
+.link-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: min(720px, calc(100% - 32px));
+  background: var(--bg-elev);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: var(--shadow-lg);
+}
+.link-prompt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.link-prompt-text code {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.link-prompt-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ---------------- 窄窗适配 ---------------- */
+
+.sidebar-scrim {
+  display: none;
+}
+
+@media (max-width: 1079px) {
+  .sidebar.reader-side {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 20;
+    box-shadow: var(--shadow-lg);
+  }
+  .sidebar-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: var(--bg-scrim);
+    border: none;
+    z-index: 15;
+    padding: 0;
+  }
+}
+
+@media (max-width: 1020px) {
+  .pdf-tools {
+    gap: 2px;
+  }
+  .seg {
+    padding: 0 6px;
+  }
+}
+
+@media (max-width: 760px) {
+  .prose,
+  .plain-text {
+    padding: 24px 20px 80px;
+  }
+}

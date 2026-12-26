@@ -123,6 +123,16 @@ export const winCtl = {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     await getCurrentWindow().close();
   },
+  /** 同步原生窗口主题（WebView2 默认底色 / 滚动条等）；浏览器预览为空操作。 */
+  async setTheme(theme: "light" | "dark"): Promise<void> {
+    if (!isTauri) return;
+    try {
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      await getCurrentWindow().setTheme(theme);
+    } catch {
+      /* 权限或平台不支持时忽略：页面自身的 data-theme 已生效 */
+    }
+  },
 };
 
 export function kindMeta(kind: string) {
@@ -484,13 +494,20 @@ export const api = {
     return listen("quire:open-files", () => handler());
   },
 
-  /** 监听窗口拖放。 */
-  async onDragDrop(handler: (paths: string[]) => void): Promise<() => void> {
+  /** 监听窗口拖放：onEnter/onLeave 用于落点提示，onDrop 处理真实路径。 */
+  async onDragDrop(
+    handlers: { onDrop: (paths: string[]) => void; onEnter?: () => void; onLeave?: () => void } | ((paths: string[]) => void),
+  ): Promise<() => void> {
     if (!isTauri) return () => {};
+    const h = typeof handlers === "function" ? { onDrop: handlers } : handlers;
     const { getCurrentWebview } = await import("@tauri-apps/api/webview");
     return getCurrentWebview().onDragDropEvent((event) => {
-      if (event.payload.type === "drop" && event.payload.paths.length) {
-        handler(event.payload.paths);
+      const t = event.payload.type;
+      if (t === "enter" || t === "over") h.onEnter?.();
+      else if (t === "leave") h.onLeave?.();
+      else if (t === "drop" && event.payload.paths.length) {
+        h.onLeave?.();
+        h.onDrop(event.payload.paths);
       }
     });
   },

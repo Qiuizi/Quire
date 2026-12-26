@@ -1,9 +1,29 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Quire</title>
+    <script>
+      // 首帧前确定有效主题：跟随系统（默认）/ 显式浅色 / 显式深色。避免浅色启动黑闪或深色启动白闪。
+      (function () {
+        try {
+          var raw = localStorage.getItem("quire.preferences.v1");
+          var pref = raw ? JSON.parse(raw).theme : "system";
+          var dark =
+            pref === "dark" ||
+            (pref !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.dataset.theme = dark ? "dark" : "light";
+          document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        } catch (e) {
+          var dark2 = false;
+          try {
+            dark2 = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          } catch (e2) {}
+          document.documentElement.dataset.theme = dark2 ? "dark" : "light";
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

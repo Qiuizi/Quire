@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -15,7 +16,6 @@ import {
   TEXT_ENCODINGS,
   api,
   errorMessage,
-  formatSize,
   isTauri,
   kindMeta,
 } from "../platform";
@@ -29,18 +29,51 @@ import {
 import { pdfRender } from "../pdf/pdfRender";
 import PdfView from "./PdfView";
 import OfficeView from "./OfficeView";
-import TypeBadge from "../components/TypeBadge";
+import { ReaderTitlebar } from "../components/Titlebar";
+import { SidebarBrand, LakeScene } from "../components/Sidebar";
 import {
   IconArrowLeft,
   IconArrowRight,
+  IconBookmark,
+  IconBookmarkFilled,
+  IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
   IconClose,
+  IconHome,
+  IconList,
   IconMinus,
+  IconMore,
+  IconMoon,
   IconOpenFile,
   IconPlus,
   IconSearch,
   IconSettings,
   IconSidebar,
+  IconStar,
+  IconStarFilled,
+  IconSun,
 } from "../components/icons";
+import {
+  type Bookmark,
+  type BookmarkAnchor,
+  addBookmark,
+  findBookmarkAt,
+  moveBookmark,
+  removeBookmark,
+  useBookmarks,
+} from "../lib/bookmarks";
+import { FONT_SIZE_MAX, FONT_SIZE_MIN, updatePrefs, usePrefs } from "../lib/prefs";
+import { useTheme } from "../lib/theme";
+import { isFavorite, toggleFavorite, useFavorites } from "../lib/favorites";
+import {
+  buildTextThumbFromMarkdown,
+  buildTextThumbFromPlain,
+  downscaleImageUrl,
+  registerImageThumb,
+  registerTextThumb,
+} from "../lib/thumbnails";
+import { PopupShell } from "./Popup";
 
 type Props = {
   tabId: string;
@@ -54,6 +87,15 @@ type Props = {
   onOpenSettings: () => void;
   onToast: (msg: string) => void;
   onProgress: (tabId: string, position: string) => void;
+  tabs: { id: string; name: string; kind: string; path: string }[];
+  activeTabId: string | null;
+  onHome: () => void;
+  onSelectTab: (id: string) => void;
+  onCloseTab: (id: string) => void;
+  onBack: () => void;
+  onForward: () => void;
+  canBack: boolean;
+  canForward: boolean;
 };
 
 /* ------------------------------------------------------------------ */
@@ -165,6 +207,14 @@ function highlightMatches(container: HTMLElement, query: string, limit: number):
   return allMarks;
 }
 
+const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
+
+/** 目录二级项已单独渲染强调色编号（01/02…），标题里自带的同名序号不重复展示。 */
+function stripHeadingNumber(title: string): string {
+  const stripped = title.replace(/^\s*\d{1,2}\s*(?:[.、:：\-–—]\s*|\s+)/, "").trim();
+  return stripped || title;
+}
+
 /* ------------------------------------------------------------------ */
 /* Reader                                                              */
 /* ------------------------------------------------------------------ */
@@ -180,6 +230,15 @@ export default function Reader({
   onOpenSettings,
   onToast,
   onProgress: notifyProgress,
+  tabs,
+  activeTabId,
+  onHome,
+  onSelectTab,
+  onCloseTab,
+  onBack,
+  onForward,
+  canBack,
+  canForward,
 }: Props) {
   const onPresented = useCallback(() => notifyPresented(tabId), [notifyPresented, tabId]);
   const onFailed = useCallback((message: string) => notifyFailed(tabId, message), [notifyFailed, tabId]);
@@ -203,6 +262,15 @@ export default function Reader({
   const txtRef = useRef<HTMLPreElement>(null);
   const pageInputRef = useRef<HTMLInputElement>(null);
   const findInputRef = useRef<HTMLInputElement>(null);
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
+  const aaTriggerRef = useRef<HTMLButtonElement>(null);
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
+
+  /* ---------------- 主题 / 偏好 ---------------- */
+  const { pref, resolved, setPref, toggle } = useTheme();
+  const prefs = usePrefs();
+  useFavorites();
+  const favHere = isFavorite(info.path);
 
   /* ---------------- 侧栏 ---------------- */
   const wideLayout = () => (typeof window === "undefined" ? true : window.innerWidth >= 1080);
@@ -211,11 +279,16 @@ export default function Reader({
     if (kind === "md") return wideLayout();
     return false;
   });
+  const [sideTab, setSideTab] = useState<"outline" | "bookmarks">("outline");
   const sidebarTouchedRef = useRef(false);
   const setSidebar = useCallback((open: boolean, touched = true) => {
     if (touched) sidebarTouchedRef.current = true;
     setSidebarOpen(open);
   }, []);
+  const sideTabRefs = useRef<{ outline: HTMLButtonElement | null; bookmarks: HTMLButtonElement | null }>({
+    outline: null,
+    bookmarks: null,
+  });
 
   /* ---------------- PDF 状态 ---------------- */
   const initialSaved = useMemo(() => loadProgress(info.path), []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -258,6 +331,9 @@ export default function Reader({
   const restoredScrollForRef = useRef<string>("");
   const lastPctRef = useRef(-1);
   const scrollSaveTimerRef = useRef<number | null>(null);
+  const currentFracRef = useRef(0);
+  const currentPageFracRef = useRef(0);
+  const [pct, setPct] = useState(0);
 
   /* ---------------- 查找状态 ---------------- */
   const [findOpen, setFindOpen] = useState(false);
@@ -266,10 +342,18 @@ export default function Reader({
   const [findCount, setFindCount] = useState(0);
   const findMarksRef = useRef<HTMLElement[]>([]);
 
+  /* ---------------- 浮层状态 ---------------- */
+  const [aaOpen, setAaOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  /* ---------------- 书签 ---------------- */
+  const bookmarks = useBookmarks(info.path);
+
   /* ---------------- 每次换快照（doc.docId / nonce）重置 ---------------- */
   useEffect(() => {
     sidebarTouchedRef.current = false;
     setSidebarOpen((isPdf || isMd) && wideLayout());
+    setSideTab("outline");
     setLinkPrompt(null);
     setBlocked(null);
     setFindOpen(false);
@@ -279,6 +363,8 @@ export default function Reader({
     setActiveHeading(null);
     setInitialPage(0);
     setJumpSignal(null);
+    setAaOpen(false);
+    setMoreOpen(false);
     pdfReadyReset();
   }, [doc.docId, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -521,8 +607,8 @@ export default function Reader({
     input.select();
   }, []);
 
-  const submitPageJump = (e: FormEvent) => {
-    e.preventDefault();
+  const submitPageJump = (e?: { preventDefault?: () => void }) => {
+    e?.preventDefault?.();
     const n = Number.parseInt(pageInput.trim(), 10);
     if (Number.isFinite(n) && n >= 1 && n <= total) {
       goToPage(n - 1);
@@ -615,6 +701,13 @@ export default function Reader({
     setActiveHeading(id);
   }, []);
 
+  const scrollToFrac = useCallback((frac: number) => {
+    const root = scrollRef.current;
+    if (!root) return;
+    const f = clamp01(frac);
+    root.scrollTop = f * Math.max(1, root.scrollHeight - root.clientHeight);
+  }, []);
+
   // 内容就绪：恢复上次滚动位置 + 视为“已成功呈现”
   useEffect(() => {
     if (!isMd && !isTxt) return;
@@ -624,6 +717,8 @@ export default function Reader({
     const key = `${doc.docId}:${nonce}`;
     if (restoredScrollForRef.current === key) return;
     restoredScrollForRef.current = key;
+    // 首次呈现时先高亮第一个标题，避免顶部无选中项（随后的滚动会按实际位置校正）
+    if (isMd && md?.outline.length) setActiveHeading((prev) => prev ?? md.outline[0]?.id ?? null);
     const saved = loadProgress(info.path);
     const root = scrollRef.current;
     if (root && saved?.scrollFrac && saved.scrollFrac > 0.005) {
@@ -654,6 +749,13 @@ export default function Reader({
       raf = 0;
       if (isPdf) {
         detectPdfPage();
+        const els = root.querySelectorAll<HTMLElement>(".pdf-page");
+        const el = els[pageRef.current];
+        if (el) {
+          const r = el.getBoundingClientRect();
+          const rr = root.getBoundingClientRect();
+          currentPageFracRef.current = clamp01((rr.top + rr.height / 2 - r.top) / Math.max(1, r.height));
+        }
         return;
       }
       if (!isMd && !isTxt) return;
@@ -675,10 +777,12 @@ export default function Reader({
       }
       const max = Math.max(1, root.scrollHeight - root.clientHeight);
       const frac = Math.min(1, Math.max(0, root.scrollTop / max));
-      const pct = Math.round(frac * 100);
-      if (pct !== lastPctRef.current) {
-        lastPctRef.current = pct;
-        onProgress(`读至 ${pct}%`);
+      currentFracRef.current = frac;
+      const p = Math.round(frac * 100);
+      setPct(p);
+      if (p !== lastPctRef.current) {
+        lastPctRef.current = p;
+        onProgress(`已读 ${p}%`);
       }
       if (scrollSaveTimerRef.current) window.clearTimeout(scrollSaveTimerRef.current);
       scrollSaveTimerRef.current = window.setTimeout(() => {
@@ -696,6 +800,34 @@ export default function Reader({
       if (scrollSaveTimerRef.current) window.clearTimeout(scrollSaveTimerRef.current);
     };
   }, [isPdf, isMd, isTxt, md, detectPdfPage, info.path, onProgress]);
+
+  /* ---------------- 缩略图登记（会话内，不落盘） ---------------- */
+
+  useEffect(() => {
+    if (!isMd || !md) return;
+    registerTextThumb(info.path, doc.docId, buildTextThumbFromMarkdown(md.html, md.outline, info.name));
+  }, [isMd, md, info.path, doc.docId]);
+
+  useEffect(() => {
+    if (!isTxt || txt === null) return;
+    registerTextThumb(info.path, doc.docId, buildTextThumbFromPlain(txt, info.name));
+  }, [isTxt, txt, info.path, doc.docId]);
+
+  // PDF：复用已渲染的第 1 页位图做缩略图，不新建快照、不重新解析。
+  const onPdfPresented = useCallback(() => {
+    onPresented();
+    requestAnimationFrame(() => {
+      const root = scrollRef.current;
+      const img = root?.querySelector<HTMLImageElement>('.pdf-page[data-page="0"] img');
+      const src = img?.src;
+      if (!src) return;
+      downscaleImageUrl(src)
+        .then((u) => {
+          if (u) registerImageThumb(info.path, doc.docId, u);
+        })
+        .catch(() => {});
+    });
+  }, [onPresented, info.path, doc.docId]);
 
   /* ================================================================ */
   /* Markdown 外链确认与点击处理                                         */
@@ -842,10 +974,132 @@ export default function Reader({
   };
 
   /* ================================================================ */
-  /* 快捷键（仅当前激活的标签页响应）                                     */
+  /* 书签：添加 / 移除 / 跳转 / 失效判定                                  */
   /* ================================================================ */
 
-  const hasSidebar = (isPdf && total > 0) || isMd;
+  const activeHeadingTitle = useMemo(
+    () => md?.outline.find((n) => n.id === activeHeading)?.title,
+    [md, activeHeading],
+  );
+
+  const buildCurrentAnchor = useCallback((): { anchor: BookmarkAnchor; title: string } => {
+    if (isPdf) {
+      const pg = pageRef.current;
+      return { anchor: { page: pg, pageFrac: currentPageFracRef.current }, title: `第 ${pg + 1} 页` };
+    }
+    if (isMd) {
+      const headingTitle = activeHeadingTitle ?? undefined;
+      return {
+        anchor: { headingId: activeHeading ?? undefined, headingTitle, scrollFrac: currentFracRef.current },
+        title: headingTitle ?? `读至 ${pct}%`,
+      };
+    }
+    return { anchor: { scrollFrac: currentFracRef.current }, title: `读至 ${pct}%` };
+  }, [isPdf, isMd, activeHeading, activeHeadingTitle, pct]);
+
+  const bookmarkHere = useMemo(() => {
+    if (isOffice) return false;
+    const { anchor } = buildCurrentAnchor();
+    return !!findBookmarkAt(info.path, anchor);
+  }, [isOffice, buildCurrentAnchor, info.path, bookmarks]);
+
+  const onToggleBookmark = () => {
+    if (isOffice) return;
+    const { anchor, title } = buildCurrentAnchor();
+    const existing = findBookmarkAt(info.path, anchor);
+    if (existing) {
+      removeBookmark(info.path, existing.id);
+      onToast("已移除书签");
+    } else {
+      addBookmark(info.path, { title, kind, anchor });
+      onToast("已添加书签 · 可在书签栏查看");
+    }
+  };
+
+  const onToggleFavorite = () => {
+    const added = toggleFavorite({ path: info.path, name: info.name, kind, size: info.size });
+    onToast(added ? "已加入收藏" : "已取消收藏");
+  };
+
+  const sortedBookmarks = useMemo(() => {
+    const list = [...bookmarks];
+    if (isPdf) return list.sort((a, b) => (a.anchor.page ?? 0) - (b.anchor.page ?? 0));
+    if (isMd) {
+      const order = new Map((md?.outline ?? []).map((n, i) => [n.id, i]));
+      return list.sort(
+        (a, b) => (order.get(a.anchor.headingId) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.anchor.headingId) ?? Number.MAX_SAFE_INTEGER),
+      );
+    }
+    return list.sort((a, b) => (a.anchor.scrollFrac ?? 0) - (b.anchor.scrollFrac ?? 0));
+  }, [bookmarks, isPdf, isMd, md]);
+
+  const isBookmarkInvalid = useCallback(
+    (b: Bookmark): boolean => {
+      if (isMd) {
+        if (!b.anchor.headingId) return true;
+        const el = articleRef.current?.querySelector(`#${CSS.escape(b.anchor.headingId)}`);
+        return !el;
+      }
+      if (isTxt) return b.anchor.scrollFrac == null || b.anchor.scrollFrac < 0 || b.anchor.scrollFrac > 1;
+      if (isPdf) return b.anchor.page == null || b.anchor.page < 0 || b.anchor.page >= total;
+      return false;
+    },
+    [isMd, isTxt, isPdf, total],
+  );
+
+  const jumpToBookmark = (b: Bookmark) => {
+    if (isMd) {
+      if (b.anchor.headingId) {
+        const el = articleRef.current?.querySelector(`#${CSS.escape(b.anchor.headingId)}`);
+        if (el) {
+          scrollToAnchor(b.anchor.headingId);
+          return;
+        }
+      }
+      if (b.anchor.scrollFrac != null) scrollToFrac(b.anchor.scrollFrac);
+      return;
+    }
+    if (isTxt) {
+      if (b.anchor.scrollFrac != null) scrollToFrac(b.anchor.scrollFrac);
+      return;
+    }
+    if (isPdf && b.anchor.page != null) {
+      goToPage(b.anchor.page);
+      const frac = b.anchor.pageFrac;
+      if (frac != null) {
+        requestAnimationFrame(() => {
+          const root = scrollRef.current;
+          if (!root) return;
+          const el = root.querySelector<HTMLElement>(`.pdf-page[data-page="${b.anchor.page}"]`);
+          if (!el) return;
+          const r = el.getBoundingClientRect();
+          const rr = root.getBoundingClientRect();
+          const targetTop = r.top - rr.top + root.scrollTop;
+          root.scrollTop = Math.min(
+            Math.max(1, root.scrollHeight - root.clientHeight),
+            Math.max(0, targetTop + frac * r.height - root.clientHeight / 2),
+          );
+        });
+      }
+    }
+  };
+
+  const relocateBookmark = (b: Bookmark) => {
+    const { anchor, title } = buildCurrentAnchor();
+    moveBookmark(info.path, b.id, anchor, title);
+    onToast("书签已更新到当前位置");
+  };
+
+  const openBookmarksPanel = () => {
+    setSideTab("bookmarks");
+    setSidebar(true);
+  };
+
+  /* ================================================================ */
+  /* 侧栏 / 导航开关                                                    */
+  /* ================================================================ */
+
+  const hasSidebar = (isPdf && total > 0) || isMd || isTxt;
   const toggleSidebar = useCallback(() => {
     if (!hasSidebar) return;
     setSidebarOpen((v) => {
@@ -853,6 +1107,42 @@ export default function Reader({
       return !v;
     });
   }, [hasSidebar]);
+
+  const closeAa = useCallback((refocus = true) => {
+    setAaOpen(false);
+    if (refocus) aaTriggerRef.current?.focus();
+  }, []);
+  const closeMore = useCallback((refocus = true) => {
+    setMoreOpen(false);
+    if (refocus) moreTriggerRef.current?.focus();
+  }, []);
+
+  const onSideTabKeyDown = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const next: "outline" | "bookmarks" = sideTab === "outline" ? "bookmarks" : "outline";
+      setSideTab(next);
+      sideTabRefs.current[next]?.focus();
+    }
+  };
+
+  /* ================================================================ */
+  /* 面包屑                                                              */
+  /* ================================================================ */
+
+  const crumb = useMemo((): [string, string] => {
+    if (isPdf) return [meta.cn, total > 0 ? `第 ${page + 1} / ${total} 页` : ""];
+    if (isMd) {
+      const second = activeHeadingTitle ?? md?.outline[0]?.title ?? info.name.replace(/\.[^.]+$/, "");
+      return [meta.cn, stripHeadingNumber(second)];
+    }
+    if (isTxt) return [meta.cn, info.name];
+    return [meta.cn, info.name];
+  }, [isPdf, isMd, isTxt, meta.cn, page, total, activeHeadingTitle, md, info.name]);
+
+  /* ================================================================ */
+  /* 快捷键（仅当前激活的标签页响应）                                     */
+  /* ================================================================ */
 
   useEffect(() => {
     if (!active) return;
@@ -894,12 +1184,25 @@ export default function Reader({
         }
       }
       if (e.key === "Escape") {
+        if (aaOpen) {
+          closeAa(true);
+          return;
+        }
+        if (moreOpen) {
+          closeMore(true);
+          return;
+        }
         if (linkPrompt) {
           setLinkPrompt(null);
           return;
         }
         if (findOpen) {
           closeFind();
+          return;
+        }
+        if (sidebarOpen && window.innerWidth < 1080) {
+          setSidebar(false, false);
+          sidebarToggleRef.current?.focus();
         }
       }
     };
@@ -920,6 +1223,11 @@ export default function Reader({
     applyScale,
     linkPrompt,
     findOpen,
+    aaOpen,
+    moreOpen,
+    closeAa,
+    closeMore,
+    sidebarOpen,
   ]);
 
   /* ================================================================ */
@@ -935,10 +1243,19 @@ export default function Reader({
 
   const scalePct = Math.round(scale * 100);
   const showBrowserPdfNotice = isPdf && preview;
+  const narrow = typeof window !== "undefined" && window.innerWidth < 1080;
+
+  const outlineNumbered = useMemo(() => {
+    let n2 = 0;
+    return (md?.outline ?? []).map((node) => {
+      if (node.level === 2) n2 += 1;
+      return { node, num2: n2 };
+    });
+  }, [md]);
 
   return (
-    <div className={`reader ${active ? "is-active" : "is-hidden"}`} aria-hidden={!active} inert={!active}>
-      {sidebarOpen && hasSidebar ? (
+    <div className={`screen reader ${active ? "is-active" : "is-hidden"}`} aria-hidden={!active} inert={!active}>
+      {sidebarOpen && hasSidebar && narrow ? (
         <button
           className="sidebar-scrim"
           type="button"
@@ -949,181 +1266,355 @@ export default function Reader({
       ) : null}
 
       {sidebarOpen && hasSidebar ? (
-        <aside className="sidebar" aria-label={isPdf ? "页面列表" : "目录"}>
-          <div className="side-head">
-            <span className="side-title">{isPdf ? "页面" : "目录"}</span>
-            <span className="side-count">{isPdf ? total : (md?.outline.length ?? 0)}</span>
+        <aside className="sidebar reader-side" aria-label={isPdf ? "页面列表" : "目录与书签"}>
+          <SidebarBrand onHome={onHome} onCollapse={() => setSidebar(false)} />
+
+          <div className="side-tabs" role="tablist" aria-label="目录与书签">
             <button
-              className="icon-btn side-close"
+              ref={(el) => {
+                sideTabRefs.current.outline = el;
+              }}
               type="button"
-              aria-label="收起目录"
-              title="收起目录（Ctrl+B）"
-              onClick={() => setSidebar(false)}
+              role="tab"
+              id="side-tab-outline"
+              aria-selected={sideTab === "outline"}
+              data-testid="side-tab-outline"
+              onClick={() => setSideTab("outline")}
+              onKeyDown={onSideTabKeyDown}
             >
-              <IconClose size={13} />
+              目录
+            </button>
+            <button
+              ref={(el) => {
+                sideTabRefs.current.bookmarks = el;
+              }}
+              type="button"
+              role="tab"
+              id="side-tab-bookmarks"
+              aria-selected={sideTab === "bookmarks"}
+              data-testid="side-tab-bookmarks"
+              onClick={() => setSideTab("bookmarks")}
+              onKeyDown={onSideTabKeyDown}
+            >
+              书签
             </button>
           </div>
+
           <div className="side-body">
-            {isPdf
-              ? Array.from({ length: total }, (_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    className={`side-page ${page === i ? "active" : ""}`}
-                    aria-current={page === i ? "page" : undefined}
-                    aria-label={`第 ${i + 1} 页`}
-                    title={`第 ${i + 1} 页`}
-                    onClick={() => goToPage(i)}
-                  >
-                    {i + 1}
-                  </button>
-                ))
-              : null}
-            {isMd && md
-              ? md.outline.map((n, i) => (
-                  <button
-                    key={n.id ?? `${i}-${n.title}`}
-                    type="button"
-                    className={`side-outline ${activeHeading && n.id === activeHeading ? "active" : ""}`}
-                    style={{ paddingLeft: 12 + (Math.min(Math.max(n.level, 1), 6) - 1) * 12 }}
-                    title={n.title}
-                    onClick={() => n.id && scrollToAnchor(n.id)}
-                  >
-                    {n.title}
-                  </button>
-                ))
-              : null}
-            {isMd && !md && loading ? <div className="side-empty">正在生成大纲…</div> : null}
-            {isMd && md && md.outline.length === 0 ? (
-              <div className="side-empty">这份笔记没有标题，没有生成大纲。</div>
-            ) : null}
+            {sideTab === "outline" ? (
+              <>
+                {isPdf
+                  ? Array.from({ length: total }, (_, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        className={`side-page ${page === i ? "active" : ""}`}
+                        aria-current={page === i ? "page" : undefined}
+                        aria-label={`第 ${i + 1} 页`}
+                        title={`第 ${i + 1} 页`}
+                        onClick={() => goToPage(i)}
+                      >
+                        {i + 1}
+                      </button>
+                    ))
+                  : null}
+                {isMd && md
+                  ? outlineNumbered.map(({ node, num2 }, i) => {
+                      const lvl = Math.min(Math.max(node.level, 1), 3);
+                      return (
+                        <button
+                          key={node.id ?? `${i}-${node.title}`}
+                          type="button"
+                          className={`side-outline side-l${lvl} ${activeHeading && node.id === activeHeading ? "active" : ""}`}
+                          title={node.title}
+                          onClick={() => node.id && scrollToAnchor(node.id)}
+                        >
+                          {lvl === 1 ? <IconChevronDown size={14} className="side-caret" /> : null}
+                          {lvl === 2 ? <span className="side-num">{String(num2).padStart(2, "0")}</span> : null}
+                          <span className="side-outline-title">{lvl === 2 ? stripHeadingNumber(node.title) : node.title}</span>
+                        </button>
+                      );
+                    })
+                  : null}
+                {isMd && !md && loading ? <div className="side-empty">正在生成大纲…</div> : null}
+                {isMd && md && md.outline.length === 0 ? (
+                  <div className="side-empty">这份笔记没有标题，没有生成大纲。</div>
+                ) : null}
+                {isTxt ? (
+                  <div className="side-empty side-txt-hint">
+                    <span>纯文本没有目录。</span>
+                    <button type="button" className="link-btn" onClick={openBookmarksPanel}>
+                      查看书签
+                    </button>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <>
+                {sortedBookmarks.length === 0 ? (
+                  <div className="side-empty">还没有书签。点击工具栏的书签图标，把当前位置记下来。</div>
+                ) : (
+                  sortedBookmarks.map((b) => {
+                    const invalid = isBookmarkInvalid(b);
+                    const sub =
+                      b.anchor.page != null
+                        ? `第 ${b.anchor.page + 1} 页`
+                        : b.anchor.scrollFrac != null
+                          ? `读至 ${Math.round(b.anchor.scrollFrac * 100)}%`
+                          : "";
+                    return (
+                      <div
+                        key={b.id}
+                        className={`bookmark-item ${invalid ? "is-invalid" : ""}`}
+                        data-testid="bookmark-item"
+                      >
+                        <button
+                          type="button"
+                          className="bm-main"
+                          title={b.title}
+                          onClick={() => jumpToBookmark(b)}
+                        >
+                          <IconBookmark size={15} />
+                          <span className="bm-text">
+                            <span className="bm-title">{b.title}</span>
+                            <span className="bm-sub">
+                              {sub}
+                              {invalid ? " · 位置可能已变化" : ""}
+                            </span>
+                          </span>
+                        </button>
+                        <span className="bm-actions">
+                          {invalid ? (
+                            <button
+                              type="button"
+                              className="bm-relocate"
+                              title="把书签重新定位到当前阅读位置"
+                              onClick={() => relocateBookmark(b)}
+                            >
+                              重新定位
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            aria-label="移除书签"
+                            title="移除书签"
+                            onClick={() => {
+                              removeBookmark(info.path, b.id);
+                              onToast("已移除书签");
+                            }}
+                          >
+                            <IconClose size={13} />
+                          </button>
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </>
+            )}
           </div>
+          <LakeScene />
         </aside>
       ) : null}
 
       <div className="main-col">
-        <header className="docbar">
-          {hasSidebar ? (
-            <button
-              className={`icon-btn ${sidebarOpen ? "active" : ""}`}
-              type="button"
-              aria-label={sidebarOpen ? "收起目录" : "展开目录"}
-              aria-pressed={sidebarOpen}
-              title="目录（Ctrl+B）"
-              onClick={toggleSidebar}
-            >
-              <IconSidebar size={17} />
-            </button>
-          ) : null}
+        <ReaderTitlebar
+          tabs={tabs}
+          activeTabId={activeTabId}
+          onSelectTab={onSelectTab}
+          onCloseTab={onCloseTab}
+          onOpenFile={onPickFile}
+        />
 
-          <div className="doc-ident">
-            <TypeBadge kind={kind} size={22} />
-            <span className="doc-name" title={info.path}>
-              {info.name}
-            </span>
-            <span className="doc-sub" title={info.path}>
-              {meta.cn} · {formatSize(info.size)}
-              {isPdf && total > 0 ? ` · ${total} 页` : ""}
-            </span>
+        <header className="docbar">
+          <div className="docbar-left">
+            {!sidebarOpen && hasSidebar ? (
+              <button
+                ref={sidebarToggleRef}
+                className="icon-btn"
+                type="button"
+                data-testid="sidebar-toggle"
+                aria-label="展开目录/书签"
+                title="目录 / 书签（Ctrl+B）"
+                onClick={() => setSidebar(true)}
+              >
+                <IconSidebar size={17} />
+              </button>
+            ) : null}
+            <button
+              className="icon-btn"
+              type="button"
+              aria-label="后退"
+              title="后退"
+              disabled={!canBack}
+              onClick={onBack}
+            >
+              <IconChevronLeft size={18} />
+            </button>
+            <button
+              className="icon-btn"
+              type="button"
+              aria-label="前进"
+              title="前进"
+              disabled={!canForward}
+              onClick={onForward}
+            >
+              <IconChevronRight size={18} />
+            </button>
+            <nav className="doc-crumb" aria-label="当前位置">
+              <span className="crumb-first">{crumb[0]}</span>
+              <span className="crumb-sep" aria-hidden="true">
+                /
+              </span>
+              <span className="crumb-second" title={crumb[1]}>
+                {crumb[1]}
+              </span>
+            </nav>
           </div>
 
           <div className="doc-tools">
-            {isPdf && total > 0 ? (
-              <div className="pdf-tools" role="toolbar" aria-label="页码与缩放">
-                <button
-                  className={`seg ${fit === "width" ? "active" : ""}`}
-                  type="button"
-                  aria-pressed={fit === "width"}
-                  title="适应窗口宽度"
-                  onClick={() => chooseFit("width")}
-                >
-                  适宽
-                </button>
-                <button
-                  className={`seg ${fit === "page" ? "active" : ""}`}
-                  type="button"
-                  aria-pressed={fit === "page"}
-                  title="整页可见"
-                  onClick={() => chooseFit("page")}
-                >
-                  整页
-                </button>
-                <button
-                  className={`seg ${fit === "custom" && Math.abs(scale - 1) < 0.005 ? "active" : ""}`}
-                  type="button"
-                  aria-pressed={fit === "custom" && Math.abs(scale - 1) < 0.005}
-                  title="实际大小 100%（Ctrl+0）"
-                  onClick={() => applyScale(1)}
-                >
-                  100%
-                </button>
-                <span className="tool-sep" aria-hidden="true" />
-                <button
-                  className="icon-btn"
-                  type="button"
-                  aria-label="缩小"
-                  title="缩小（Ctrl+-）"
-                  onClick={() => zoomBy(1 / 1.1)}
-                >
-                  <IconMinus size={15} />
-                </button>
-                <span className="zoom-pct" title="当前缩放" aria-live="polite">
-                  {scalePct}%
-                </span>
-                <button
-                  className="icon-btn"
-                  type="button"
-                  aria-label="放大"
-                  title="放大（Ctrl+=）"
-                  onClick={() => zoomBy(1.1)}
-                >
-                  <IconPlus size={15} />
-                </button>
-                <span className="tool-sep" aria-hidden="true" />
-                <form className="page-jump" onSubmit={submitPageJump}>
-                  <input
-                    ref={pageInputRef}
-                    className="page-input"
-                    inputMode="numeric"
-                    aria-label={`页码，共 ${total} 页（Ctrl+G）`}
-                    title="输入页码后回车跳转（Ctrl+G）"
-                    value={pageInput}
-                    onFocus={(e) => {
-                      pageInputFocusedRef.current = true;
-                      e.currentTarget.select();
-                    }}
-                    onBlur={() => {
-                      pageInputFocusedRef.current = false;
-                      setPageInput(String(pageRef.current + 1));
-                    }}
-                    onChange={(e) => setPageInput(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") {
-                        e.preventDefault();
-                        setPageInput(String(pageRef.current + 1));
-                        e.currentTarget.blur();
-                      }
-                    }}
-                  />
-                  <span className="page-total">/ {total}</span>
-                </form>
-              </div>
+            {(isMd || isTxt) ? (
+              <button
+                className={`icon-btn ${findOpen ? "active" : ""}`}
+                type="button"
+                data-testid="find-toggle"
+                aria-label="在文档中查找"
+                title="在文档中查找（Ctrl+F）"
+                aria-pressed={findOpen}
+                onClick={() => (findOpen ? closeFind() : openFind())}
+              >
+                <IconSearch size={17} />
+              </button>
             ) : null}
 
-            {(isMd || isTxt) && (
-              <>
-                <button
-                  className={`btn btn-ghost btn-sm ${findOpen ? "active" : ""}`}
-                  type="button"
-                  title="在文档中查找（Ctrl+F）"
-                  aria-pressed={findOpen}
-                  onClick={() => (findOpen ? closeFind() : openFind())}
-                >
-                  <IconSearch size={14} />
-                  <span className="btn-label">查找</span>
-                </button>
-                <label className="enc-wrap" title="文本编码：自动识别，或手动指定">
-                  <span className="enc-label">编码</span>
+            {isOffice ? (
+              <button
+                className="icon-btn"
+                type="button"
+                data-testid="bookmark-toggle"
+                aria-disabled="true"
+                disabled
+                title="Office 文档暂只支持收藏整份文件"
+              >
+                <IconBookmark size={17} />
+              </button>
+            ) : (
+              <button
+                className={`icon-btn ${bookmarkHere ? "is-on" : ""}`}
+                type="button"
+                data-testid="bookmark-toggle"
+                aria-label={bookmarkHere ? "移除书签" : "添加书签"}
+                title="书签"
+                aria-pressed={bookmarkHere}
+                onClick={onToggleBookmark}
+              >
+                {bookmarkHere ? <IconBookmarkFilled size={17} /> : <IconBookmark size={17} />}
+              </button>
+            )}
+
+            <button
+              ref={aaTriggerRef}
+              className="aa-btn"
+              type="button"
+              data-testid="aa-toggle"
+              aria-haspopup="dialog"
+              aria-expanded={aaOpen}
+              aria-label="阅读偏好"
+              title="阅读偏好"
+              onClick={() => setAaOpen((v) => !v)}
+            >
+              Aa
+            </button>
+            <button
+              ref={moreTriggerRef}
+              className="icon-btn"
+              type="button"
+              data-testid="more-toggle"
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              aria-label="更多"
+              title="更多"
+              onClick={() => setMoreOpen((v) => !v)}
+            >
+              <IconMore size={17} />
+            </button>
+
+            <PopupShell
+              open={aaOpen}
+              onClose={closeAa}
+              triggerRef={aaTriggerRef}
+              panelId="aa-popover"
+              role="dialog"
+              className="popover aa-popover"
+            >
+              <div className="popover-title">阅读偏好</div>
+              <div className="field-row">
+                <span className="field-label">字号</span>
+                <span className="stepper">
+                  <button
+                    type="button"
+                    aria-label="减小字号"
+                    disabled={prefs.fontSize <= FONT_SIZE_MIN}
+                    onClick={() => updatePrefs({ fontSize: prefs.fontSize - 1 })}
+                  >
+                    <IconMinus size={13} />
+                  </button>
+                  <span className="step-val">{prefs.fontSize}</span>
+                  <button
+                    type="button"
+                    aria-label="增大字号"
+                    disabled={prefs.fontSize >= FONT_SIZE_MAX}
+                    onClick={() => updatePrefs({ fontSize: prefs.fontSize + 1 })}
+                  >
+                    <IconPlus size={13} />
+                  </button>
+                </span>
+              </div>
+              <div className="field-row">
+                <span className="field-label">行距</span>
+                <span className="segmented">
+                  {[1.5, 1.8, 2.1].map((lh) => (
+                    <button
+                      key={lh}
+                      type="button"
+                      className={prefs.lineHeight === lh ? "active" : ""}
+                      onClick={() => updatePrefs({ lineHeight: lh })}
+                    >
+                      {lh === 1.5 ? "紧凑" : lh === 1.8 ? "标准" : "宽松"}
+                    </button>
+                  ))}
+                </span>
+              </div>
+              <div className="field-row">
+                <span className="field-label">主题</span>
+                <span className="segmented" data-testid="theme-seg">
+                  <button
+                    type="button"
+                    className={pref === "system" ? "active" : ""}
+                    onClick={() => setPref("system")}
+                  >
+                    跟随系统
+                  </button>
+                  <button
+                    type="button"
+                    className={pref === "light" ? "active" : ""}
+                    onClick={() => setPref("light")}
+                  >
+                    浅色
+                  </button>
+                  <button
+                    type="button"
+                    className={pref === "dark" ? "active" : ""}
+                    onClick={() => setPref("dark")}
+                  >
+                    深色
+                  </button>
+                </span>
+              </div>
+              {(isMd || isTxt) ? (
+                <div className="field-row">
+                  <span className="field-label">编码</span>
                   <select
                     className="enc-select"
                     aria-label="文本编码"
@@ -1137,30 +1628,196 @@ export default function Reader({
                       </option>
                     ))}
                   </select>
-                </label>
-              </>
-            )}
+                </div>
+              ) : null}
+              <div className="field-row">
+                <span className="field-label">收藏此文件</span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-pressed={favHere}
+                  aria-label={favHere ? "取消收藏" : "收藏此文件"}
+                  onClick={onToggleFavorite}
+                >
+                  {favHere ? <IconStarFilled size={16} /> : <IconStar size={16} />}
+                </button>
+              </div>
+            </PopupShell>
 
-            <button
-              className="btn btn-ghost btn-sm"
-              type="button"
-              title="打开文件（Ctrl+O）"
-              onClick={onPickFile}
+            <PopupShell
+              open={moreOpen}
+              onClose={closeMore}
+              triggerRef={moreTriggerRef}
+              panelId="more-menu"
+              role="menu"
+              className="menu more-menu"
             >
-              <IconOpenFile size={15} />
-              <span className="btn-label">打开</span>
-            </button>
-            <button
-              className="icon-btn"
-              type="button"
-              aria-label="默认应用设置"
-              title="默认打开方式与引导设置"
-              onClick={onOpenSettings}
-            >
-              <IconSettings size={16} />
-            </button>
+              <button
+                className="menu-item"
+                type="button"
+                data-testid="reader-home"
+                onClick={() => {
+                  closeMore();
+                  onHome();
+                }}
+              >
+                <IconHome size={16} />
+                返回首页
+              </button>
+              <button
+                className="menu-item"
+                type="button"
+                data-testid="theme-toggle"
+                onClick={() => {
+                  closeMore();
+                  toggle();
+                }}
+              >
+                {resolved === "dark" ? <IconSun size={16} /> : <IconMoon size={16} />}
+                {resolved === "dark" ? "切换到浅色主题" : "切换到深色主题"}
+              </button>
+              <button
+                className="menu-item"
+                type="button"
+                onClick={() => {
+                  closeMore();
+                  onPickFile();
+                }}
+              >
+                <IconOpenFile size={16} />
+                打开文件
+                <span className="mi-hint">Ctrl+O</span>
+              </button>
+              {isTxt ? (
+                <button
+                  className="menu-item"
+                  type="button"
+                  onClick={() => {
+                    closeMore();
+                    openBookmarksPanel();
+                  }}
+                >
+                  <IconBookmark size={16} />
+                  书签栏
+                </button>
+              ) : null}
+              {hasSidebar ? (
+                <button
+                  className="menu-item"
+                  type="button"
+                  onClick={() => {
+                    closeMore();
+                    toggleSidebar();
+                  }}
+                >
+                  <IconList size={16} />
+                  目录
+                  <span className="mi-hint">Ctrl+B</span>
+                </button>
+              ) : null}
+              <div className="menu-sep" />
+              <button
+                className="menu-item"
+                type="button"
+                onClick={() => {
+                  closeMore();
+                  onOpenSettings();
+                }}
+              >
+                <IconSettings size={16} />
+                默认应用与设置…
+              </button>
+            </PopupShell>
           </div>
         </header>
+
+        {isPdf && total > 0 ? (
+          <div className="pdf-tools-row" data-testid="pdf-subbar">
+            <div className="pdf-tools" role="toolbar" aria-label="页码与缩放">
+              <button
+                className={`seg ${fit === "width" ? "active" : ""}`}
+                type="button"
+                aria-pressed={fit === "width"}
+                title="适应窗口宽度"
+                onClick={() => chooseFit("width")}
+              >
+                适宽
+              </button>
+              <button
+                className={`seg ${fit === "page" ? "active" : ""}`}
+                type="button"
+                aria-pressed={fit === "page"}
+                title="整页可见"
+                onClick={() => chooseFit("page")}
+              >
+                整页
+              </button>
+              <button
+                className={`seg ${fit === "custom" && Math.abs(scale - 1) < 0.005 ? "active" : ""}`}
+                type="button"
+                aria-pressed={fit === "custom" && Math.abs(scale - 1) < 0.005}
+                title="实际大小 100%（Ctrl+0）"
+                onClick={() => applyScale(1)}
+              >
+                100%
+              </button>
+              <span className="tool-sep" aria-hidden="true" />
+              <button
+                className="icon-btn"
+                type="button"
+                aria-label="缩小"
+                title="缩小（Ctrl+-）"
+                onClick={() => zoomBy(1 / 1.1)}
+              >
+                <IconMinus size={15} />
+              </button>
+              <span className="zoom-pct" title="当前缩放" aria-live="polite">
+                {scalePct}%
+              </span>
+              <button
+                className="icon-btn"
+                type="button"
+                aria-label="放大"
+                title="放大（Ctrl+=）"
+                onClick={() => zoomBy(1.1)}
+              >
+                <IconPlus size={15} />
+              </button>
+              <span className="tool-sep" aria-hidden="true" />
+              <form className="page-jump" onSubmit={submitPageJump}>
+                <input
+                  ref={pageInputRef}
+                  className="page-input"
+                  inputMode="numeric"
+                  aria-label={`页码，共 ${total} 页（Ctrl+G）`}
+                  title="输入页码后回车跳转（Ctrl+G）"
+                  value={pageInput}
+                  onFocus={(e) => {
+                    pageInputFocusedRef.current = true;
+                    e.currentTarget.select();
+                  }}
+                  onBlur={() => {
+                    pageInputFocusedRef.current = false;
+                    setPageInput(String(pageRef.current + 1));
+                  }}
+                  onChange={(e) => setPageInput(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      setPageInput(String(pageRef.current + 1));
+                      e.currentTarget.blur();
+                    } else if (e.key === "Enter") {
+                      // 显式处理回车，避免依赖隐式表单提交（无提交按钮时不同环境行为不一致）
+                      e.preventDefault();
+                      submitPageJump(e);
+                    }
+                  }}
+                />
+                <span className="page-total">/ {total}</span>
+              </form>
+            </div>
+          </div>
+        ) : null}
 
         {findOpen && (isMd || isTxt) ? (
           <div className="find-bar" role="search">
@@ -1241,8 +1898,14 @@ export default function Reader({
 
         <main
           ref={scrollRef}
-          className={`content content-${kind} ${isPdf ? "content-pdf" : ""}`}
+          className={`reader-main content content-${kind} ${isPdf ? "content-pdf" : ""}`}
           tabIndex={-1}
+          style={
+            {
+              "--prose-size": `${prefs.fontSize}px`,
+              "--prose-lh": prefs.lineHeight,
+            } as CSSProperties
+          }
         >
           {showBrowserPdfNotice ? (
             <div className="state-card">
@@ -1261,7 +1924,7 @@ export default function Reader({
               scrollRef={scrollRef}
               jumpSignal={jumpSignal}
               initialPage={initialPage}
-              onPresented={onPresented}
+              onPresented={onPdfPresented}
               onFatal={onFailed}
               onZoomAt={(factor, x, y) => zoomBy(factor, { x, y })}
               active={active}

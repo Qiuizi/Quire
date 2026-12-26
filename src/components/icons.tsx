@@ -247,3 +247,154 @@ export function IconWinClose(p: IconProps) {
     </svg>
   );
 }
+
+/* ---- 日夜主题版新增：导航、收藏、书签、主题、视图图标（统一 18 网格 / 1.6 线宽） ---- */
+
+export function IconMoon(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.6}>
+      <path d="M14.8 10.9A6 6 0 0 1 7.1 3.2a6.2 6.2 0 1 0 7.7 7.7Z" />
+    </Svg>
+  );
+}
+
+export function IconSun(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.6}>
+      <circle cx="9" cy="9" r="3.1" />
+      <path d="M9 2.1v1.6M9 14.3v1.6M2.1 9h1.6M14.3 9h1.6M4.1 4.1l1.2 1.2M12.7 12.7l1.2 1.2M13.9 4.1l-1.2 1.2M5.3 12.7l-1.2 1.2" />
+    </Svg>
+  );
+}
+
+export function IconBookmark(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.6}>
+      <path d="M5 2.8h8a.9.9 0 0 1 .9.9v11.4L9 12.4l-4.9 2.7V3.7a.9.9 0 0 1 .9-.9Z" />
+    </Svg>
+  );
+}
+
+export function IconBookmarkFilled(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.6}>
+      <path d="M5 2.8h8a.9.9 0 0 1 .9.9v11.4L9 12.4l-4.9 2.7V3.7a.9.9 0 0 1 .9-.9Z" fill="currentColor" />
+    </Svg>
+  );
+}
+
+export function IconStar(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.5}>
+      <path d="m9 2.6 1.95 3.95 4.35.63-3.15 3.07.74 4.34L9 12.54l-3.89 2.05.74-4.34L2.7 7.18l4.35-.63Z" />
+    </Svg>
+  );
+}
+
+export function IconStarFilled(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.5}>
+      <path d="m9 2.6 1.95 3.95 4.35.63-3.15 3.07.74 4.34L9 12.54l-3.89 2.05.74-4.34L2.7 7.18l4.35-.63Z" fill="currentColor" />
+    </Svg>
+  );
+}
+
+export function IconList(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.6}>
+      <path d="M6.4 4.6h9M6.4 9h9M6.4 13.4h9" />
+      <circle cx="3.2" cy="4.6" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="3.2" cy="9" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="3.2" cy="13.4" r="0.9" fill="currentColor" stroke="none" />
+    </Svg>
+  );
+}
+
+export function IconGrid(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.6}>
+      <rect x="2.8" y="2.8" width="5" height="5" rx="1.1" />
+      <rect x="10.2" y="2.8" width="5" height="5" rx="1.1" />
+      <rect x="2.8" y="10.2" width="5" height="5" rx="1.1" />
+      <rect x="10.2" y="10.2" width="5" height="5" rx="1.1" />
+    </Svg>
+  );
+}
+
+export function IconMore(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.6}>
+      <circle cx="4" cy="9" r="1" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="9" r="1" fill="currentColor" stroke="none" />
+      <circle cx="14" cy="9" r="1" fill="currentColor" stroke="none" />
+    </Svg>
+  );
+}
+
+export function IconChevronsLeft(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.7}>
+      <path d="m8.6 4.4-4.4 4.6 4.4 4.6M13.6 4.4 9.2 9l4.4 4.6" />
+    </Svg>
+  );
+}
+
+export function IconChevronsRight(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.7}>
+      <path d="m9.4 4.4 4.4 4.6-4.4 4.6M4.4 4.4 8.8 9l-4.4 4.6" />
+    </Svg>
+  );
+}
+
+export function IconChevronLeft(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.8}>
+      <path d="m11.2 4.4-4.6 4.6 4.6 4.6" />
+    </Svg>
+  );
+}
+
+export function IconChevronRight(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.8}>
+      <path d="m6.8 4.4 4.6 4.6-4.6 4.6" />
+    </Svg>
+  );
+}
+
+export function IconClock(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.6}>
+      <circle cx="9" cy="9" r="6.3" />
+      <path d="M9 5.4V9l2.4 1.5" />
+    </Svg>
+  );
+}
+
+export function IconFolderOpen(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.6}>
+      <path d="M2.4 5.1a1 1 0 0 1 1-1h3.2l1.5 1.6h5.2a1 1 0 0 1 1 1v.9" />
+      <path d="M2.4 6.2v7.3a.8.8 0 0 0 .8.8h10.4a.8.8 0 0 0 .78-.62l1.1-5.1a.6.6 0 0 0-.58-.74H5.1a.8.8 0 0 0-.78.62L2.4 13" />
+    </Svg>
+  );
+}
+
+export function IconInfoCircle(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.6}>
+      <circle cx="9" cy="9" r="6.3" />
+      <path d="M9 8.2v4M9 5.5v.2" />
+    </Svg>
+  );
+}
+
+export function IconEye(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.6}>
+      <path d="M1.8 9S4.4 4.2 9 4.2 16.2 9 16.2 9 13.6 13.8 9 13.8 1.8 9 1.8 9Z" />
+      <circle cx="9" cy="9" r="2.1" />
+    </Svg>
+  );
+}

@@ -20,8 +20,6 @@
         "minHeight": 640,
         "center": true,
         "decorations": false,
-        "theme": "Dark",
-        "backgroundColor": "#121215",
         "dragDropEnabled": true
       }
     ],
@@ -31,7 +29,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "category": "Utility",
     "publisher": "Qiuizi",
     "copyright": "© 2026 Qiuizi",
@@ -46,37 +46,50 @@
     ],
     "fileAssociations": [
       {
-        "ext": ["pdf"],
+        "ext": [
+          "pdf"
+        ],
         "name": "PDF Document",
         "description": "PDF 文档",
         "mimeType": "application/pdf"
       },
       {
-        "ext": ["docx"],
+        "ext": [
+          "docx"
+        ],
         "name": "Word Document",
         "description": "Word 文档",
         "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
       },
       {
-        "ext": ["pptx"],
+        "ext": [
+          "pptx"
+        ],
         "name": "PowerPoint Presentation",
         "description": "PowerPoint 演示文稿",
         "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation"
       },
       {
-        "ext": ["xlsx"],
+        "ext": [
+          "xlsx"
+        ],
         "name": "Excel Workbook",
         "description": "Excel 工作簿",
         "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
       },
       {
-        "ext": ["md", "markdown"],
+        "ext": [
+          "md",
+          "markdown"
+        ],
         "name": "Markdown Document",
         "description": "Markdown 笔记",
         "mimeType": "text/markdown"
       },
       {
-        "ext": ["txt"],
+        "ext": [
+          "txt"
+        ],
         "name": "Text Document",
         "description": "纯文本",
         "mimeType": "text/plain"
@@ -85,7 +98,10 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["SimpChinese", "English"],
+        "languages": [
+          "SimpChinese",
+          "English"
+        ],
         "displayLanguageSelector": false
       }
     }

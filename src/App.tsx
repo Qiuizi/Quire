@@ -1,13 +1,12 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import Onboarding from "./onboarding/Onboarding";
 import Home from "./reader/Home";
 import Reader from "./reader/Reader";
 import RecoveryCard, { type FailureInfo } from "./reader/RecoveryCard";
-import Titlebar from "./components/Titlebar";
+import Settings from "./settings/Settings";
+import { PlainTitlebar } from "./components/Titlebar";
 import { SAMPLE_MD, SAMPLE_NAME } from "./reader/sample";
 import {
   type DocHandle,
-  type DocKind,
   type OpenedDocument,
   SUPPORTED_KINDS,
   api,
@@ -20,7 +19,6 @@ import {
   splitPath,
 } from "./platform";
 import {
-  MAX_RECENT,
   normalizeRecent,
   recordRecent,
   removeRecent as removeRecentEntry,
@@ -28,11 +26,11 @@ import {
   updateRecentPosition,
   type RecentEntry,
 } from "./lib/recent";
+import { clearThumbs, removeThumb } from "./lib/thumbnails";
 import { pdfRender } from "./pdf/pdfRender";
 
-type Phase = "boot" | "onboarding" | "app";
+type Phase = "boot" | "app";
 
-const ONBOARD_KEY = "quire.onboarded.v1";
 const RECENT_KEY = "quire.recent.v1";
 const MAX_TABS = 12;
 
@@ -42,6 +40,8 @@ interface Tab {
   status: "loading" | "presented";
   nonce: number;
 }
+
+type NavEntry = { view: "home" } | { view: "tab"; tabId: string };
 
 const MemoReader = memo(Reader);
 
@@ -91,6 +91,9 @@ export default function App() {
   const [recent, setRecent] = useState<RecentEntry[]>(loadRecent);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [navVersion, setNavVersion] = useState(0);
 
   const tabsRef = useRef<Tab[]>([]);
   const activeIdRef = useRef<string | null>(null);
@@ -102,14 +105,10 @@ export default function App() {
   const openChainRef = useRef<Promise<void>>(Promise.resolve());
   const toastTimerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const onboardedRef = useRef<boolean>(false);
-  onboardedRef.current = (() => {
-    try {
-      return !!localStorage.getItem(ONBOARD_KEY);
-    } catch {
-      return false;
-    }
-  })();
+  const historyRef = useRef<NavEntry[]>([{ view: "home" }]);
+  const histIdxRef = useRef(0);
+  const dragDepthRef = useRef(0);
+
   phaseRef.current = phase;
 
   const applyTabs = (next: Tab[]) => {
@@ -134,13 +133,69 @@ export default function App() {
     if (persist) persistRecent(next);
   };
 
+  /* ---------------- 导航历史：首页 ↔ 活跃标签（后退 / 前进） ---------------- */
+
+  const pushNav = (entry: NavEntry) => {
+    const cur = historyRef.current[histIdxRef.current];
+    if (cur && cur.view === entry.view && (entry.view === "home" || (cur.view === "tab" && cur.tabId === entry.tabId))) return;
+    const next = historyRef.current.slice(0, histIdxRef.current + 1);
+    next.push(entry);
+    historyRef.current = next.length > 60 ? next.slice(next.length - 60) : next;
+    histIdxRef.current = historyRef.current.length - 1;
+    setNavVersion((v) => v + 1);
+  };
+
+  const entryValid = (e: NavEntry): boolean => e.view === "home" || tabsRef.current.some((t) => t.id === e.tabId);
+
+  const findBackIndex = (): number => {
+    let i = histIdxRef.current - 1;
+    while (i >= 0 && !entryValid(historyRef.current[i])) i--;
+    return i;
+  };
+  const findForwardIndex = (): number => {
+    let i = histIdxRef.current + 1;
+    while (i < historyRef.current.length && !entryValid(historyRef.current[i])) i++;
+    return i < historyRef.current.length ? i : -1;
+  };
+  // navVersion 变化时重新计算可用的前进 / 后退
+  const canBack = navVersion >= 0 && findBackIndex() >= 0;
+  const canForward = navVersion >= 0 && findForwardIndex() >= 0;
+
+  const applyNavEntry = (e: NavEntry) => {
+    if (e.view === "home") {
+      applyShowHome(true);
+      applyFailure(null);
+    } else {
+      applyActive(e.tabId);
+      applyShowHome(false);
+      applyFailure(null);
+    }
+  };
+
+  const goBack = useCallback(() => {
+    const i = findBackIndex();
+    if (i < 0) return;
+    histIdxRef.current = i;
+    applyNavEntry(historyRef.current[i]);
+    setNavVersion((v) => v + 1);
+  }, []);
+
+  const goForward = useCallback(() => {
+    const i = findForwardIndex();
+    if (i < 0) return;
+    histIdxRef.current = i;
+    applyNavEntry(historyRef.current[i]);
+    setNavVersion((v) => v + 1);
+  }, []);
+
   const toast = useCallback((msg: string) => {
     setToastMsg(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 3400);
   }, []);
 
-  /** 把一个已建立的快照挂到标签页上：同路径的标签原地换新快照，否则新开标签。 */
+  /* ---------------- 把一个已建立的快照挂到标签页上 ---------------- */
+
   const attachHandle = (handle: DocHandle) => {
     const existing = tabsRef.current.find((t) => samePath(t.doc.info.path, handle.info.path));
     if (existing) {
@@ -153,6 +208,7 @@ export default function App() {
       applyActive(existing.id);
       applyShowHome(false);
       applyFailure(null);
+      pushNav({ view: "tab", tabId: existing.id });
       return;
     }
 
@@ -174,6 +230,7 @@ export default function App() {
     applyActive(created.id);
     applyShowHome(false);
     applyFailure(null);
+    pushNav({ view: "tab", tabId: created.id });
   };
 
   /* ---------------- 内容真正呈现后才记入最近列表 ---------------- */
@@ -195,6 +252,8 @@ export default function App() {
     if (activeIdRef.current === tabId) {
       const neighbor = next[Math.min(idx, next.length - 1)] ?? null;
       applyActive(neighbor ? neighbor.id : null);
+      if (neighbor) pushNav({ view: "tab", tabId: neighbor.id });
+      else pushNav({ view: "home" });
     }
     applyShowHome(false);
     // 同一批冷启动/多选中，文档内容校验（Office 解码等）是异步失败的：
@@ -341,35 +400,54 @@ export default function App() {
     applyActive(id);
     applyShowHome(false);
     applyFailure(null);
+    pushNav({ view: "tab", tabId: id });
   }, []);
 
   const closeTab = useCallback((tabId: string) => {
     const idx = tabsRef.current.findIndex((t) => t.id === tabId);
     if (idx < 0) return;
-    cleanupDoc(tabsRef.current[idx].doc);
+    const closing = tabsRef.current[idx];
+    cleanupDoc(closing.doc);
     const next = tabsRef.current.filter((t) => t.id !== tabId);
     applyTabs(next);
     if (activeIdRef.current === tabId) {
       const neighbor = next[Math.min(idx, next.length - 1)] ?? null;
       applyActive(neighbor ? neighbor.id : null);
-      if (!neighbor) applyShowHome(true);
+      if (neighbor) {
+        pushNav({ view: "tab", tabId: neighbor.id });
+      } else {
+        applyShowHome(true);
+        applyFailure(null);
+        pushNav({ view: "home" });
+      }
     }
   }, []);
 
   const goHome = useCallback(() => {
     applyShowHome(true);
     applyFailure(null);
+    setSettingsOpen(false);
+    pushNav({ view: "home" });
   }, []);
 
   const openSettings = useCallback(() => {
-    setPhase("onboarding");
+    setSettingsOpen(true);
+  }, []);
+
+  const closeSettings = useCallback(() => {
+    setSettingsOpen(false);
   }, []);
 
   const backFromFailure = useCallback(() => {
     applyFailure(null);
-    if (!showHomeRef.current && tabsRef.current.length === 0) applyShowHome(true);
+    if (!showHomeRef.current && tabsRef.current.length === 0) {
+      applyShowHome(true);
+      pushNav({ view: "home" });
+    }
     if (!showHomeRef.current && activeIdRef.current === null && tabsRef.current.length > 0) {
-      applyActive(tabsRef.current[tabsRef.current.length - 1].id);
+      const last = tabsRef.current[tabsRef.current.length - 1].id;
+      applyActive(last);
+      pushNav({ view: "tab", tabId: last });
     }
   }, []);
 
@@ -393,22 +471,23 @@ export default function App() {
 
   const removeRecent = useCallback((path: string) => {
     applyRecent(removeRecentEntry(recentRef.current, path));
+    removeThumb(path);
   }, []);
 
   const clearRecent = useCallback(() => {
     applyRecent([]);
+    clearThumbs();
   }, []);
 
-  /* ---------------- 启动：引导状态、待打开队列、二启唤醒、拖放 ---------------- */
+  /* ---------------- 启动：待打开队列、二启唤醒、拖放 ---------------- */
 
   useEffect(() => {
     let disposed = false;
     const unsubs: Array<() => void> = [];
-    const bootRef = onboardedRef;
 
     (async () => {
       if (!isTauri) {
-        if (!disposed) setPhase(bootRef.current ? "app" : "onboarding");
+        if (!disposed) setPhase("app");
         return;
       }
       const drain = async (): Promise<number> => {
@@ -428,15 +507,24 @@ export default function App() {
       try {
         // 先挂监听再取队列：事件只负责唤醒，路径永远从队列取，不会重复也不会丢
         unsubs.push(await api.onOpenFiles(() => void drain()));
-        unsubs.push(await api.onDragDrop((paths) => void openPaths(paths)));
+        unsubs.push(
+          await api.onDragDrop({
+            onDrop: (paths) => {
+              dragDepthRef.current = 0;
+              setDragging(false);
+              void openPaths(paths);
+            },
+            onEnter: () => setDragging(true),
+            onLeave: () => setDragging(false),
+          }),
+        );
       } catch (e) {
         console.error("bootstrap listeners failed", e);
       }
 
-      const n = await drain();
-      if (!disposed && n === 0) {
-        setPhase(bootRef.current ? "app" : "onboarding");
-      }
+      await drain();
+      // 空启动直接进首页：首次引导不再挡在第一屏（旧版引导保留在「设置」里按需打开）
+      if (!disposed) setPhase("app");
     })();
 
     return () => {
@@ -446,19 +534,34 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 浏览器预览模式：HTML5 拖放（支持多文件）
+  // 浏览器预览模式：HTML5 拖放（支持多文件）与落点提示
   useEffect(() => {
     if (isTauri) return;
+    const onDragEnter = (e: DragEvent) => {
+      e.preventDefault();
+      dragDepthRef.current += 1;
+      setDragging(true);
+    };
     const onDragOver = (e: DragEvent) => e.preventDefault();
+    const onDragLeave = () => {
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) setDragging(false);
+    };
     const onDrop = (e: DragEvent) => {
       e.preventDefault();
+      dragDepthRef.current = 0;
+      setDragging(false);
       const files = Array.from(e.dataTransfer?.files ?? []);
       if (files.length > 0) openWebFiles(files);
     };
+    window.addEventListener("dragenter", onDragEnter);
     window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
     window.addEventListener("drop", onDrop);
     return () => {
+      window.removeEventListener("dragenter", onDragEnter);
       window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
       window.removeEventListener("drop", onDrop);
     };
   }, [openWebFiles]);
@@ -483,98 +586,81 @@ export default function App() {
         const list = tabsRef.current;
         if (list.length === 0) return;
         e.preventDefault();
-        const idx = list.findIndex((t) => t.id === activeIdRef.current);
         const dir = e.shiftKey ? -1 : 1;
-        const next = list[(idx + dir + list.length) % list.length] ?? list[0];
-        selectTab(next.id);
+        const idx = list.findIndex((t) => t.id === activeIdRef.current);
+        let next: Tab | undefined;
+        if (showHomeRef.current || idx < 0) next = dir > 0 ? list[0] : list[list.length - 1];
+        else next = list[(idx + dir + list.length) % list.length] ?? list[0];
+        if (next) selectTab(next.id);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  /* ---------------- 引导完成 / 跳过 ---------------- */
-
-  const finishOnboarding = useCallback((exts: string[]) => {
-    try {
-      localStorage.setItem(ONBOARD_KEY, JSON.stringify({ at: Date.now(), exts }));
-    } catch {
-      /* ignore */
-    }
-    onboardedRef.current = true;
-    setPhase("app");
-  }, []);
-
-  const skipOnboarding = useCallback(() => {
-    try {
-      if (!localStorage.getItem(ONBOARD_KEY)) {
-        localStorage.setItem(ONBOARD_KEY, JSON.stringify({ at: Date.now(), exts: [], skipped: true }));
-      }
-    } catch {
-      /* ignore */
-    }
-    onboardedRef.current = true;
-    setPhase("app");
-  }, []);
-
   /* ---------------- 渲染 ---------------- */
 
   const showHomeView = showHome || tabs.length === 0;
-  const tabsVisible = phase === "app" && !showHomeView && !failure;
+  const tabsVisible = phase === "app" && !showHomeView && !failure && !settingsOpen;
   const canGoBack = tabs.length > 0 && !showHomeView;
+  const titleTabs = tabs.map((t) => ({
+    id: t.id,
+    name: t.doc.info.name,
+    kind: t.doc.info.kind,
+    path: t.doc.info.path,
+  }));
 
   return (
-    <div className="app">
-      <Titlebar
-        phase={phase}
-        tabs={tabs.map((t) => ({
-          id: t.id,
-          name: t.doc.info.name,
-          kind: t.doc.info.kind,
-          path: t.doc.info.path,
-        }))}
-        activeTabId={activeTabId}
-        showHome={showHomeView}
-        failureActive={!!failure}
-        onHome={goHome}
-        onSelectTab={selectTab}
-        onCloseTab={closeTab}
-        onOpenFile={pickFiles}
-      />
+    <div className="app" data-phase={phase} data-view={showHomeView ? "home" : "reader"}>
+      {phase === "app" && showHomeView && !failure && !settingsOpen ? (
+        <Home
+          recent={isTauri ? recent : []}
+          preview={preview}
+          onOpenFile={pickFiles}
+          onOpenRecent={openRecent}
+          onRemoveRecent={removeRecent}
+          onClearRecent={clearRecent}
+          onOpenSettings={openSettings}
+          onOpenDemo={isTauri ? undefined : openDemo}
+          openTabs={titleTabs}
+          onSelectTab={selectTab}
+          onBack={goBack}
+          onForward={goForward}
+          canBack={canBack}
+          canForward={canForward}
+        />
+      ) : null}
 
-      <div className="workspace">
-        <div className={`tabs-layer ${tabsVisible ? "" : "is-hidden"}`} inert={!tabsVisible}>
-          {tabs.map((tab) => (
-            <MemoReader
-              key={tab.id}
-              tabId={tab.id}
-              doc={tab.doc}
-              active={tabsVisible && tab.id === activeTabId}
-              nonce={tab.nonce}
-              onPresented={markPresented}
-              onFailed={markFailed}
-              onPickFile={pickFiles}
-              onOpenSettings={openSettings}
-              onToast={toast}
-              onProgress={markProgress}
-            />
-          ))}
-        </div>
-
-        {phase === "app" && showHomeView && !failure ? (
-          <Home
-            recent={isTauri ? recent : []}
-            preview={preview}
-            onOpenFile={pickFiles}
-            onOpenRecent={openRecent}
-            onRemoveRecent={removeRecent}
-            onClearRecent={clearRecent}
+      <div className={`tabs-layer ${tabsVisible ? "" : "is-hidden"}`} inert={!tabsVisible}>
+        {tabs.map((tab) => (
+          <MemoReader
+            key={tab.id}
+            tabId={tab.id}
+            doc={tab.doc}
+            active={tabsVisible && tab.id === activeTabId}
+            nonce={tab.nonce}
+            onPresented={markPresented}
+            onFailed={markFailed}
+            onPickFile={pickFiles}
             onOpenSettings={openSettings}
-            onOpenDemo={isTauri ? undefined : openDemo}
+            onToast={toast}
+            onProgress={markProgress}
+            tabs={titleTabs}
+            activeTabId={activeTabId}
+            onHome={goHome}
+            onSelectTab={selectTab}
+            onCloseTab={closeTab}
+            onBack={goBack}
+            onForward={goForward}
+            canBack={canBack}
+            canForward={canForward}
           />
-        ) : null}
+        ))}
+      </div>
 
-        {phase === "app" && failure ? (
+      {phase === "app" && failure ? (
+        <div className="screen overlay-screen is-active">
+          <PlainTitlebar title="打开文件遇到问题" onHome={goHome} />
           <RecoveryCard
             failure={failure}
             canGoBack={canGoBack}
@@ -584,19 +670,32 @@ export default function App() {
             onPickAnother={pickAnotherFromFailure}
             onBack={backFromFailure}
           />
-        ) : null}
+        </div>
+      ) : null}
 
-        {phase === "onboarding" ? (
-          <Onboarding onFinish={finishOnboarding} onSkip={skipOnboarding} />
-        ) : null}
+      {phase === "app" && settingsOpen && !failure ? (
+        <div className="screen overlay-screen is-active">
+          <PlainTitlebar title="设置" onHome={closeSettings} />
+          <Settings onClose={closeSettings} />
+        </div>
+      ) : null}
 
-        {phase === "boot" ? (
+      {phase === "boot" ? (
+        <div className="screen overlay-screen is-active">
+          <PlainTitlebar onHome={() => {}} />
           <div className="boot" role="status">
             <span className="spinner" />
             <span>Quire</span>
           </div>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
+
+      {dragging ? (
+        <div className="drop-overlay" role="status" aria-live="polite">
+          <span>松开鼠标，用 Quire 打开这些文件</span>
+          <small>只读 · 离线 · 不改原件</small>
+        </div>
+      ) : null}
 
       <input
         ref={fileInputRef}

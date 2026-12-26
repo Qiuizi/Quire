@@ -1,0 +1,103 @@
+{
+  "label": "old",
+  "round": 3,
+  "exe": "D:\\Qiuizi\\project\\Quire\\builds\\0.2.0-4b58c18\\quire.exe",
+  "profile": "D:\\Qiuizi\\project\\Quire\\verification\\daynight-v1\\profiles\\bench-old-r3",
+  "port": 9363,
+  "timestamps": {
+    "connectMs": 1371,
+    "domReadyMs": 1407,
+    "firstBitmapMs": 1496
+  },
+  "memory": {
+    "initial": {
+      "wsMiB": 665.4,
+      "privateMiB": 358.2,
+      "quireCount": 1,
+      "webviewCount": 6,
+      "pids": [
+        8208,
+        74380,
+        57048,
+        19720,
+        11188,
+        73128,
+        33844
+      ]
+    },
+    "after": {
+      "wsMiB": 1021.1,
+      "privateMiB": 730.8,
+      "quireCount": 1,
+      "webviewCount": 6,
+      "pids": [
+        8208,
+        74380,
+        57048,
+        19720,
+        11188,
+        73128,
+        33844
+      ]
+    },
+    "idle30s": {
+      "wsMiB": 654.7,
+      "privateMiB": 344.2,
+      "quireCount": 1,
+      "webviewCount": 6,
+      "pids": [
+        8208,
+        74380,
+        57048,
+        19720,
+        11188,
+        73128,
+        33844
+      ]
+    },
+    "peak": {
+      "wsMiB": 1021.1,
+      "privateMiB": 730.8
+    }
+  },
+  "started": {
+    "pid": 8208,
+    "exe": "D:\\Qiuizi\\project\\Quire\\builds\\0.2.0-4b58c18\\quire.exe",
+    "profile": "D:\\Qiuizi\\project\\Quire\\verification\\daynight-v1\\profiles\\bench-old-r3",
+    "port": 9363,
+    "startedAt": "2026-12-27T01:21:05.7983403+08:00",
+    "files": [
+      "D:\\Qiuizi\\project\\Quire\\verification\\daynight-v1\\data\\bench-200.pdf"
+    ]
+  },
+  "info": {
+    "w": 1320,
+    "h": 860,
+    "dpr": 2,
+    "pages": 200,
+    "zoom": "127%"
+  },
+  "turnMs": [
+    4,
+    5,
+    3,
+    6,
+    2,
+    3,
+    2,
+    4,
+    6,
+    3
+  ],
+  "jumpMs": 65,
+  "zoomPct": "127% -> 140%",
+  "zoomMs": 28,
+  "themeSwitchMs": null,
+  "themeNote": "old 0.2.0 has no light theme",
+  "tabSwitchNote": "old build: single document, tab switch skipped",
+  "tabs": [],
+  "debugSurfaceGone": {
+    "gone": true
+  },
+  "stopMethod": "stop-quire.ps1 (recorded PID) + verify port closed"
+}

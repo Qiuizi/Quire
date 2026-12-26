@@ -1,0 +1,429 @@
+{
+  "at": "2026-12-26T17:06:40.039Z",
+  "exe": "D:\\Qiuizi\\project\\Quire\\target\\release\\quire.exe",
+  "passed": 70,
+  "total": 70,
+  "fatal": null,
+  "results": [
+    {
+      "id": "A01",
+      "name": "空启动直接进首页（无首次引导挡屏）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "A02",
+      "name": "空首页为空态：0 卡片 0 行 0 常用位置，有空态提示与打开按钮",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "A03",
+      "name": "默认主题跟随系统",
+      "ok": true,
+      "detail": "theme=light sysDark=false"
+    },
+    {
+      "id": "A04",
+      "name": "侧栏湖景可见（跟随主题显示对应湖景）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "A05",
+      "name": "首页搜索框与主题切换按钮存在、无横向滚动",
+      "ok": true,
+      "detail": "vw=1320 vh=860"
+    },
+    {
+      "id": "A06",
+      "name": "首页 Ctrl+F 聚焦搜索框",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "A07",
+      "name": "设置页打开：主题三选项 + 阅读偏好 + 内嵌默认应用引导",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "A08",
+      "name": "设置里显式选深色：data-theme=dark 并写入偏好",
+      "ok": true,
+      "detail": "theme=dark pref=dark"
+    },
+    {
+      "id": "A09",
+      "name": "设置里显式选浅色：data-theme=light",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "A10",
+      "name": "阅读偏好持久化：字号 +1 与行距 1.5",
+      "ok": true,
+      "detail": "fontSize 18->19, lineHeight=1.5"
+    },
+    {
+      "id": "A11",
+      "name": "设置里恢复跟随系统：偏好 theme=system 且生效主题随系统",
+      "ok": true,
+      "detail": "pref=system theme=light"
+    },
+    {
+      "id": "A12",
+      "name": "关闭设置返回首页",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "A13",
+      "name": "批量冷启动：坏 PDF 与旧版 .doc 合并到一张恢复卡（列出其余失败项）",
+      "ok": true,
+      "detail": "others=[\"broken.pdf\"]"
+    },
+    {
+      "id": "A14",
+      "name": "同批可读 MD 已建标签但失败打开未写入最近记录",
+      "ok": true,
+      "detail": "tabs=[\"图的遍历.md\"] recent=[\"图的遍历.md\"]"
+    },
+    {
+      "id": "A15",
+      "name": "恢复卡「返回上一个文档」→ 正常显示 MD，呈现后才记入最近记录",
+      "ok": true,
+      "detail": "{\"cardGone\":true,\"recent\":[\"图的遍历.md\"],\"tabs\":1}"
+    },
+    {
+      "id": "A16",
+      "name": "阅读页：侧栏有湖景且可见、目录编号不重复、侧栏宽度 292",
+      "ok": true,
+      "detail": "sideW=292 outline=[\"图的遍历\",\"01沿着距离向外找\",\"为什么在入队时标记\",\"小结\"]"
+    },
+    {
+      "id": "A17",
+      "name": "湖景不拦截鼠标（命中点不是 lake img）",
+      "ok": true,
+      "detail": "DIV.side-body"
+    },
+    {
+      "id": "A18",
+      "name": "点击第二个「小结」跳转：面包屑出现小结、选中项高亮",
+      "ok": true,
+      "detail": "{\"clicked\":\"ok\",\"crumb\":\"Markdown / 小结\",\"activeText\":\"小结\"}"
+    },
+    {
+      "id": "B01",
+      "name": "成功打开的 8 份文档记入最近记录（含 pdf/docx/pptx/xlsx/txt）",
+      "ok": true,
+      "detail": "gbk.txt, club.xlsx, club.pptx, club.docx, slides.pdf, appendix.pdf, walk.md, 图的遍历.md"
+    },
+    {
+      "id": "B02",
+      "name": "PDF 正常渲染（页位图、含工具行、不含无效查找按钮）",
+      "ok": true,
+      "detail": "{\"pages\":5,\"img\":true,\"crumb\":\"PDF 文档 / 第 1 / 5 页\"}"
+    },
+    {
+      "id": "B03",
+      "name": "DOCX 正常呈现（Canvas 实际绘制）",
+      "ok": true,
+      "detail": "{\"canvas\":1}"
+    },
+    {
+      "id": "B04",
+      "name": "XLSX / PPTX 打开成功",
+      "ok": true,
+      "detail": "Excel 工作簿 / club.xlsx | 演示文稿 / club.pptx"
+    },
+    {
+      "id": "B05",
+      "name": "GBK 文本正确显示中文",
+      "ok": true,
+      "detail": "纯文本 / gbk.txt"
+    },
+    {
+      "id": "B06",
+      "name": "8 条记录分段为 3 张续读卡 + 5 条最近列表",
+      "ok": true,
+      "detail": "{\"cards\":[\"gbk.txt\",\"club.xlsx\",\"club.pptx\"],\"rows\":[\"club.docx\",\"slides.pdf\",\"appendix.pdf\",\"walk.md\",\"图的遍历.md\"]}"
+    },
+    {
+      "id": "B07",
+      "name": "常用位置来自真实记录（≤3，非空）",
+      "ok": true,
+      "detail": "[\"daynight-v1 / samples\"]"
+    },
+    {
+      "id": "B08",
+      "name": "打开第 9 份后上限保持 8（3 + 5）",
+      "ok": true,
+      "detail": "{\"cards\":3,\"rows\":5,\"recent\":8}"
+    },
+    {
+      "id": "B09",
+      "name": "网格视图：8 条记录以卡片网格展示并持久化偏好",
+      "ok": true,
+      "detail": "{\"gridCards\":8,\"rows\":0,\"pref\":\"grid\"}"
+    },
+    {
+      "id": "B10",
+      "name": "搜索 pdf：合并为单一结果列表（2 份 PDF），不重复卡片",
+      "ok": true,
+      "detail": "[\"slides.pdf\",\"appendix.pdf\"]"
+    },
+    {
+      "id": "B11",
+      "name": "搜索无结果给出空态提示",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "B12",
+      "name": "点击常用位置：进入位置筛选（单一列表，带清除筛选）",
+      "ok": true,
+      "detail": "{\"cards\":0,\"rows\":8,\"active\":1,\"clear\":true}"
+    },
+    {
+      "id": "B13",
+      "name": "清除筛选恢复 3 + 5",
+      "ok": true,
+      "detail": "{\"cards\":3,\"rows\":5,\"active\":0}"
+    },
+    {
+      "id": "B14",
+      "name": "行菜单收藏：写入收藏且不改最近记录条数",
+      "ok": true,
+      "detail": "{\"favs\":1,\"navCount\":\"1\",\"recentLen\":8}"
+    },
+    {
+      "id": "B15",
+      "name": "收藏页显示 1 张收藏卡（卡片网格）",
+      "ok": true,
+      "detail": "{\"active\":\"收藏 1\",\"gridCards\":1,\"title\":\"收藏\",\"rows\":0}"
+    },
+    {
+      "id": "B16",
+      "name": "回到首页恢复 3+5",
+      "ok": true,
+      "detail": "{\"cards\":3,\"rows\":5}"
+    },
+    {
+      "id": "B17",
+      "name": "清空记录：二次确认可取消；确认后记录清空并显示空态、收藏保留、常用位置只由剩余收藏推导",
+      "ok": true,
+      "detail": "{\"confirmShown\":true,\"afterCancel\":true,\"cards\":0,\"rows\":0,\"empty\":true,\"favs\":1,\"locs\":1,\"recent\":0}"
+    },
+    {
+      "id": "C01",
+      "name": "Aa 里切到深色：立即生效、写入显式偏好、正文节点不重建、滚动位置不变",
+      "ok": true,
+      "detail": "{\"theme\":\"dark\",\"pref\":\"dark\",\"sameNode\":true,\"scrollDelta\":0}"
+    },
+    {
+      "id": "C02",
+      "name": "Aa 里切到浅色：立即生效",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C03",
+      "name": "阅读偏好：字号 18→19px、行距 1.8→1.5 即时生效并持久化",
+      "ok": true,
+      "detail": "{\"fs\":\"19px\",\"lh\":\"28.5px\",\"pref\":{\"theme\":\"light\",\"fontSize\":19,\"lineHeight\":1.5,\"homeView\":\"list\"}}"
+    },
+    {
+      "id": "C04",
+      "name": "Esc 关闭 Aa 浮层并还原焦点",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C05",
+      "name": "⋯ 菜单快捷切换主题（浅→深）并写显式偏好",
+      "ok": true,
+      "detail": "{\"theme\":\"dark\",\"pref\":\"dark\",\"menuGone\":true}"
+    },
+    {
+      "id": "C06",
+      "name": "⋯ 菜单快捷切换主题（深→浅）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "C07",
+      "name": "阅读页 Ctrl+F/查找图标：查找「湖边」有高亮与计数",
+      "ok": true,
+      "detail": "{\"bar\":true,\"count\":\"1 / 8\",\"marks\":8}"
+    },
+    {
+      "id": "C08",
+      "name": "工具栏书签按钮：在当前小节添加书签（图标变填充、toast 提示、仅存本机）",
+      "ok": true,
+      "detail": "heading=02沿着一条路走到底 bm=[{\"t\":\"02 沿着一条路走到底\",\"a\":{\"headingId\":\"h-02沿着一条路走到底\",\"headingTitle\":\"02 沿着一条路走到底\",\"scrollFrac\":1}}] toast=已添加书签 · 可在书签栏查看"
+    },
+    {
+      "id": "C09",
+      "name": "侧栏「书签」页签列出该书签，无失效误报",
+      "ok": true,
+      "detail": "[\"02 沿着一条路走到底 读至 100%\"]"
+    },
+    {
+      "id": "C10",
+      "name": "再点一次书签按钮：移除同位置书签",
+      "ok": true,
+      "detail": "remaining=0"
+    },
+    {
+      "id": "C11",
+      "name": "失效书签（标题锚点不存在）：标注「位置可能已变化」并提供「重新定位」",
+      "ok": true,
+      "detail": "[{\"text\":\"已删除的小节 读至 50% · 位置可能已变化 重新定位\",\"invalid\":true,\"hasRelocate\":true}]"
+    },
+    {
+      "id": "C12",
+      "name": "「重新定位」把书签更新到当前位置（失效状态消失）",
+      "ok": true,
+      "detail": "[[{\"headingId\":\"h-02沿着一条路走到底\",\"headingTitle\":\"02 沿着一条路走到底\",\"scrollFrac\":1}]]"
+    },
+    {
+      "id": "D01",
+      "name": "PDF：工具行（适宽/整页/100%/缩放/页码）、无无效查找按钮、页缩略/页列表",
+      "ok": true,
+      "detail": "{\"subbar\":true,\"findBtn\":false,\"bmBtn\":true,\"pages\":5,\"imgs\":3,\"fitSegs\":[\"适宽\",\"整页\",\"100%\"],\"zoomPct\":\"155%\",\"pageInput\":true,\"total\":\"/ 5\",\"crumb\":\"PDF 文档 / 第 1 / 5 页\",\"sidePages\":5,\"bmDisabled\":false}"
+    },
+    {
+      "id": "D02",
+      "name": "PDF 页码跳转：输入 2 回车跳到第 2 页（页码/高亮/输入框同步）",
+      "ok": true,
+      "detail": "{\"active\":\"2\",\"crumb\":\"PDF 文档 / 第 2 / 5 页\",\"inputVal\":\"2\"}"
+    },
+    {
+      "id": "D03",
+      "name": "PDF 添加书签（第 2 页）并出现在书签页签",
+      "ok": true,
+      "detail": "[\"第 2 页 第 2 页\"]"
+    },
+    {
+      "id": "D04",
+      "name": "点击 PDF 书签跳回第 2 页",
+      "ok": true,
+      "detail": "1 -> PDF 文档 / 第 2 / 5 页"
+    },
+    {
+      "id": "D05",
+      "name": "PDF 会话缩略图：首页续读卡复用真实首屏位图（仅本次会话）",
+      "ok": true,
+      "detail": "[{\"name\":\"appendix.pdf\",\"hasImg\":true,\"cls\":\"cc-thumb-img\"},{\"name\":\"图的遍历.md\",\"hasImg\":false,\"cls\":\"cc-thumb-text\"},{\"name\":\"club.pptx\",\"hasImg\":false,\"cls\":\"format-cover\"}]"
+    },
+    {
+      "id": "D06",
+      "name": "同路径文件被替换后重开：显示新内容且复用同一标签（快照刷新）",
+      "ok": true,
+      "detail": "v1=true v2=true tabs=1"
+    },
+    {
+      "id": "D07",
+      "name": "TXT：默认收起侧栏（工具栏有展开入口）、面包屑正确、书签按钮可用",
+      "ok": true,
+      "detail": "{\"side\":false,\"crumb\":\"纯文本 / gbk.txt\",\"text\":\"会议记录（示例）\\r\\n\\r\\n第二场读书会安排在周三下午三点。\\r\\n\\r\\n地点在阅览室。请\",\"bmDisabled\":false,\"sideToggle\":true}"
+    },
+    {
+      "id": "D08",
+      "name": "TXT：⋯ 菜单有「书签栏」→ 打开侧栏并切到书签页签，显示已加书签",
+      "ok": true,
+      "detail": "{\"menu\":\"返回首页 切换到深色主题 打开文件 Ctrl+O 书签栏 目录 Ctrl+B 默认应用与设置…\",\"side\":true,\"selTab\":\"书签\",\"items\":[\"读至 0% 读至 0%\"]}"
+    },
+    {
+      "id": "D09",
+      "name": "Office（DOCX）：无目录侧栏、书签按钮禁用并说明仅收藏整份文件、正文渲染正常",
+      "ok": true,
+      "detail": "{\"side\":false,\"sideToggle\":false,\"bmDisabled\":true,\"bmTitle\":\"Office 文档暂只支持收藏整份文件\",\"office\":true,\"canvases\":1,\"crumb\":\"Word 文档 / club.docx\",\"aa\":true}"
+    },
+    {
+      "id": "D10",
+      "name": "Office 在 Aa 浮层里用开关收藏整份文件",
+      "ok": true,
+      "detail": "[\"club.docx\",\"club.pptx\"]"
+    },
+    {
+      "id": "D11",
+      "name": "PPTX 与 XLSX 在新界面下正常渲染（Canvas 实际绘制）",
+      "ok": true,
+      "detail": "{\"pptx\":{\"canvas\":2,\"crumb\":\"演示文稿 / club.pptx\"},\"xlsx\":{\"canvas\":1,\"crumb\":\"Excel 工作簿 / club.xlsx\"}}"
+    },
+    {
+      "id": "D12",
+      "name": "导航：回首页后「后退」恢复活跃标签、「前进」再次回标签",
+      "ok": true,
+      "detail": "{\"nav0\":{\"backEnabled\":true,\"fwdDisabled\":true},\"nav1\":\"club.xlsx\"}"
+    },
+    {
+      "id": "D12b",
+      "name": "「后退」回到标签后，阅读页工具行「前进」回到首页",
+      "ok": true,
+      "detail": "{\"nav2\":{\"active\":true,\"crumb\":\"Excel 工作簿 / club.xlsx\",\"fwdEnabled\":true},\"fwdHome\":{\"home\":true,\"titlebar\":true}}"
+    },
+    {
+      "id": "D13",
+      "name": "Ctrl+Tab 循环切换已打开标签",
+      "ok": true,
+      "detail": "图的遍历.md -> appendix.pdf"
+    },
+    {
+      "id": "D14",
+      "name": "Ctrl+B 收起目录侧栏并出现工具栏展开入口",
+      "ok": true,
+      "detail": "{\"sideBefore\":true,\"side\":false,\"toggle\":true}"
+    },
+    {
+      "id": "D15",
+      "name": "点击工具栏展开入口恢复侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "D16",
+      "name": "Ctrl+W 关闭当前标签（标签数 -1，视图仍有活跃标签）",
+      "ok": true,
+      "detail": "7 -> 6"
+    },
+    {
+      "id": "D17",
+      "name": "12 标签压力：标签总数保持 12 且界面可用",
+      "ok": true,
+      "detail": "12 tabs: club.docx,club.pptx,club.xlsx,network.md,utf-16.txt,walk.md,before.pdf,after.pdf,moved-doc.pdf,slides.pdf,appendix.pdf,图的遍历.md"
+    },
+    {
+      "id": "D18",
+      "name": "960×640 首页：侧栏自动折为 68px 窄轨、无横向滚动、第 3 张卡换行可达",
+      "ok": true,
+      "detail": "{\"vp\":{\"w\":960,\"h\":640},\"sb\":68,\"h\":false,\"cards\":[{\"x\":96,\"y\":144,\"w\":401},{\"x\":521,\"y\":144,\"w\":401},{\"x\":96,\"y\":492,\"w\":401}]}"
+    },
+    {
+      "id": "D19",
+      "name": "960×640 阅读页：侧栏为覆盖层（带遮罩）、正文不溢出、无整页横滚",
+      "ok": true,
+      "detail": "{\"vw\":960,\"vh\":640,\"sidebar\":{\"w\":292,\"x\":0,\"pos\":\"absolute\"},\"scrim\":true,\"proseW\":828,\"contentOverflowX\":false,\"hScroll\":false}"
+    },
+    {
+      "id": "D20",
+      "name": "960 窄窗 Esc 关闭覆盖侧栏",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "D21",
+      "name": "显式深色偏好重启后仍生效（首帧前由内联脚本确定）",
+      "ok": true,
+      "detail": "{\"theme\":\"dark\",\"pref\":\"dark\",\"cards\":3,\"rows\":5,\"favs\":\"2\"}"
+    },
+    {
+      "id": "D22",
+      "name": "设置里恢复「跟随系统」：偏好改回 system，生效主题随系统",
+      "ok": true,
+      "detail": "{\"pref\":\"system\",\"theme\":\"light\",\"sysDark\":false}"
+    }
+  ]
+}

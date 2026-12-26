@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Quire 0.2.0 日夜主题视觉资产预览</title>
+<style>
+  :root {
+    --day-canvas: #FFFFFF;
+    --day-sidebar: #E6EFFF;
+    --day-text: #151B2B;
+    --day-muted: #536174;
+    --night-canvas: #14151A;
+    --night-sidebar: #1C1B29;
+    --night-text: #F1EFF8;
+    --night-muted: #B7B6C7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: #e9edf3;
+  }
+  .board { display: flex; gap: 24px; flex-wrap: wrap; }
+  .panel {
+    border-radius: 16px; padding: 24px; min-width: 560px;
+  }
+  .panel.day { background: var(--day-canvas); color: var(--day-text); }
+  .panel.night { background: var(--night-canvas); color: var(--night-text); }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  .sub { font-size: 12px; color: var(--day-muted); margin-bottom: 16px; }
+  .night .sub { color: var(--night-muted); }
+  .row { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+
+  /* 侧栏模拟块：280×380，湖景固定底部向上渐隐 */
+  .sidebar-mock {
+    position: relative; width: 280px; height: 380px;
+    border-radius: 12px; overflow: hidden;
+  }
+  .day .sidebar-mock { background: var(--day-sidebar); }
+  .night .sidebar-mock { background: var(--night-sidebar); }
+  .sidebar-mock .lake {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    width: 100%; height: 380px;
+    object-fit: cover; object-position: bottom center;
+    display: block;
+  }
+  .sidebar-mock .brand {
+    position: absolute; top: 16px; left: 16px; display: flex;
+    align-items: center; gap: 10px;
+  }
+  .sidebar-mock .brand-name { font-weight: 700; font-size: 15px; }
+
+  .block { margin-top: 20px; }
+  .block-title { font-size: 12px; color: var(--day-muted); margin-bottom: 10px; }
+  .night .block-title { color: var(--night-muted); }
+  .logo-row, .icon-row { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+  .icon-row { gap: 18px; }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .cell .sz { font-size: 10px; color: var(--day-muted); }
+  .night .cell .sz { color: var(--night-muted); }
+
+  /* 日 / 夜主题变量（与主界面一致） */
+  .day {
+    --logo-face-1: #5B8DF7; --logo-face-2: #2563EB; --logo-face-3: #1746B8;
+    --kind-md: #2F6FED; --kind-pdf: #E0563F; --kind-xlsx: #1EA56B;
+    --kind-pptx: #8B5CF6; --kind-docx: #2F6FED; --kind-txt: #7C8799;
+    --kind-unknown: #7C8799;
+  }
+  .night {
+    --logo-face-1: #C9B2FF; --logo-face-2: #A585FF; --logo-face-3: #7C5CE0;
+    --kind-md: #7EA6FF; --kind-pdf: #FF7A63; --kind-xlsx: #4ECB8F;
+    --kind-pptx: #B59BFF; --kind-docx: #7EA6FF; --kind-txt: #A9B1C2;
+    --kind-unknown: #A9B1C2;
+  }
+</style>
+</head>
+<body>
+<div class="board">
+
+  <!-- ============ 日间 ============ -->
+  <section class="panel day">
+    <h2>日间主题</h2>
+    <div class="sub">侧栏底色 #E6EFFF · 湖景 280×380 底部固定、向上渐隐</div>
+    <div class="row">
+      <div class="sidebar-mock">
+        <div class="brand">
+          <svg id="logo-day" width="28" height="28" viewBox="0 0 32 28" fill="none" aria-hidden="true"></svg>
+          <span class="brand-name">Quire</span>
+        </div>
+        <img class="lake" src="../../../src/assets/lake-day.svg" alt="" />
+      </div>
+      <div>
+        <div class="block">
+          <div class="block-title">Logo 尺寸 20 / 28 / 48 / 96</div>
+          <div class="logo-row" id="logo-row-day"></div>
+        </div>
+        <div class="block">
+          <div class="block-title">文件图标 16 / 20 / 24</div>
+          <div class="icon-row" id="icon-row-day"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 夜间 ============ -->
+  <section class="panel night">
+    <h2>夜间主题</h2>
+    <div class="sub">侧栏底色 #1C1B29 · 星点 / 月光晕 / 紫调倒影</div>
+    <div class="row">
+      <div class="sidebar-mock">
+        <div class="brand">
+          <svg id="logo-night" width="28" height="28" viewBox="0 0 32 28" fill="none" aria-hidden="true"></svg>
+          <span class="brand-name">Quire</span>
+        </div>
+        <img class="lake" src="../../../src/assets/lake-night.svg" alt="" />
+      </div>
+      <div>
+        <div class="block">
+          <div class="block-title">Logo 尺寸 20 / 28 / 48 / 96</div>
+          <div class="logo-row" id="logo-row-night"></div>
+        </div>
+        <div class="block">
+          <div class="block-title">文件图标 16 / 20 / 24</div>
+          <div class="icon-row" id="icon-row-night"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  const FACES = [
+    "var(--logo-face-1, #5B8DF7)",
+    "var(--logo-face-2, #2563EB)",
+    "var(--logo-face-3, #1746B8)",
+  ];
+  const LOGO_PATHS = [
+    "M3 5.5 L14.6 9 L14.6 20.5 L3 17 Z",
+    "M14.6 9 L17.4 9 L16 23.5 L14.6 20.5 Z",
+    "M17.4 9 L29 5.5 L29 17 L16 23.5 Z",
+  ];
+
+  function logoSVG(size) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", size); svg.setAttribute("height", size);
+    svg.setAttribute("viewBox", "0 0 32 28"); svg.setAttribute("fill", "none");
+    svg.setAttribute("aria-hidden", "true");
+    LOGO_PATHS.forEach((d, i) => {
+      const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      p.setAttribute("d", d);
+      p.setAttribute("fill", FACES[i]);
+      svg.appendChild(p);
+    });
+    return svg;
+  }
+
+  const KINDS = [
+    { id: "md", label: "MD", fs: 6.4 },
+    { id: "pdf", label: "PDF", fs: 6.0 },
+    { id: "xlsx", label: "XLS", fs: 6.0 },
+    { id: "pptx", label: "PPT", fs: 6.0 },
+    { id: "docx", label: "DOC", fs: 5.8 },
+    { id: "txt", label: "TXT", fs: 5.6 },
+    { id: "unknown", label: "FILE", fs: 5.2 },
+  ];
+
+  function fileIconSVG(kind, size) {
+    const color = `var(--kind-${kind.id}, #7C8799)`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", size); svg.setAttribute("height", size);
+    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("fill", "none");
+    svg.setAttribute("aria-hidden", "true");
+    const outer = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    outer.setAttribute("d", "M6.4 3 H14 L18.8 7.8 V20.6 A1.8 1.8 0 0 1 17 22.4 H6.4 A1.8 1.8 0 0 1 4.6 20.6 V4.8 A1.8 1.8 0 0 1 6.4 3 Z");
+    outer.setAttribute("stroke", color); outer.setAttribute("stroke-width", "1.7");
+    outer.setAttribute("stroke-linecap", "round"); outer.setAttribute("stroke-linejoin", "round");
+    const crease = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    crease.setAttribute("d", "M14 3 V7.8 H18.8");
+    crease.setAttribute("stroke", color); crease.setAttribute("stroke-width", "1.7");
+    crease.setAttribute("stroke-linecap", "round"); crease.setAttribute("stroke-linejoin", "round");
+    const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    text.setAttribute("x", "12"); text.setAttribute("y", "17.6");
+    text.setAttribute("text-anchor", "middle");
+    text.setAttribute("font-size", kind.fs); text.setAttribute("font-weight", "700");
+    text.setAttribute("letter-spacing", "0.15"); text.setAttribute("fill", color);
+    text.setAttribute("font-family", "system-ui, -apple-system, 'Segoe UI', sans-serif");
+    text.textContent = kind.label;
+    svg.appendChild(outer); svg.appendChild(crease); svg.appendChild(text);
+    return svg;
+  }
+
+  function fillLogoRow(elId) {
+    const row = document.getElementById(elId);
+    [20, 28, 48, 96].forEach((sz) => {
+      const cell = document.createElement("div"); cell.className = "cell";
+      cell.appendChild(logoSVG(sz));
+      const s = document.createElement("span"); s.className = "sz"; s.textContent = sz + "px";
+      cell.appendChild(s); row.appendChild(cell);
+    });
+  }
+  function fillIconRow(elId) {
+    const row = document.getElementById(elId);
+    [16, 20, 24].forEach((sz) => {
+      const cell = document.createElement("div"); cell.className = "cell";
+      const wrap = document.createElement("div"); wrap.className = "icon-row";
+      KINDS.forEach((k) => wrap.appendChild(fileIconSVG(k, sz)));
+      cell.appendChild(wrap);
+      const s = document.createElement("span"); s.className = "sz"; s.textContent = sz + "px";
+      cell.appendChild(s); row.appendChild(cell);
+    });
+  }
+
+  document.getElementById("logo-day").replaceWith(Object.assign(logoSVG(28), { id: "logo-day" }));
+  document.getElementById("logo-night").replaceWith(Object.assign(logoSVG(28), { id: "logo-night" }));
+  fillLogoRow("logo-row-day");
+  fillLogoRow("logo-row-night");
+  fillIconRow("icon-row-day");
+  fillIconRow("icon-row-night");
+</script>
+</body>
+</html>

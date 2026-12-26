@@ -1,0 +1,69 @@
+{
+  "at": "2026-12-26T17:07:57.604Z",
+  "exe": "D:\\Qiuizi\\project\\Quire\\target\\release\\quire.exe",
+  "profile": "D:\\Qiuizi\\project\\Quire\\verification\\daynight-v1\\profiles\\u01shots",
+  "port": 9344,
+  "logical": "1320x860",
+  "physical": "1554x1012",
+  "shots": {
+    "u01-reader-light.png": {
+      "width": 1554,
+      "height": 1012
+    },
+    "u01-reader-dark.png": {
+      "width": 1554,
+      "height": 1012
+    },
+    "u01-home-light.png": {
+      "width": 1554,
+      "height": 1012
+    },
+    "u01-home-dark.png": {
+      "width": 1554,
+      "height": 1012
+    }
+  },
+  "notes": [],
+  "viewport": {
+    "w": 1320,
+    "h": 860,
+    "dpr": 1.1772726774215698,
+    "scrollTop": 0
+  },
+  "readerThemeLight": {
+    "theme": "light",
+    "crumb": "Markdown / 图的遍历",
+    "outline": [
+      "图的遍历",
+      "01沿着距离向外找",
+      "为什么在入队时标记",
+      "小结",
+      "02沿着一条路走到底",
+      "小结",
+      "03换一个条件再想一遍"
+    ]
+  },
+  "readerThemeDark": "dark",
+  "home": {
+    "theme": "light",
+    "cards": [
+      "图的遍历.md",
+      "walk.md",
+      "appendix.pdf"
+    ],
+    "rows": [
+      "utf-8.txt",
+      "slides.pdf",
+      "club.xlsx",
+      "club.pptx",
+      "club.docx"
+    ],
+    "recentLen": 8,
+    "cardImgs": [
+      "cc-thumb-text",
+      "cc-thumb-text",
+      "img"
+    ]
+  },
+  "homeDarkTheme": "dark"
+}

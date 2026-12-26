@@ -25,6 +25,8 @@ const TOTAL_STEPS = 4;
 type Props = {
   onFinish: (exts: string[]) => void;
   onSkip: () => void;
+  /** 嵌入设置页：不挂全屏遮罩容器，卡片融入设置页，Esc 回调 onSkip，焦点不外泄。 */
+  embedded?: boolean;
 };
 
 type QueryState =
@@ -84,7 +86,7 @@ function saveSelected(enabled: string[]): void {
  * - 进入第 3 步不会自动登记，必须用户点「登记到 Windows」才调用注册命令；
  * - 浏览器预览模式全程标注「模拟」，不会触碰系统。
  */
-export default function Onboarding({ onFinish, onSkip }: Props) {
+export default function Onboarding({ onFinish, onSkip, embedded = false }: Props) {
   const [step, setStep] = useState(1);
   const [selected, setSelected] = useState<Record<string, boolean>>(loadSelected);
   const [statuses, setStatuses] = useState<ExtensionStatus[]>([]);
@@ -133,9 +135,10 @@ export default function Onboarding({ onFinish, onSkip }: Props) {
     if (step !== 3) setWaiting(false);
   }, [step]);
 
-  // Esc 退出设置（跳过）
+  // Esc 退出设置（跳过）；输入法组合期间不抢按键
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       if (e.key === "Escape") {
         e.preventDefault();
         onSkip();
@@ -525,7 +528,7 @@ export default function Onboarding({ onFinish, onSkip }: Props) {
               ? `已把 ${enabled.length} 项交给 Quire${preview ? "（模拟）" : ""}：之后双击这些文件会默认用 Quire 打开。`
               : partial
                 ? `已接管 ${doneCount} 项，还有 ${enabled.length - doneCount} 项保持原来的默认应用。`
-                : "还没有把任何类型设为默认；随时可以在首页的「默认打开方式」里设置。"}
+                : "还没有把任何类型设为默认；随时可以在「设置 › 默认打开方式」里设置。"}
         </p>
         {adopted.length > 0 ? (
           <div className="done-chips">
@@ -551,11 +554,11 @@ export default function Onboarding({ onFinish, onSkip }: Props) {
   }
 
   return (
-    <div className="ob">
+    <div className={embedded ? "ob ob-embedded" : "ob"}>
       <div
         className="ob-card"
         role="dialog"
-        aria-modal="true"
+        aria-modal={embedded ? false : true}
         aria-labelledby="ob-title"
       >
         <div className="ob-stage" key={`step-${step}`}>

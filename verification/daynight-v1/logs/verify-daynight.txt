@@ -1,0 +1,106 @@
+
+===== Phase A 空启动、主题与设置 =====
+started: {"pid":65848}
+A state: {"theme":"light","home":true,"empty":true,"rows":0,"cards":0,"locItems":0,"onboardingVisible":false,"settingsView":false,"sidebarW":256,"lakeVisible":true,"lakeDay":"block","lakeNight":"none","hScroll":false,"vw":1320,"vh":860,"openBtn":true,"themeToggle":true,"searchBox":true,"navHome":true,"navSettings":true,"sysDark":false}
+PASS  A01 空启动直接进首页（无首次引导挡屏）
+PASS  A02 空首页为空态：0 卡片 0 行 0 常用位置，有空态提示与打开按钮
+PASS  A03 默认主题跟随系统  :: theme=light sysDark=false
+PASS  A04 侧栏湖景可见（跟随主题显示对应湖景）
+PASS  A05 首页搜索框与主题切换按钮存在、无横向滚动  :: vw=1320 vh=860
+PASS  A06 首页 Ctrl+F 聚焦搜索框
+settings: {"view":true,"opts":[true,true,true],"ob":true,"obText":"首次设置 · 1 / 4\n欢迎使用 Quire\n\n把散落的纸页，收成一册。一个窗口读完 PDF、Word、PPT、Excel、Markdown 和纯文本——只读、离线，不改原件。\n\n只读、离线打开，不会修改或上传你的文件\n多标签页工作区，切","fontSize":"正文字号 18px"}
+PASS  A07 设置页打开：主题三选项 + 阅读偏好 + 内嵌默认应用引导
+PASS  A08 设置里显式选深色：data-theme=dark 并写入偏好  :: theme=dark pref=dark
+PASS  A09 设置里显式选浅色：data-theme=light
+PASS  A10 阅读偏好持久化：字号 +1 与行距 1.5  :: fontSize 18->19, lineHeight=1.5
+PASS  A11 设置里恢复跟随系统：偏好 theme=system 且生效主题随系统  :: pref=system theme=light
+PASS  A12 关闭设置返回首页
+
+===== Phase A2 冷启动批量：坏 PDF + 旧版 .doc + 可读 MD =====
+failure card: {"card":true,"text":"「legacy.doc」打不开 Quire 暂不支持旧版 Office 二进制格式（.doc）。请先用 Office / WPS 另存为 .docx 后再打开。 同一批里还有 1 个文件也没能打开： broken.pdf 不是有效的 PDF 文件，文件可能已损坏 重试 另选文件 返回上一个文档 Quire 只读打开文件，不会修改或删除原件。如果文件还在原位置，可以重试；也可以先确认文件是否被移动、改名或损坏。 诊断信息","others":["broken.pdf"],"recent":["图的遍历.md"],"tabs":["图的遍历.md"],"theme":"light"}
+PASS  A13 批量冷启动：坏 PDF 与旧版 .doc 合并到一张恢复卡（列出其余失败项）  :: others=["broken.pdf"]
+PASS  A14 同批可读 MD 已建标签但失败打开未写入最近记录  :: tabs=["图的遍历.md"] recent=["图的遍历.md"]
+PASS  A15 恢复卡「返回上一个文档」→ 正常显示 MD，呈现后才记入最近记录  :: {"cardGone":true,"recent":["图的遍历.md"],"tabs":1}
+reader1: {"active":true,"crumb":"Markdown / 图的遍历","hasProse":true,"proseChars":1269,"hasPlain":false,"plainChars":0,"hasPdf":false,"pdfPages":0,"pdfImg":false,"hasOffice":false,"officeText":"","officeCanvas":0,"hasSidebar":true,"sideWidth":292,"tabs":["图的遍历.md"],"activeTab":"图的遍历.md"}
+reader extras: {"outlineDup":false,"outline":["图的遍历","01沿着距离向外找","为什么在入队时标记","小结","02沿着一条路走到底","小结","03换一个条件再想一遍"],"lakeVisible":true,"lakeRect":{"w":291,"h":387,"y":473},"lakeHit":"DIV.side-body"}
+PASS  A16 阅读页：侧栏有湖景且可见、目录编号不重复、侧栏宽度 292  :: sideW=292 outline=["图的遍历","01沿着距离向外找","为什么在入队时标记","小结"]
+PASS  A17 湖景不拦截鼠标（命中点不是 lake img）  :: DIV.side-body
+after second 小结: {"clicked":"ok","crumb":"Markdown / 小结","activeText":"小结"}
+PASS  A18 点击第二个「小结」跳转：面包屑出现小结、选中项高亮  :: {"clicked":"ok","crumb":"Markdown / 小结","activeText":"小结"}
+
+===== Phase B 首页数据（最近 8 / 3+5 / 搜索 / 位置 / 收藏 / 网格 / 清空） =====
+opened states: [{"tab":"walk.md","prose":1494,"plain":0,"pdf":0,"office":false,"side":true,"crumb":"Markdown / 城市漫步笔记"},{"tab":"appendix.pdf","prose":0,"plain":0,"pdf":5,"office":false,"side":true,"crumb":"PDF 文档 / 第 1 / 5 页"},{"tab":"slides.pdf","prose":0,"plain":0,"pdf":4,"office":false,"side":true,"crumb":"PDF 文档 / 第 1 / 4 页"},{"tab":"club.docx","prose":0,"plain":0,"pdf":0,"office":true,"side":false,"crumb":"Word 文档 / club.docx"},{"tab":"club.pptx","prose":0,"plain":0,"pdf":0,"office":true,"side":false,"crumb":"演示文稿 / club.pptx"},{"tab":"club.xlsx","prose":0,"plain":0,"pdf":0,"office":true,"side":false,"crumb":"Excel 工作簿 / club.xlsx"},{"tab":"gbk.txt","prose":0,"plain":59,"pdf":0,"office":false,"side":false,"crumb":"纯文本 / gbk.txt"}]
+recent after 8: ["gbk.txt|null","club.xlsx|null","club.pptx|null","club.docx|null","slides.pdf|null","appendix.pdf|null","walk.md|null","图的遍历.md|已读 77%"]
+PASS  B01 成功打开的 8 份文档记入最近记录（含 pdf/docx/pptx/xlsx/txt）  :: gbk.txt, club.xlsx, club.pptx, club.docx, slides.pdf, appendix.pdf, walk.md, 图的遍历.md
+PASS  B02 PDF 正常渲染（页位图、含工具行、不含无效查找按钮）  :: {"pages":5,"img":true,"crumb":"PDF 文档 / 第 1 / 5 页"}
+PASS  B03 DOCX 正常呈现（Canvas 实际绘制）  :: {"canvas":1}
+PASS  B04 XLSX / PPTX 打开成功  :: Excel 工作簿 / club.xlsx | 演示文稿 / club.pptx
+PASS  B05 GBK 文本正确显示中文  :: 纯文本 / gbk.txt
+home8: {"cards":["gbk.txt","club.xlsx","club.pptx"],"rows":["club.docx","slides.pdf","appendix.pdf","walk.md","图的遍历.md"],"locs":["daynight-v1 / samples"]}
+PASS  B06 8 条记录分段为 3 张续读卡 + 5 条最近列表  :: {"cards":["gbk.txt","club.xlsx","club.pptx"],"rows":["club.docx","slides.pdf","appendix.pdf","walk.md","图的遍历.md"]}
+PASS  B07 常用位置来自真实记录（≤3，非空）  :: ["daynight-v1 / samples"]
+PASS  B08 打开第 9 份后上限保持 8（3 + 5）  :: {"cards":3,"rows":5,"recent":8}
+PASS  B09 网格视图：8 条记录以卡片网格展示并持久化偏好  :: {"gridCards":8,"rows":0,"pref":"grid"}
+search pdf: {"cards":0,"rows":["slides.pdf","appendix.pdf"],"head":"搜索结果","clear":true}
+PASS  B10 搜索 pdf：合并为单一结果列表（2 份 PDF），不重复卡片  :: ["slides.pdf","appendix.pdf"]
+PASS  B11 搜索无结果给出空态提示
+PASS  B12 点击常用位置：进入位置筛选（单一列表，带清除筛选）  :: {"cards":0,"rows":8,"active":1,"clear":true}
+PASS  B13 清除筛选恢复 3 + 5  :: {"cards":3,"rows":5,"active":0}
+PASS  B14 行菜单收藏：写入收藏且不改最近记录条数  :: {"favs":1,"navCount":"1","recentLen":8}
+PASS  B15 收藏页显示 1 张收藏卡（卡片网格）  :: {"active":"收藏 1","gridCards":1,"title":"收藏","rows":0}
+PASS  B16 回到首页恢复 3+5  :: {"cards":3,"rows":5}
+after clear: {"cards":0,"rows":0,"empty":true,"favs":1,"locs":1,"recent":0}
+PASS  B17 清空记录：二次确认可取消；确认后记录清空并显示空态、收藏保留、常用位置只由剩余收藏推导  :: {"confirmShown":true,"afterCancel":true,"cards":0,"rows":0,"empty":true,"favs":1,"locs":1,"recent":0}
+
+===== Phase C 阅读页：主题切换、阅读偏好、书签 =====
+favorite file: club.pptx
+reader base: {"theme":"light","activeHeading":"图的遍历","hasAa":true,"hasMore":true,"hasFind":true,"hasBm":true,"proseFont":"18px","proseLh":"32.4px","crumb":"Markdown / 图的遍历"}
+PASS  C01 Aa 里切到深色：立即生效、写入显式偏好、正文节点不重建、滚动位置不变  :: {"theme":"dark","pref":"dark","sameNode":true,"scrollDelta":0}
+PASS  C02 Aa 里切到浅色：立即生效
+PASS  C03 阅读偏好：字号 18→19px、行距 1.8→1.5 即时生效并持久化  :: {"fs":"19px","lh":"28.5px","pref":{"theme":"light","fontSize":19,"lineHeight":1.5,"homeView":"list"}}
+PASS  C04 Esc 关闭 Aa 浮层并还原焦点
+PASS  C05 ⋯ 菜单快捷切换主题（浅→深）并写显式偏好  :: {"theme":"dark","pref":"dark","menuGone":true}
+PASS  C06 ⋯ 菜单快捷切换主题（深→浅）
+find: {"bar":true,"count":"1 / 8","marks":8}
+PASS  C07 阅读页 Ctrl+F/查找图标：查找「湖边」有高亮与计数  :: {"bar":true,"count":"1 / 8","marks":8}
+PASS  C08 工具栏书签按钮：在当前小节添加书签（图标变填充、toast 提示、仅存本机）  :: heading=02沿着一条路走到底 bm=[{"t":"02 沿着一条路走到底","a":{"headingId":"h-02沿着一条路走到底","headingTitle":"02 沿着一条路走到底","scrollFrac":1}}] toast=已添加书签 · 可在书签栏查看
+PASS  C09 侧栏「书签」页签列出该书签，无失效误报  :: ["02 沿着一条路走到底 读至 100%"]
+PASS  C10 再点一次书签按钮：移除同位置书签  :: remaining=0
+stale bm: {"items":[{"text":"已删除的小节 读至 50% · 位置可能已变化 重新定位","invalid":true,"hasRelocate":true}]}
+PASS  C11 失效书签（标题锚点不存在）：标注「位置可能已变化」并提供「重新定位」  :: [{"text":"已删除的小节 读至 50% · 位置可能已变化 重新定位","invalid":true,"hasRelocate":true}]
+PASS  C12 「重新定位」把书签更新到当前位置（失效状态消失）  :: [[{"headingId":"h-02沿着一条路走到底","headingTitle":"02 沿着一条路走到底","scrollFrac":1}]]
+
+===== Phase D PDF / TXT / Office / 导航 / 快捷键 / 窄窗 =====
+pdf: {"subbar":true,"findBtn":false,"bmBtn":true,"pages":5,"imgs":3,"fitSegs":["适宽","整页","100%"],"zoomPct":"155%","pageInput":true,"total":"/ 5","crumb":"PDF 文档 / 第 1 / 5 页","sidePages":5,"bmDisabled":false}
+PASS  D01 PDF：工具行（适宽/整页/100%/缩放/页码）、无无效查找按钮、页缩略/页列表  :: {"subbar":true,"findBtn":false,"bmBtn":true,"pages":5,"imgs":3,"fitSegs":["适宽","整页","100%"],"zoomPct":"155%","pageInput":true,"total":"/ 5","crumb":"PDF 文档 / 第 1 / 5 页","sidePages":5,"bmDisabled":false}
+PASS  D02 PDF 页码跳转：输入 2 回车跳到第 2 页（页码/高亮/输入框同步）  :: {"active":"2","crumb":"PDF 文档 / 第 2 / 5 页","inputVal":"2"}
+PASS  D03 PDF 添加书签（第 2 页）并出现在书签页签  :: ["第 2 页 第 2 页"]
+PASS  D04 点击 PDF 书签跳回第 2 页  :: 1 -> PDF 文档 / 第 2 / 5 页
+home cards after pdf: [{"name":"appendix.pdf","hasImg":true,"cls":"cc-thumb-img"},{"name":"图的遍历.md","hasImg":false,"cls":"cc-thumb-text"},{"name":"club.pptx","hasImg":false,"cls":"format-cover"}]
+PASS  D05 PDF 会话缩略图：首页续读卡复用真实首屏位图（仅本次会话）  :: [{"name":"appendix.pdf","hasImg":true,"cls":"cc-thumb-img"},{"name":"图的遍历.md","hasImg":false,"cls":"cc-thumb-text"},{"name":"club.pptx","hasImg":false,"cls":"format-cover"}]
+PASS  D06 同路径文件被替换后重开：显示新内容且复用同一标签（快照刷新）  :: v1=true v2=true tabs=1
+txt: {"side":false,"crumb":"纯文本 / gbk.txt","text":"会议记录（示例）\r\n\r\n第二场读书会安排在周三下午三点。\r\n\r\n地点在阅览室。请","bmDisabled":false,"sideToggle":true}
+PASS  D07 TXT：默认收起侧栏（工具栏有展开入口）、面包屑正确、书签按钮可用  :: {"side":false,"crumb":"纯文本 / gbk.txt","text":"会议记录（示例）\r\n\r\n第二场读书会安排在周三下午三点。\r\n\r\n地点在阅览室。请","bmDisabled":false,"sideToggle":true}
+PASS  D08 TXT：⋯ 菜单有「书签栏」→ 打开侧栏并切到书签页签，显示已加书签  :: {"menu":"返回首页 切换到深色主题 打开文件 Ctrl+O 书签栏 目录 Ctrl+B 默认应用与设置…","side":true,"selTab":"书签","items":["读至 0% 读至 0%"]}
+office: {"side":false,"sideToggle":false,"bmDisabled":true,"bmTitle":"Office 文档暂只支持收藏整份文件","office":true,"canvases":1,"crumb":"Word 文档 / club.docx","aa":true}
+PASS  D09 Office（DOCX）：无目录侧栏、书签按钮禁用并说明仅收藏整份文件、正文渲染正常  :: {"side":false,"sideToggle":false,"bmDisabled":true,"bmTitle":"Office 文档暂只支持收藏整份文件","office":true,"canvases":1,"crumb":"Word 文档 / club.docx","aa":true}
+PASS  D10 Office 在 Aa 浮层里用开关收藏整份文件  :: ["club.docx","club.pptx"]
+PASS  D11 PPTX 与 XLSX 在新界面下正常渲染（Canvas 实际绘制）  :: {"pptx":{"canvas":2,"crumb":"演示文稿 / club.pptx"},"xlsx":{"canvas":1,"crumb":"Excel 工作簿 / club.xlsx"}}
+PASS  D12 导航：回首页后「后退」恢复活跃标签、「前进」再次回标签  :: {"nav0":{"backEnabled":true,"fwdDisabled":true},"nav1":"club.xlsx"}
+PASS  D12b 「后退」回到标签后，阅读页工具行「前进」回到首页  :: {"nav2":{"active":true,"crumb":"Excel 工作簿 / club.xlsx","fwdEnabled":true},"fwdHome":{"home":true,"titlebar":true}}
+PASS  D13 Ctrl+Tab 循环切换已打开标签  :: 图的遍历.md -> appendix.pdf
+PASS  D14 Ctrl+B 收起目录侧栏并出现工具栏展开入口  :: {"sideBefore":true,"side":false,"toggle":true}
+PASS  D15 点击工具栏展开入口恢复侧栏
+PASS  D16 Ctrl+W 关闭当前标签（标签数 -1，视图仍有活跃标签）  :: 7 -> 6
+tabs after burst: {"count":12,"names":["club.docx","club.pptx","club.xlsx","network.md","utf-16.txt","walk.md","before.pdf","after.pdf","moved-doc.pdf","slides.pdf","appendix.pdf","图的遍历.md"],"active":"图的遍历.md"}
+PASS  D17 12 标签压力：标签总数保持 12 且界面可用  :: 12 tabs: club.docx,club.pptx,club.xlsx,network.md,utf-16.txt,walk.md,before.pdf,after.pdf,moved-doc.pdf,slides.pdf,appendix.pdf,图的遍历.md
+narrow home: {"vp":{"w":960,"h":640},"sidebarW":68,"hScroll":false,"cards":[{"x":96,"y":144,"w":401},{"x":521,"y":144,"w":401},{"x":96,"y":492,"w":401}],"rows":5,"nameVisible":[true,true,true,true,true]} resize=cdp
+PASS  D18 960×640 首页：侧栏自动折为 68px 窄轨、无横向滚动、第 3 张卡换行可达  :: {"vp":{"w":960,"h":640},"sb":68,"h":false,"cards":[{"x":96,"y":144,"w":401},{"x":521,"y":144,"w":401},{"x":96,"y":492,"w":401}]}
+narrow reader: {"vw":960,"vh":640,"sidebar":{"w":292,"x":0,"pos":"absolute"},"scrim":true,"proseW":828,"contentOverflowX":false,"hScroll":false}
+PASS  D19 960×640 阅读页：侧栏为覆盖层（带遮罩）、正文不溢出、无整页横滚  :: {"vw":960,"vh":640,"sidebar":{"w":292,"x":0,"pos":"absolute"},"scrim":true,"proseW":828,"contentOverflowX":false,"hScroll":false}
+PASS  D20 960 窄窗 Esc 关闭覆盖侧栏
+restored viewport: {"w":1320,"h":860,"theme":"light"}
+PASS  D21 显式深色偏好重启后仍生效（首帧前由内联脚本确定）  :: {"theme":"dark","pref":"dark","cards":3,"rows":5,"favs":"2"}
+PASS  D22 设置里恢复「跟随系统」：偏好改回 system，生效主题随系统  :: {"pref":"system","theme":"light","sysDark":false}
+
+===== 汇总：70/70 通过，0 失败 =====

@@ -12,7 +12,11 @@ export interface RecentEntry {
   position?: string;
 }
 
-export const MAX_RECENT = 6;
+/**
+ * 日夜主题版（0.2.0）：最近历史上限由 6 提到 8（3 张续读卡 + 最多 5 条最近列表）。
+ * 仍使用 quire.recent.v1 原键与字段，旧版 6 条记录读取后原样保留 6 条，新增成功打开才增长到 8。
+ */
+export const MAX_RECENT = 8;
 
 export function splitPath(path: string): { dir: string; name: string } {
   const norm = path.replace(/[\\/]+$/, "");
@@ -60,8 +64,13 @@ export function normalizeRecent(raw: unknown): RecentEntry[] {
   return out.slice(0, MAX_RECENT);
 }
 
+/** 路径比较键：去尾部分隔符、斜杠统一为反斜杠、忽略大小写（Windows 语义）。 */
+export function canonicalPath(p: string): string {
+  return p.trim().replace(/[\\/]+$/, "").replace(/\//g, "\\").toLowerCase();
+}
+
 export function samePath(a: string, b: string): boolean {
-  return a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
+  return canonicalPath(a) === canonicalPath(b);
 }
 
 /** 只有内容成功呈现后才会调用：把这份文档提到最近列表最前面。 */

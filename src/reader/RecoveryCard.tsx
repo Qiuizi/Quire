@@ -60,7 +60,7 @@ export default function RecoveryCard({
   const timeText = new Date(failure.at).toLocaleString("zh-CN", { hour12: false });
 
   return (
-    <div className="recovery-view" role="alert" aria-live="assertive">
+    <div className="recovery-view" data-testid="recovery-card" role="alert" aria-live="assertive">
       <div className="recovery-card">
         <div className="recovery-icon" aria-hidden="true">
           <IconAlert size={26} />
