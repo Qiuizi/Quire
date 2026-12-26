@@ -1,0 +1,1032 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quire · 首次启动引导（高保真稿）</title>
+<link rel="preconnect" href="https://miaoda.feishu.cn">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Noto+Serif+SC:wght@500;600;700;900&family=Noto+Sans+SC:wght@300;400;500;700&display=swap">
+<style>
+/* ============================================================
+   Quire · 首次启动引导 高保真稿
+   设计语言：米白纸面 / 墨色 / 朱砂点缀 / 玻璃层
+   ============================================================ */
+:root{
+  --paper:#F3EDE1;
+  --paper-2:#FAF6EE;
+  --ink:#1E1A15;
+  --ink-2:#4B443A;
+  --muted:#8A7F6E;
+  --line:rgba(30,26,21,.10);
+  --line-2:rgba(30,26,21,.16);
+  --vermilion:#C2543B;
+  --vermilion-soft:rgba(194,84,59,.12);
+  --green:#3E7C5B;
+  --green-soft:rgba(62,124,91,.13);
+  --serif:"Cormorant Garamond","Noto Serif SC","Songti SC","SimSun",serif;
+  --sans:"Noto Sans SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"Cascadia Mono","SF Mono",Consolas,"Liberation Mono",monospace;
+}
+*{ box-sizing:border-box; }
+html,body{ margin:0; padding:0; }
+body{
+  min-height:100vh;
+  display:grid;
+  place-items:center;
+  padding:20px;
+  font-family:var(--sans);
+  color:var(--ink);
+  -webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1100px 760px at 10% -12%, #FCF7EB 0%, rgba(252,247,235,0) 62%),
+    radial-gradient(900px 700px at 102% -4%, #F4E3D3 0%, rgba(244,227,211,0) 56%),
+    radial-gradient(1000px 820px at 74% 112%, #E5DDCE 0%, rgba(229,221,206,0) 62%),
+    #EDE6D9;
+  overflow-x:hidden;
+}
+
+/* ---------- 背景光斑 ---------- */
+.backdrop{ position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; }
+.glow{ position:absolute; border-radius:50%; filter:blur(90px); opacity:.55; }
+.g1{ width:460px; height:460px; left:6%; top:10%; background:#EBA98E; animation:drift 16s ease-in-out infinite alternate; }
+.g2{ width:420px; height:420px; right:4%; top:16%; background:#A9C4BD; opacity:.42; animation:drift 19s ease-in-out -4s infinite alternate-reverse; }
+.g3{ width:520px; height:520px; right:22%; bottom:-16%; background:#E7D49B; opacity:.5; animation:drift 22s ease-in-out -8s infinite alternate; }
+@keyframes drift{ from{ transform:translate3d(0,0,0) scale(1); } to{ transform:translate3d(26px,-22px,0) scale(1.06); } }
+
+/* ---------- 应用窗口 ---------- */
+.window{
+  position:relative; z-index:1;
+  width:min(1340px, calc(100vw - 40px));
+  height:min(860px, calc(100vh - 40px));
+  min-height:660px;
+  display:flex; flex-direction:column;
+  border-radius:22px;
+  overflow:hidden;
+  background:linear-gradient(180deg, rgba(253,250,244,.88), rgba(248,242,232,.76));
+  -webkit-backdrop-filter:blur(36px) saturate(1.35);
+  backdrop-filter:blur(36px) saturate(1.35);
+  border:1px solid rgba(255,255,255,.75);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.9),
+    0 34px 90px -24px rgba(62,42,20,.38),
+    0 10px 28px rgba(62,42,20,.12);
+}
+
+/* ---------- 标题栏 ---------- */
+.titlebar{
+  flex:none; height:52px; padding:0 10px 0 20px;
+  display:flex; align-items:center; justify-content:space-between;
+  border-bottom:1px solid var(--line);
+  background:rgba(255,255,255,.34);
+}
+.tb-left{ display:flex; align-items:center; gap:10px; font-size:13px; }
+.tb-mark{
+  width:24px; height:24px; border-radius:7px; background:var(--ink); color:var(--paper-2);
+  display:grid; place-items:center; font-family:var(--serif); font-weight:700; font-size:16px; line-height:1;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25);
+}
+.tb-name{ font-family:var(--serif); font-size:19px; font-weight:600; letter-spacing:.01em; }
+.tb-sep{ color:var(--muted); opacity:.6; }
+.tb-crumb{ color:var(--ink-2); }
+.tb-pill{
+  margin-left:6px; font-size:10.5px; letter-spacing:.12em; text-transform:uppercase;
+  padding:3px 9px; border-radius:999px; border:1px solid var(--line-2); color:var(--muted);
+  background:rgba(255,255,255,.4);
+}
+.tb-win{ display:flex; align-items:center; }
+.tb-win span{
+  width:44px; height:34px; border-radius:8px; display:grid; place-items:center; color:var(--ink-2);
+  transition:background .15s;
+}
+.tb-win span:hover{ background:rgba(30,26,21,.07); }
+.tb-win span.close:hover{ background:rgba(194,84,59,.16); color:var(--vermilion); }
+
+/* ---------- 主体 ---------- */
+.window-body{ flex:1; min-height:0; display:grid; grid-template-columns:296px 1fr; }
+
+/* ---------- 左侧步骤栏 ---------- */
+.rail{
+  padding:34px 22px 22px 28px;
+  border-right:1px solid var(--line);
+  display:flex; flex-direction:column; min-height:0;
+  background:linear-gradient(180deg, rgba(255,255,255,.3), rgba(255,255,255,0) 70%);
+}
+.wordmark{
+  font-family:var(--serif); font-weight:600; font-size:48px; line-height:.95; letter-spacing:-.01em;
+  color:var(--ink);
+}
+.wordmark i{ font-style:normal; color:var(--vermilion); }
+.tagline{ margin-top:10px; font-size:12.5px; letter-spacing:.06em; color:var(--muted); }
+
+.steps{ margin-top:38px; display:flex; flex-direction:column; gap:6px; }
+.step{
+  display:grid; grid-template-columns:28px 1fr; gap:12px; align-items:start;
+  padding:11px 10px 11px 10px; border-radius:14px; cursor:pointer;
+  border:1px solid transparent; background:transparent;
+  transition:background .2s, border-color .2s, box-shadow .2s;
+  text-align:left; font:inherit; color:inherit; width:100%;
+}
+.step:hover{ background:rgba(255,255,255,.42); }
+.step .num{
+  width:26px; height:26px; border-radius:50%; display:grid; place-items:center;
+  font-size:11.5px; font-weight:600; color:var(--muted);
+  border:1px solid var(--line-2); background:rgba(255,255,255,.5);
+  transition:all .2s;
+}
+.step .t{ font-size:13.5px; font-weight:600; color:var(--ink-2); margin-top:3px; transition:color .2s; }
+.step .d{ font-size:11.5px; color:var(--muted); margin-top:3px; line-height:1.5; }
+.step.active{
+  background:rgba(255,255,255,.74); border-color:rgba(255,255,255,.95);
+  box-shadow:0 8px 22px -14px rgba(62,42,20,.45), inset 0 1px 0 rgba(255,255,255,.9);
+}
+.step.active .num{ background:var(--ink); border-color:var(--ink); color:var(--paper-2); }
+.step.active .t{ color:var(--ink); }
+.step.done .num{ background:var(--green); border-color:var(--green); color:#fff; }
+.rail-foot{
+  margin-top:auto; padding-top:16px; border-top:1px solid var(--line);
+  font-size:11.5px; color:var(--muted); line-height:1.8;
+}
+.rail-foot b{ color:var(--ink-2); font-weight:500; }
+
+/* ---------- 舞台 ---------- */
+.stage{ position:relative; min-width:0; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+.panel{
+  display:none; flex:1; min-height:0; overflow-y:auto;
+  padding:40px 52px 14px 52px; flex-direction:column;
+  scrollbar-width:thin; scrollbar-color:rgba(30,26,21,.18) transparent;
+}
+.panel.active{ display:flex; animation:rise .48s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes rise{ from{ opacity:0; transform:translateY(14px); } to{ opacity:1; transform:none; } }
+
+.eyebrow{
+  display:flex; align-items:center; gap:10px;
+  font-size:11px; font-weight:600; letter-spacing:.22em; text-transform:uppercase; color:var(--vermilion);
+}
+.eyebrow::before{ content:""; width:22px; height:1px; background:currentColor; opacity:.8; }
+h1{
+  margin:16px 0 0; font-family:var(--serif); font-weight:600;
+  font-size:clamp(40px, 4.2vw, 58px); line-height:1.22; letter-spacing:.005em; color:var(--ink);
+}
+h2{
+  margin:14px 0 0; font-family:var(--serif); font-weight:600;
+  font-size:clamp(28px, 2.8vw, 38px); line-height:1.28; color:var(--ink);
+}
+h2 em{ font-style:normal; color:var(--vermilion); }
+.lede{ margin:16px 0 0; max-width:48ch; font-size:14.5px; font-weight:300; line-height:1.9; color:var(--ink-2); }
+.lede b{ font-weight:500; color:var(--ink); }
+
+/* ---------- 按钮 ---------- */
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:9px;
+  height:46px; padding:0 24px; border-radius:999px;
+  font-family:inherit; font-size:14px; font-weight:500; letter-spacing:.02em;
+  border:1px solid transparent; cursor:pointer;
+  transition:transform .16s, box-shadow .2s, background .2s, opacity .2s, border-color .2s;
+  white-space:nowrap;
+}
+.btn:active{ transform:scale(.98); }
+.btn-primary{
+  background:var(--ink); color:var(--paper-2);
+  box-shadow:0 14px 26px -14px rgba(30,26,21,.65), inset 0 1px 0 rgba(255,255,255,.18);
+}
+.btn-primary:hover{ transform:translateY(-1px); box-shadow:0 18px 30px -14px rgba(30,26,21,.6), inset 0 1px 0 rgba(255,255,255,.18); }
+.btn-primary:disabled{ opacity:.32; cursor:not-allowed; transform:none; box-shadow:none; }
+.btn-ghost{ background:rgba(255,255,255,.5); border-color:var(--line-2); color:var(--ink); }
+.btn-ghost:hover{ background:rgba(255,255,255,.8); }
+.btn-text{ background:none; border:none; color:var(--muted); font:inherit; font-size:12.5px; cursor:pointer; padding:6px 4px; text-decoration:underline; text-underline-offset:4px; text-decoration-color:rgba(30,26,21,.22); }
+.btn-text:hover{ color:var(--ink-2); }
+.btn svg{ flex:none; }
+
+/* ---------- 面板 1：欢迎 ---------- */
+.hero{ flex:1; min-height:0; display:grid; grid-template-columns:1.12fr .88fr; gap:28px; align-items:center; }
+.chips{ display:flex; flex-wrap:wrap; gap:8px; margin-top:24px; }
+.chip{
+  display:inline-flex; align-items:center; gap:7px;
+  height:30px; padding:0 12px 0 10px; border-radius:999px;
+  background:rgba(255,255,255,.62); border:1px solid rgba(255,255,255,.95);
+  box-shadow:0 6px 16px -12px rgba(62,42,20,.5);
+  font-size:12px; color:var(--ink-2);
+}
+.chip i{ width:7px; height:7px; border-radius:50%; display:block; }
+.chip b{ font-family:var(--mono); font-size:10.5px; font-weight:700; letter-spacing:.03em; color:var(--ink); }
+.actions{ display:flex; align-items:center; gap:14px; margin-top:30px; }
+.fineprint{ margin-top:24px; display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); }
+.fineprint svg{ flex:none; opacity:.7; }
+
+.folio{ position:relative; height:100%; min-height:340px; }
+.sheet{
+  position:absolute; width:236px; height:318px; padding:26px 22px;
+  border-radius:9px; background:#FFFDF8;
+  border:1px solid rgba(30,26,21,.08);
+  box-shadow:0 30px 60px -30px rgba(62,42,20,.5), inset 0 1px 0 rgba(255,255,255,.9);
+  overflow:hidden;
+  animation:float 7s ease-in-out infinite alternate;
+}
+.sheet.s1{ left:2%; top:12%; transform:rotate(-8deg); background:#F6EFE0; animation-delay:-2s; }
+.sheet.s2{ left:16%; top:5%; transform:rotate(4deg); background:#FBF6EC; animation-delay:-4.5s; }
+.sheet.s3{ left:30%; top:13%; width:256px; height:330px; transform:rotate(-1.6deg); animation-delay:-1s; }
+@keyframes float{ from{ margin-top:0; } to{ margin-top:-10px; } }
+.sheet .s-meta{ display:flex; justify-content:space-between; font-family:var(--mono); font-size:9.5px; letter-spacing:.08em; color:var(--muted); text-transform:uppercase; }
+.sheet .s-title{ margin-top:16px; font-family:var(--serif); font-size:25px; font-weight:600; color:var(--ink); letter-spacing:.02em; }
+.sheet .s-sub{ margin-top:4px; font-size:10.5px; color:var(--muted); letter-spacing:.08em; }
+.sheet .ln{ height:5px; border-radius:99px; background:rgba(30,26,21,.09); margin-top:10px; }
+.sheet .ln.w1{ width:96%; } .sheet .ln.w2{ width:88%; } .sheet .ln.w3{ width:70%; } .sheet .ln.w4{ width:92%;; } .sheet .ln.w5{ width:54%; }
+.sheet .s-quote{
+  margin-top:18px; padding:12px 12px 12px 14px; border-left:2px solid var(--vermilion);
+  background:var(--vermilion-soft); border-radius:0 8px 8px 0;
+  font-family:var(--serif); font-size:14px; line-height:1.7; color:var(--ink-2);
+}
+.sheet .s-page{ position:absolute; left:0; right:0; bottom:16px; text-align:center; font-family:var(--mono); font-size:9.5px; color:var(--muted); letter-spacing:.14em; }
+.folio-tag{
+  position:absolute; right:0; bottom:7%;
+  display:flex; align-items:center; gap:8px;
+  padding:9px 14px; border-radius:999px;
+  background:rgba(255,253,248,.78); border:1px solid rgba(255,255,255,.95);
+  -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
+  box-shadow:0 18px 34px -20px rgba(62,42,20,.5);
+  font-size:12px; color:var(--ink-2);
+  animation:float 6s ease-in-out -3s infinite alternate;
+}
+.folio-tag b{ color:var(--ink); font-weight:600; }
+.folio-dot{ width:8px; height:8px; border-radius:50%; background:var(--green); box-shadow:0 0 0 4px var(--green-soft); }
+
+/* ---------- 面板 2：文件类型 ---------- */
+.type-grid{ margin-top:24px; display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }
+.type-card{
+  display:flex; align-items:center; gap:13px;
+  padding:12px 14px; border-radius:16px; cursor:pointer;
+  background:rgba(255,255,255,.52); border:1px solid rgba(255,255,255,.85);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8), 0 10px 22px -18px rgba(62,42,20,.45);
+  transition:transform .16s, background .2s, border-color .2s, box-shadow .2s;
+  text-align:left; font:inherit; color:inherit;
+}
+.type-card:hover{ transform:translateY(-1px); background:rgba(255,255,255,.72); }
+.type-card.on{
+  background:rgba(255,253,248,.94); border-color:rgba(194,84,59,.34);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 14px 28px -18px rgba(194,84,59,.38);
+}
+.type-icon{
+  flex:none; width:42px; height:42px; border-radius:12px; display:grid; place-items:center;
+  font-family:var(--mono); font-size:10.5px; font-weight:700; letter-spacing:.02em; color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25), 0 6px 12px -8px rgba(30,26,21,.5);
+}
+.type-info{ flex:1; min-width:0; }
+.type-name{ display:flex; align-items:baseline; gap:7px; font-size:14px; font-weight:600; color:var(--ink); }
+.type-name small{ font-family:var(--mono); font-size:10px; font-weight:600; color:var(--muted); letter-spacing:.04em; }
+.type-now{ margin-top:3px; font-size:11.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.type-now b{ font-weight:500; color:var(--ink-2); }
+.switch{ flex:none; width:42px; height:24px; border-radius:999px; background:rgba(30,26,21,.15); position:relative; transition:background .2s; }
+.switch::after{ content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.25); transition:left .22s cubic-bezier(.2,.8,.2,1); }
+.type-card.on .switch{ background:var(--vermilion); }
+.type-card.on .switch::after{ left:21px; }
+
+.panel-foot{
+  position:sticky; bottom:0; z-index:6;
+  margin-top:auto; padding:14px 0 8px; border-top:1px solid var(--line);
+  background:linear-gradient(180deg, rgba(249,244,235,0), rgba(249,244,235,.94) 32%);
+  display:flex; align-items:center; justify-content:space-between; gap:14px;
+}
+.count-note{ font-size:12.5px; color:var(--muted); }
+.count-note b{ color:var(--ink); font-weight:600; }
+.foot-actions{ display:flex; align-items:center; gap:12px; }
+
+/* ---------- 面板 3：设为默认 ---------- */
+.setup-grid{ margin-top:18px; display:grid; grid-template-columns:1.06fr .94fr; gap:24px; align-items:start; }
+.mock-settings{
+  border-radius:16px; overflow:hidden;
+  background:rgba(255,255,255,.66); border:1px solid rgba(255,255,255,.92);
+  box-shadow:0 26px 50px -30px rgba(62,42,20,.5), inset 0 1px 0 rgba(255,255,255,.9);
+}
+.ms-title{
+  height:38px; padding:0 14px; display:flex; align-items:center; gap:8px;
+  background:rgba(255,255,255,.55); border-bottom:1px solid var(--line);
+  font-size:11.5px; color:var(--muted);
+}
+.ms-title span{ flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ms-head{ padding:11px 16px 8px; display:flex; align-items:center; gap:11px; }
+.ms-app-icon{ width:38px; height:38px; border-radius:10px; background:var(--ink); color:var(--paper-2); display:grid; place-items:center; font-family:var(--serif); font-size:22px; font-weight:700; }
+.ms-app-name{ font-size:14px; font-weight:600; }
+.ms-app-sub{ font-size:11px; color:var(--muted); margin-top:2px; }
+.ms-list{ padding:0 12px 10px; display:flex; flex-direction:column; gap:6px; }
+.ms-row{
+  position:relative; display:flex; align-items:center; gap:11px;
+  padding:8px 11px; border-radius:12px;
+  background:rgba(250,246,238,.86); border:1px solid rgba(30,26,21,.08);
+  transition:background .25s, border-color .25s;
+}
+.ms-row .ext{ flex:none; font-family:var(--mono); font-size:10px; font-weight:700; color:#fff; padding:5px 7px; border-radius:7px; letter-spacing:.02em; }
+.ms-row .nm{ font-size:13px; font-weight:500; color:var(--ink); }
+.ms-row .sb{ font-size:11px; color:var(--muted); margin-top:1px; }
+.ms-row .pill{
+  margin-left:auto; flex:none; height:28px; padding:0 13px; border-radius:999px;
+  font:inherit; font-size:12px; font-weight:600; cursor:pointer;
+  border:1px solid rgba(194,84,59,.42); background:rgba(194,84,59,.1); color:var(--vermilion);
+  transition:background .2s, color .2s, border-color .2s;
+}
+.ms-row .pill:hover{ background:var(--vermilion); color:#fff; }
+.ms-row.pending .pill{ animation:pulse 1.8s ease-out infinite; }
+@keyframes pulse{ 0%{ box-shadow:0 0 0 0 rgba(194,84,59,.45); } 100%{ box-shadow:0 0 0 12px rgba(194,84,59,0); } }
+.ms-row.pending::after{
+  content:"① 点这里"; position:absolute; right:8px; top:-14px;
+  background:var(--ink); color:var(--paper-2); font-size:10.5px; letter-spacing:.04em;
+  padding:4px 9px; border-radius:8px; white-space:nowrap;
+  box-shadow:0 8px 18px -10px rgba(30,26,21,.7);
+}
+.ms-row.done{ background:rgba(240,247,242,.92); border-color:rgba(62,124,91,.35); }
+.ms-row.done .pill{ background:var(--green-soft); color:var(--green); border-color:rgba(62,124,91,.35); cursor:default; }
+
+.guide{ display:flex; flex-direction:column; }
+.guide-steps{ display:flex; flex-direction:column; gap:11px; }
+.g-step{ display:grid; grid-template-columns:26px 1fr; gap:11px; align-items:start; }
+.g-num{ width:24px; height:24px; border-radius:50%; border:1px solid var(--line-2); display:grid; place-items:center; font-size:11px; font-weight:600; color:var(--ink-2); background:rgba(255,255,255,.55); margin-top:1px; }
+.g-text{ font-size:13px; line-height:1.75; color:var(--ink-2); }
+.g-text b{ color:var(--ink); font-weight:600; }
+.mono{
+  font-family:var(--mono); font-size:11px; color:var(--ink-2);
+  background:rgba(30,26,21,.06); padding:2px 6px; border-radius:6px;
+  word-break:break-all;
+}
+.guide-actions{ margin-top:16px; display:flex; flex-direction:column; align-items:flex-start; gap:9px; }
+.detect{ display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--muted); min-height:20px; }
+.detect.ok{ color:var(--green); }
+.spinner{ width:12px; height:12px; border-radius:50%; border:1.5px solid rgba(30,26,21,.18); border-top-color:var(--ink-2); animation:spin 1s linear infinite; display:none; }
+.detect.waiting .spinner{ display:block; }
+@keyframes spin{ to{ transform:rotate(360deg); } }
+.guide-note{ margin-top:10px; font-size:11px; line-height:1.65; color:var(--muted); }
+
+/* ---------- 面板 4：完成 ---------- */
+.ready-grid{ margin-top:24px; display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+.card{
+  border-radius:18px; padding:20px 20px;
+  background:rgba(255,255,255,.6); border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 18px 40px -28px rgba(62,42,20,.5), inset 0 1px 0 rgba(255,255,255,.9);
+}
+.card-k{ font-size:11px; font-weight:600; letter-spacing:.18em; text-transform:uppercase; color:var(--muted); }
+.adopted{ display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.adopted-chip{
+  display:inline-flex; align-items:center; gap:7px; height:32px; padding:0 13px 0 9px; border-radius:999px;
+  background:var(--green-soft); border:1px solid rgba(62,124,91,.25); color:var(--green);
+  font-size:12px; font-weight:600;
+}
+.adopted-chip i{ width:16px; height:16px; border-radius:50%; background:var(--green); color:#fff; display:grid; place-items:center; font-style:normal; font-size:10px; }
+.adopted-none{ font-size:12px; line-height:1.75; color:var(--muted); }
+.card-note{ margin-top:16px; font-size:11.5px; line-height:1.75; color:var(--muted); }
+.dropzone{
+  border-radius:18px; padding:20px; min-height:214px;
+  border:1.5px dashed rgba(30,26,21,.24);
+  background:rgba(255,255,255,.32);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px;
+  text-align:center; cursor:pointer;
+  transition:background .2s, border-color .2s, transform .16s;
+}
+.dropzone:hover{ border-color:rgba(194,84,59,.55); background:rgba(255,255,255,.58); }
+.dropzone .dz-t{ font-size:14px; font-weight:600; color:var(--ink); }
+.dropzone .dz-s{ font-size:12px; color:var(--muted); line-height:1.7; }
+.file-card{
+  display:flex; align-items:center; gap:12px; width:100%;
+  padding:12px 14px; border-radius:14px; text-align:left;
+  background:rgba(255,253,248,.95); border:1px solid rgba(30,26,21,.09);
+  box-shadow:0 14px 30px -22px rgba(62,42,20,.55);
+  animation:rise .35s cubic-bezier(.2,.8,.2,1) both;
+}
+.file-card .fc-name{ font-size:13.5px; font-weight:600; color:var(--ink); }
+.file-card .fc-meta{ font-size:11px; color:var(--muted); margin-top:2px; }
+.file-card .btn{ height:34px; padding:0 14px; font-size:12px; margin-left:auto; }
+.file-card.opened{ border-color:rgba(62,124,91,.3); }
+.opened-tag{ margin-top:8px; font-size:11.5px; color:var(--green); display:inline-flex; align-items:center; gap:6px; }
+
+/* ---------- 模拟 Windows 设置弹层 ---------- */
+.win-sheet{
+  position:absolute; inset:0; z-index:40;
+  display:flex; align-items:center; justify-content:center;
+  background:rgba(30,26,21,.3);
+  -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
+  opacity:0; pointer-events:none; transition:opacity .25s;
+}
+.win-sheet.open{ opacity:1; pointer-events:auto; }
+.win-dialog{
+  width:min(740px, 86%); border-radius:10px; overflow:hidden;
+  background:#F3F3F3; border:1px solid rgba(0,0,0,.2);
+  box-shadow:0 40px 90px -30px rgba(0,0,0,.6);
+  font-family:"Segoe UI","Noto Sans SC","Microsoft YaHei UI",sans-serif;
+  transform:translateY(16px) scale(.975); transition:transform .3s cubic-bezier(.2,.8,.2,1);
+  color:#1b1b1b;
+}
+.win-sheet.open .win-dialog{ transform:none; }
+.wd-bar{ height:40px; background:#F3F3F3; display:flex; align-items:center; gap:8px; padding:0 6px 0 14px; font-size:12px; color:#444; border-bottom:1px solid #E3E3E3; }
+.wd-bar .grow{ flex:1; }
+.wd-x{ width:36px; height:30px; border-radius:5px; display:grid; place-items:center; cursor:pointer; border:none; background:none; color:#333; font-size:14px; }
+.wd-x:hover{ background:#E5E5E5; }
+.wd-body{ display:grid; grid-template-columns:172px 1fr; min-height:334px; }
+.wd-nav{ background:#F3F3F3; padding:12px 8px; font-size:12px; color:#3a3a3a; display:flex; flex-direction:column; gap:2px; }
+.wd-nav span{ padding:7px 12px; border-radius:5px; }
+.wd-nav span.on{ background:rgba(0,0,0,.06); position:relative; font-weight:600; }
+.wd-nav span.on::before{ content:""; position:absolute; left:4px; top:9px; bottom:9px; width:3px; border-radius:3px; background:#0067C0; }
+.wd-main{ background:#FBFBFB; padding:18px 22px 20px; }
+.wd-crumb{ font-size:11.5px; color:#666; }
+.wd-app{ display:flex; align-items:center; gap:12px; margin-top:14px; }
+.wd-app-icon{ width:44px; height:44px; border-radius:8px; background:var(--ink); color:#fff; display:grid; place-items:center; font-family:var(--serif); font-size:26px; font-weight:700; }
+.wd-app-name{ font-size:17px; font-weight:600; }
+.wd-app-sub{ font-size:11.5px; color:#666; margin-top:2px; }
+.wd-set{
+  margin-left:auto; height:34px; padding:0 18px; border-radius:4px; border:none; cursor:pointer;
+  background:#0067C0; color:#fff; font-family:inherit; font-size:12.5px; font-weight:600;
+  box-shadow:0 1px 2px rgba(0,0,0,.2);
+}
+.wd-set:hover{ background:#005AA8; }
+.wd-hint{ margin-top:12px; font-size:12px; line-height:1.65; color:#555; }
+.wd-list{ margin-top:12px; display:flex; flex-direction:column; gap:6px; }
+.wd-row{ display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:6px; background:#fff; border:1px solid #E6E6E6; font-size:12.5px; }
+.wd-row .ext{ font-family:var(--mono); font-size:10px; font-weight:700; color:#fff; padding:3px 6px; border-radius:4px; }
+.wd-row .cur{ margin-left:auto; font-size:11.5px; color:#777; }
+.wd-foot{ margin-top:12px; font-size:11px; color:#888; }
+
+/* ---------- Toast ---------- */
+.toast{
+  position:absolute; left:50%; bottom:28px; z-index:60;
+  transform:translate(-50%, 16px); opacity:0; pointer-events:none;
+  display:flex; align-items:center; gap:8px;
+  padding:11px 20px; border-radius:999px;
+  background:rgba(30,26,21,.93); color:var(--paper-2); font-size:13px;
+  box-shadow:0 20px 40px -18px rgba(0,0,0,.55);
+  transition:opacity .25s, transform .25s;
+  white-space:nowrap;
+}
+.toast.show{ opacity:1; transform:translate(-50%, 0); }
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1120px){
+  .window-body{ grid-template-columns:250px 1fr; }
+  .panel{ padding:34px 34px 24px; }
+  .hero{ grid-template-columns:1fr; }
+  .folio{ display:none; }
+  .setup-grid, .ready-grid{ grid-template-columns:1fr; }
+}
+@media (max-width: 820px){
+  body{ padding:10px; }
+  .window{ width:calc(100vw - 20px); height:auto; min-height:calc(100vh - 20px); }
+  .window-body{ grid-template-columns:1fr; }
+  .rail{ border-right:none; border-bottom:1px solid var(--line); padding:20px 20px 14px; }
+  .wordmark{ font-size:34px; }
+  .steps{ flex-direction:row; overflow-x:auto; margin-top:16px; gap:4px; }
+  .step{ min-width:130px; }
+  .step .d{ display:none; }
+  .rail-foot{ display:none; }
+  .type-grid{ grid-template-columns:1fr; }
+  .wd-body{ grid-template-columns:1fr; }
+  .wd-nav{ display:none; }
+}
+@media (prefers-reduced-motion: reduce){
+  *, *::before, *::after{ animation:none !important; transition:none !important; }
+}
+</style>
+</head>
+<body>
+
+<div class="backdrop" aria-hidden="true">
+  <div class="glow g1"></div>
+  <div class="glow g2"></div>
+  <div class="glow g3"></div>
+</div>
+
+<main class="window" aria-label="Quire 首次启动引导 高保真稿">
+
+  <!-- ===== 标题栏 ===== -->
+  <header class="titlebar">
+    <div class="tb-left">
+      <span class="tb-mark" aria-hidden="true">Q</span>
+      <span class="tb-name">Quire</span>
+      <span class="tb-sep">/</span>
+      <span class="tb-crumb">首次设置</span>
+      <span class="tb-pill">高保真稿</span>
+    </div>
+    <div class="tb-win" aria-hidden="true">
+      <span title="最小化"><svg width="10" height="1" viewBox="0 0 10 1"><rect width="10" height="1" fill="currentColor"/></svg></span>
+      <span title="最大化"><svg width="10" height="10" viewBox="0 0 10 10" fill="none"><rect x=".5" y=".5" width="9" height="9" rx="1" stroke="currentColor"/></svg></span>
+      <span class="close" title="关闭"><svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M1 1l8 8M9 1l-8 8" stroke="currentColor" stroke-width="1.1"/></svg></span>
+    </div>
+  </header>
+
+  <div class="window-body">
+    <!-- ===== 左侧步骤栏 ===== -->
+    <aside class="rail">
+      <div class="wordmark">Quire<i>.</i></div>
+      <div class="tagline">把散落的纸页，收成一册。</div>
+
+      <nav class="steps" id="steps" aria-label="设置步骤">
+        <button class="step" data-step="1" type="button">
+          <span class="num">1</span>
+          <span><span class="t">欢迎</span><span class="d" style="display:block">认识 Quire</span></span>
+        </button>
+        <button class="step" data-step="2" type="button">
+          <span class="num">2</span>
+          <span><span class="t">文件类型</span><span class="d" style="display:block">哪些交给 Quire 打开</span></span>
+        </button>
+        <button class="step" data-step="3" type="button">
+          <span class="num">3</span>
+          <span><span class="t">设为默认</span><span class="d" style="display:block">去 Windows 设置点一下</span></span>
+        </button>
+        <button class="step" data-step="4" type="button">
+          <span class="num">4</span>
+          <span><span class="t">完成</span><span class="d" style="display:block">拖一份文件试试</span></span>
+        </button>
+      </nav>
+
+      <div class="rail-foot">
+        <div><b>只读查看</b> · 不改动你的任何文件</div>
+        <div>Quire 0.1.0 · 引导高保真稿 · 2026-12-26</div>
+      </div>
+    </aside>
+
+    <!-- ===== 右侧舞台 ===== -->
+    <section class="stage">
+
+      <!-- ============ 面板 1：欢迎 ============ -->
+      <div class="panel active" data-panel="1">
+        <div class="hero">
+          <div>
+            <div class="eyebrow">Welcome · 01 / 04</div>
+            <h1>把散落的纸页，<br>收成一册。</h1>
+            <p class="lede">Quire 是 Windows 上的文档查看器：<b>PDF、Word、PPT、Excel、Markdown</b>…… 一个窗口，安静地读完。不需要登录，不联网，也不会改动你的文件。</p>
+            <div class="chips" aria-hidden="true">
+              <span class="chip"><i style="background:#C2543B"></i><b>PDF</b>文档</span>
+              <span class="chip"><i style="background:#2F5D8C"></i><b>DOCX</b>Word</span>
+              <span class="chip"><i style="background:#C8622D"></i><b>PPTX</b>演示</span>
+              <span class="chip"><i style="background:#3E7C5B"></i><b>XLSX</b>表格</span>
+              <span class="chip"><i style="background:#4A4657"></i><b>MD</b>笔记</span>
+              <span class="chip"><i style="background:#6B6253"></i><b>TXT</b>文本</span>
+            </div>
+            <div class="actions">
+              <button class="btn btn-primary" id="startBtn" type="button">
+                开始设置
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2 7h9M7.5 3.5L11 7l-3.5 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="btn btn-ghost" id="skipBtn" type="button">先随便逛逛</button>
+            </div>
+            <div class="fineprint">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="5" stroke="currentColor"/><path d="M6 5.2V8.4M6 3.4v.2" stroke="currentColor" stroke-linecap="round"/></svg>
+              约 1 分钟 · 以后可在 设置 › 引导 里重新打开 · 点击左侧步骤可直达任意一屏
+            </div>
+          </div>
+
+          <div class="folio" aria-hidden="true">
+            <div class="sheet s1">
+              <div class="s-meta"><span>MD · 笔记</span><span>No. 07</span></div>
+              <div class="s-title">读书摘记</div>
+              <div class="s-sub">READING NOTES</div>
+              <div class="ln w1"></div><div class="ln w2"></div><div class="ln w3"></div>
+              <div class="ln w4"></div><div class="ln w2"></div><div class="ln w5"></div>
+            </div>
+            <div class="sheet s2">
+              <div class="s-meta"><span>DOCX · 12 页</span><span>2026</span></div>
+              <div class="s-title">课程报告</div>
+              <div class="s-sub">COURSE REPORT</div>
+              <div class="ln w1"></div><div class="ln w4"></div><div class="ln w2"></div>
+              <div class="ln w3"></div><div class="ln w1"></div><div class="ln w5"></div>
+              <div class="ln w2"></div>
+            </div>
+            <div class="sheet s3">
+              <div class="s-meta"><span>PDF · 82 页</span><span>Vol. 03</span></div>
+              <div class="s-title">旷野来信</div>
+              <div class="s-sub">LETTERS FROM AFAR</div>
+              <div class="ln w1"></div><div class="ln w2"></div><div class="ln w4"></div><div class="ln w3"></div>
+              <div class="s-quote">“把散落的纸页，<br>收成一册。”</div>
+              <div class="ln w2"></div><div class="ln w5"></div>
+              <div class="s-page">— 12 —</div>
+            </div>
+            <div class="folio-tag"><span class="folio-dot"></span><span><b>Quire 已就绪</b> · 6 种格式</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 面板 2：文件类型 ============ -->
+      <div class="panel" data-panel="2">
+        <div class="eyebrow">Step 02 / 04</div>
+        <h2>哪些文件交给 Quire 打开？</h2>
+        <p class="lede">点选你想接管的类型。每一项都标出了它<b>现在的默认应用</b>——设置完之后，双击这些文件就会用 Quire 打开。</p>
+
+        <div class="type-grid" id="typeGrid" role="group" aria-label="选择要接管的文件类型"></div>
+
+        <div class="panel-foot">
+          <div class="count-note" id="countNote"></div>
+          <div class="foot-actions">
+            <button class="btn btn-ghost" id="backTo1" type="button">上一步</button>
+            <button class="btn btn-primary" id="toStep3" type="button">
+              下一步：设为默认
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2 7h9M7.5 3.5L11 7l-3.5 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 面板 3：设为默认 ============ -->
+      <div class="panel" data-panel="3">
+        <div class="eyebrow">Step 03 / 04</div>
+        <h2>最后一步，需要你<em>亲手点一下</em>。</h2>
+        <p class="lede">Windows 不允许任何应用替用户改默认应用。所以我们在系统「默认应用」里为你开好了门，你只需点一下「设为默认」。</p>
+
+        <div class="setup-grid">
+          <!-- 模拟的 Windows 设置 · Quire 专属页 -->
+          <div class="mock-settings" aria-label="模拟的 Windows 设置页面">
+            <div class="ms-title">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect width="5.5" height="5.5" fill="#666"/><rect x="6.5" width="5.5" height="5.5" fill="#666"/><rect y="6.5" width="5.5" height="5.5" fill="#666"/><rect x="6.5" y="6.5" width="5.5" height="5.5" fill="#666"/></svg>
+              <span>设置 — 应用 › 默认应用 › Quire（页面示意）</span>
+            </div>
+            <div class="ms-head">
+              <div class="ms-app-icon">Q</div>
+              <div>
+                <div class="ms-app-name">Quire</div>
+                <div class="ms-app-sub" id="msAppSub">文档查看器 · 已选 4 个文件类型</div>
+              </div>
+            </div>
+            <div class="ms-list" id="msList"></div>
+          </div>
+
+          <!-- 引导说明 -->
+          <div class="guide">
+            <div class="guide-steps">
+              <div class="g-step">
+                <span class="g-num">1</span>
+                <div class="g-text">点下面的 <b>打开 Windows 设置</b>，会拉起系统设置里 Quire 的专属页面：<br><span class="mono">ms-settings:defaultapps?registeredAppUser=Quire</span></div>
+              </div>
+              <div class="g-step">
+                <span class="g-num">2</span>
+                <div class="g-text">在系统页面里点一下 <b>设为默认值</b>。这一步只能由你本人确认——这是 Windows 的安全设计。</div>
+              </div>
+              <div class="g-step">
+                <span class="g-num">3</span>
+                <div class="g-text">回到 Quire，左边每一行会<b>自动打勾</b>。想单独改某一个类型，就点那一行的「设为默认」。</div>
+              </div>
+            </div>
+
+            <div class="guide-actions">
+              <button class="btn btn-primary" id="openSettings" type="button">
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect width="6" height="6" fill="currentColor"/><rect x="8" width="6" height="6" fill="currentColor"/><rect y="8" width="6" height="6" fill="currentColor"/><rect x="8" y="8" width="6" height="6" fill="currentColor"/></svg>
+                打开 Windows 设置
+              </button>
+              <div class="detect" id="detect"><span class="spinner"></span><span id="detectText">尚未设置为默认</span></div>
+            </div>
+
+            <div class="guide-note">演示版本：点击按钮会打开一个模拟的 Windows 11 设置窗口。真实客户端会直接调用上面的 <span class="mono">ms-settings:</span> 深链，并在后台轮询 <span class="mono">UserChoice\ProgId</span>，一旦变成 <span class="mono">Quire.Document</span> 就自动打勾。</div>
+          </div>
+        </div>
+
+        <div class="panel-foot">
+          <div class="count-note" id="adoptNote"></div>
+          <div class="foot-actions">
+            <button class="btn btn-text" id="laterBtn" type="button">稍后再说，在设置里改</button>
+            <button class="btn btn-primary" id="toStep4" type="button" disabled>
+              下一步：完成
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M2 7h9M7.5 3.5L11 7l-3.5 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 面板 4：完成 ============ -->
+      <div class="panel" data-panel="4">
+        <div class="eyebrow">Step 04 / 04</div>
+        <h2>都准备好了。</h2>
+        <p class="lede">以后双击这些文件，就是 Quire。现在把一个文件拖进来试试——或者直接点「完成」。</p>
+
+        <div class="ready-grid">
+          <div class="card">
+            <div class="card-k">Quire 已接管</div>
+            <div class="adopted" id="adoptedList"></div>
+            <div class="card-note">想改回来？Windows 设置 › 应用 › 默认应用 › Quire，随时可以调整；也可以在 Quire 的 设置 › 引导 里重开这份向导。</div>
+          </div>
+
+          <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="拖入文件验证">
+            <!-- 由 JS 渲染 -->
+          </div>
+        </div>
+
+        <div class="panel-foot">
+          <div class="count-note" id="finishNote">只读打开 · 不会修改原文件</div>
+          <div class="foot-actions">
+            <button class="btn btn-ghost" id="restartBtn" type="button">重新走一遍</button>
+            <button class="btn btn-primary" id="finishBtn" type="button">完成</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== 模拟 Windows 设置弹层 ===== -->
+      <div class="win-sheet" id="winSheet" role="dialog" aria-modal="true" aria-label="模拟 Windows 设置 - Quire 默认应用页">
+        <div class="win-dialog">
+          <div class="wd-bar">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect width="5.5" height="5.5" fill="#0067C0"/><rect x="6.5" width="5.5" height="5.5" fill="#0067C0"/><rect y="6.5" width="5.5" height="5.5" fill="#0067C0"/><rect x="6.5" y="6.5" width="5.5" height="5.5" fill="#0067C0"/></svg>
+            <span>设置</span>
+            <span class="grow"></span>
+            <button class="wd-x" id="wdClose" type="button" aria-label="关闭">✕</button>
+          </div>
+          <div class="wd-body">
+            <div class="wd-nav" aria-hidden="true">
+              <span>系统</span><span>蓝牙和其他设备</span><span>网络和 Internet</span><span>个性化</span>
+              <span class="on">应用</span><span>账户</span><span>时间和语言</span><span>辅助功能</span>
+            </div>
+            <div class="wd-main">
+              <div class="wd-crumb">设置 › 应用 › 默认应用 › Quire</div>
+              <div class="wd-app">
+                <div class="wd-app-icon">Q</div>
+                <div>
+                  <div class="wd-app-name">Quire</div>
+                  <div class="wd-app-sub">文档查看器 · 已注册 <span id="wdCount">4</span> 个文件类型</div>
+                </div>
+                <button class="wd-set" id="wdSet" type="button">设为默认值</button>
+              </div>
+              <div class="wd-hint">让 Quire 成为下列文件类型的默认应用：</div>
+              <div class="wd-list" id="wdList"></div>
+              <div class="wd-foot">（这是高保真稿里的模拟窗口；真实客户端会直接拉起你电脑上的 Windows 设置）</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== Toast ===== -->
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+/* ============================================================
+   状态
+   ============================================================ */
+const FILES = [
+  { ext:'pdf',  label:'PDF',  cn:'便携文档',       now:'Microsoft Edge', color:'#C2543B', on:true,  def:false },
+  { ext:'docx', label:'DOCX', cn:'Word 文档',      now:'WPS Office',     color:'#2F5D8C', on:true,  def:false },
+  { ext:'pptx', label:'PPTX', cn:'演示文稿',       now:'WPS 演示',       color:'#C8622D', on:true,  def:false },
+  { ext:'xlsx', label:'XLSX', cn:'Excel 工作簿',   now:'Microsoft Excel',color:'#3E7C5B', on:false, def:false },
+  { ext:'md',   label:'MD',   cn:'Markdown 笔记',  now:'VS Code',        color:'#4A4657', on:true,  def:false },
+  { ext:'txt',  label:'TXT',  cn:'纯文本',         now:'记事本',         color:'#6B6253', on:false, def:false },
+  { ext:'epub', label:'EPUB', cn:'电子书',         now:'Calibre',        color:'#7A5B8E', on:false, def:false },
+  { ext:'html', label:'HTML', cn:'网页文件',       now:'Microsoft Edge', color:'#B8862B', on:false, def:false }
+];
+
+const state = { step: 1, files: FILES.map(f => Object.assign({}, f)), dropped: false, opened: false };
+
+const $  = (sel, root) => (root || document).querySelector(sel);
+const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+
+const enabledFiles = () => state.files.filter(f => f.on);
+const allDefault   = () => { const e = enabledFiles(); return e.length > 0 && e.every(f => f.def); };
+const isDone4      = () => state.step > 4 || state.dropped;
+
+/* ============================================================
+   工具
+   ============================================================ */
+let toastTimer = null;
+function toast(msg){
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function iconFor(f){
+  return '<span class="type-icon" style="background:' + f.color + '">' + f.label + '</span>';
+}
+
+/* ============================================================
+   渲染：步骤栏
+   ============================================================ */
+function renderSteps(){
+  $$('#steps .step').forEach(btn => {
+    const n = Number(btn.dataset.step);
+    const active = n === state.step;
+    let done = n < state.step;
+    if (n === 3) done = done && allDefault() ? true : (n < state.step && allDefault());
+    if (n === 2 && state.step > 2) done = true;
+    btn.classList.toggle('active', active);
+    btn.classList.toggle('done', done && !active);
+    const num = $('.num', btn);
+    num.textContent = (done && !active) ? '✓' : String(n);
+  });
+}
+
+/* ============================================================
+   渲染：面板 2 文件类型
+   ============================================================ */
+function renderStep2(){
+  const grid = $('#typeGrid');
+  grid.innerHTML = state.files.map((f, i) =>
+    '<button class="type-card ' + (f.on ? 'on' : '') + '" type="button" data-i="' + i + '" role="switch" aria-checked="' + f.on + '">' +
+      iconFor(f) +
+      '<span class="type-info">' +
+        '<span class="type-name">' + f.cn + '<small>.' + f.ext + '</small></span>' +
+        '<span class="type-now" style="display:block">当前默认 · <b>' + f.now + '</b></span>' +
+      '</span>' +
+      '<span class="switch" aria-hidden="true"></span>' +
+    '</button>'
+  ).join('');
+
+  const n = enabledFiles().length;
+  $('#countNote').innerHTML = '已选 <b>' + n + '</b> / ' + state.files.length + ' 种格式' + (n === 0 ? ' · 至少选 1 项' : '');
+  $('#toStep3').disabled = n === 0;
+}
+
+/* ============================================================
+   渲染：面板 3 设为默认
+   ============================================================ */
+function renderStep3(){
+  const list = $('#msList');
+  const files = enabledFiles();
+  list.innerHTML = files.map(f => {
+    const done = f.def;
+    return '<div class="ms-row ' + (done ? 'done' : 'pending') + '" data-ext="' + f.ext + '">' +
+      '<span class="ext" style="background:' + f.color + '">' + f.label + '</span>' +
+      '<span><div class="nm">.' + f.ext + '　' + f.cn + '</div><div class="sb">Quire 文档查看器</div></span>' +
+      '<button class="pill" type="button" data-ext="' + f.ext + '" ' + (done ? 'disabled' : '') + '>' + (done ? '✓ 已默认' : '设为默认') + '</button>' +
+    '</div>';
+  }).join('');
+
+  $('#msAppSub').textContent = '文档查看器 · 已选 ' + files.length + ' 个文件类型';
+  $('#wdCount').textContent = String(files.length);
+
+  // 模拟 Windows 设置弹层里的列表
+  $('#wdList').innerHTML = files.map(f =>
+    '<div class="wd-row"><span class="ext" style="background:' + f.color + '">' + f.label + '</span>' +
+    '<span>.' + f.ext + ' — ' + f.cn + '</span><span class="cur">' + f.now + '</span></div>'
+  ).join('');
+
+  // 检测状态
+  const detect = $('#detect');
+  const text = $('#detectText');
+  const doneCount = files.filter(f => f.def).length;
+  detect.classList.remove('waiting', 'ok');
+  if (files.length > 0 && doneCount === files.length){
+    detect.classList.add('ok');
+    text.textContent = '已检测到 ' + doneCount + ' / ' + files.length + ' 项已设为默认';
+  } else {
+    text.textContent = doneCount === 0 ? '尚未设置为默认' : '已设置 ' + doneCount + ' / ' + files.length + ' 项，还差 ' + (files.length - doneCount) + ' 项';
+  }
+
+  $('#adoptNote').innerHTML = allDefault()
+    ? '已接管 <b>' + files.length + '</b> 个文件类型'
+    : '已设置 <b>' + doneCount + '</b> / ' + files.length + ' 项';
+  $('#toStep4').disabled = !allDefault();
+}
+
+/* ============================================================
+   渲染：面板 4 完成
+   ============================================================ */
+function renderStep4(){
+  const files = enabledFiles();
+  const done = files.filter(f => f.def);
+  const list = $('#adoptedList');
+  if (done.length === 0){
+    list.innerHTML = '<div class="adopted-none">还没有接管任何类型。可以回到上一步，或在 Windows 设置 › 应用 › 默认应用 › Quire 里随时设置。</div>';
+  } else {
+    list.innerHTML = done.map(f =>
+      '<span class="adopted-chip"><i>✓</i>.' + f.ext + ' · ' + f.cn + '</span>'
+    ).join('') + (done.length < files.length
+      ? '<div class="adopted-none" style="width:100%">还有 ' + (files.length - done.length) + ' 个类型未设为默认，稍后可在 Windows 设置里调整。</div>'
+      : '');
+  }
+
+  const dz = $('#dropzone');
+  if (!state.dropped){
+    dz.classList.remove('opened');
+    dz.innerHTML =
+      '<svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true"><rect x="7" y="3" width="20" height="26" rx="3" stroke="currentColor" stroke-width="1.4" opacity=".55"/><path d="M17 21V11M12.5 15.5L17 11l4.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+      '<div class="dz-t">把一个文件拖到这里试试</div>' +
+      '<div class="dz-s">或点击这里，模拟拖入一份《期末复习提纲.pdf》</div>';
+    return;
+  }
+
+  dz.classList.toggle('opened', state.opened);
+  dz.innerHTML =
+    '<div class="file-card ' + (state.opened ? 'opened' : '') + '">' +
+      '<span class="type-icon" style="background:#C2543B">PDF</span>' +
+      '<span><span class="fc-name" style="display:block">期末复习提纲.pdf</span><span class="fc-meta" style="display:block">2.4 MB · 18 页 · 只读打开</span></span>' +
+      (state.opened
+        ? '<span class="opened-tag" style="margin-left:auto">✓ 已用 Quire 打开</span>'
+        : '<button class="btn btn-primary" id="openDemo" type="button">用 Quire 打开</button>') +
+    '</div>' +
+    (state.opened
+      ? '<div class="dz-s" style="margin-top:4px">试试拖动页面缩放，或按 Ctrl+F 搜索关键词</div>'
+      : '<div class="dz-s">点击「用 Quire 打开」模拟打开这份文件</div>');
+
+  const od = $('#openDemo');
+  if (od) od.addEventListener('click', () => {
+    state.opened = true;
+    renderStep4();
+    toast('已用 Quire 打开 · 只读模式');
+  });
+}
+
+/* ============================================================
+   导航
+   ============================================================ */
+function go(step){
+  state.step = Math.max(1, Math.min(4, step));
+  $$('.panel').forEach(p => p.classList.toggle('active', Number(p.dataset.panel) === state.step));
+  if (state.step === 2) renderStep2();
+  if (state.step === 3) renderStep3();
+  if (state.step === 4) renderStep4();
+  renderSteps();
+  const active = $('.panel.active');
+  if (active) active.scrollTop = 0;
+}
+
+/* ============================================================
+   事件
+   ============================================================ */
+$('#steps').addEventListener('click', e => {
+  const btn = e.target.closest('.step');
+  if (btn) go(Number(btn.dataset.step));
+});
+
+$('#startBtn').addEventListener('click', () => go(2));
+$('#skipBtn').addEventListener('click', () => { toast('已跳过 · 可随时在 设置 › 引导 里重新打开'); go(4); });
+$('#backTo1').addEventListener('click', () => go(1));
+$('#toStep3').addEventListener('click', () => { if (enabledFiles().length > 0) go(3); });
+$('#toStep4').addEventListener('click', () => { if (allDefault()) go(4); });
+
+/* 步骤 2：卡片切换 */
+$('#typeGrid').addEventListener('click', e => {
+  const card = e.target.closest('.type-card');
+  if (!card) return;
+  const i = Number(card.dataset.i);
+  const f = state.files[i];
+  if (f.on && enabledFiles().length === 1){ toast('至少保留一个文件类型'); return; }
+  f.on = !f.on;
+  f.def = false;               // 重新选择后，默认状态清零
+  renderStep2();
+  renderSteps();
+});
+
+/* 步骤 3：逐行设为默认 */
+$('#msList').addEventListener('click', e => {
+  const pill = e.target.closest('.pill');
+  if (!pill || pill.disabled) return;
+  const f = state.files.find(x => x.ext === pill.dataset.ext);
+  if (!f) return;
+  f.def = true;
+  renderStep3();
+  renderSteps();
+  if (allDefault()) toast('全部设为默认 · 共 ' + enabledFiles().length + ' 项');
+});
+
+/* 步骤 3：打开模拟 Windows 设置 */
+$('#openSettings').addEventListener('click', () => {
+  const detect = $('#detect');
+  detect.classList.add('waiting');
+  $('#detectText').textContent = '正在等待你在 Windows 设置里确认…';
+  $('#winSheet').classList.add('open');
+});
+
+function closeSheet(){ $('#winSheet').classList.remove('open'); }
+
+$('#wdClose').addEventListener('click', () => {
+  closeSheet();
+  renderStep3();
+});
+$('#winSheet').addEventListener('click', e => {
+  if (e.target === $('#winSheet')){ closeSheet(); renderStep3(); }
+});
+$('#wdSet').addEventListener('click', () => {
+  enabledFiles().forEach(f => { f.def = true; });
+  closeSheet();
+  renderStep3();
+  renderSteps();
+  toast('已接管 ' + enabledFiles().length + ' 个文件类型');
+});
+
+$('#laterBtn').addEventListener('click', () => { toast('可以稍后在 Windows 设置里调整'); go(4); });
+
+/* 步骤 4：拖放区 */
+$('#dropzone').addEventListener('click', () => {
+  if (!state.dropped){ state.dropped = true; renderStep4(); }
+});
+$('#dropzone').addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' '){
+    e.preventDefault();
+    if (!state.dropped){ state.dropped = true; renderStep4(); }
+  }
+});
+
+$('#finishBtn').addEventListener('click', () => {
+  if (!state.dropped){ state.dropped = true; renderStep4(); }
+  toast('欢迎使用 Quire · 设置完成');
+});
+$('#restartBtn').addEventListener('click', () => {
+  state.files.forEach((f, i) => { f.on = FILES[i].on; f.def = false; });
+  state.dropped = false;
+  state.opened = false;
+  go(1);
+});
+
+/* 键盘：左右方向键切步骤 */
+document.addEventListener('keydown', e => {
+  if ($('#winSheet').classList.contains('open')) return;
+  if (e.key === 'ArrowRight' && state.step < 4) go(state.step + 1);
+  if (e.key === 'ArrowLeft'  && state.step > 1) go(state.step - 1);
+});
+
+/* 初始化 */
+renderSteps();
+</script>
+</body>
+</html>
