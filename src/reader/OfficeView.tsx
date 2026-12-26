@@ -38,7 +38,7 @@ export default function OfficeView({ doc }: Props) {
             background: "transparent",
             gap: 24,
             paddingTop: 16,
-            pageShadow: "0 12px 34px -18px rgba(30,20,10,.38), 0 0 0 1px rgba(30,26,21,.06)",
+            pageShadow: "0 24px 54px -22px rgba(0,0,0,.85), 0 0 0 1px rgba(255,255,255,.06)",
           });
           viewer = v;
           await v.load(bytes);

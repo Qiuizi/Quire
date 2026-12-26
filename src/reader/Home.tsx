@@ -1,4 +1,6 @@
-import { ASSOCIABLE, formatSize, isTauri, kindMeta } from "../platform";
+import { formatSize, isTauri, kindMeta } from "../platform";
+import TypeBadge from "../components/TypeBadge";
+import { IconUpload } from "../components/icons";
 
 export type RecentEntry = {
   path: string;
@@ -12,83 +14,73 @@ type Props = {
   recent: RecentEntry[];
   onOpenFile: () => void;
   onOpenRecent: (path: string) => void;
-  onShowOnboarding: () => void;
   onOpenDemo?: () => void;
 };
 
-export default function Home({
-  recent,
-  onOpenFile,
-  onOpenRecent,
-  onShowOnboarding,
-  onOpenDemo,
-}: Props) {
+const HOME_DOTS = ["pdf", "docx", "pptx", "xlsx", "md", "txt"];
+
+export default function Home({ recent, onOpenFile, onOpenRecent, onOpenDemo }: Props) {
   return (
     <div className="home">
-      <div className="home-card">
-        <div className="home-mark">Q</div>
-        <div className="eyebrow">Quire · 只读文档查看器</div>
-        <h1>把散落的纸页，收成一册。</h1>
-        <p className="lede">
-          PDF、Word、PPT、Excel、Markdown、纯文本 —— 拖进窗口，或者点下面的按钮。
-        </p>
+      <div className="home-inner">
+        <section className="home-hero">
+          <div className="home-mark">Q</div>
+          <div className="home-hero-text">
+            <h1>Quire</h1>
+            <p>把散落的纸页，收成一册。</p>
+          </div>
+        </section>
 
-        <div className="chips" aria-hidden="true">
-          {ASSOCIABLE.map((ext) => {
-            const m = kindMeta(ext);
-            return (
-              <span key={ext} className="chip">
-                <i style={{ background: m.color }} />
-                <b>{m.label}</b>
-                {m.cn}
-              </span>
-            );
-          })}
-        </div>
+        <button className="drop-card" type="button" onClick={onOpenFile}>
+          <span className="drop-icon">
+            <IconUpload size={22} />
+          </span>
+          <span className="drop-text">
+            <b>打开文档</b>
+            <i>{isTauri ? "点击选择，或把文件拖进窗口" : "点击选择本地文件 · 浏览器预览"}</i>
+          </span>
+          <span className="drop-kinds" aria-hidden="true">
+            {HOME_DOTS.map((k) => (
+              <span
+                key={k}
+                className="drop-dot"
+                style={{ background: kindMeta(k).color }}
+                title={kindMeta(k).label}
+              />
+            ))}
+          </span>
+        </button>
 
-        <div className="actions">
-          <button className="btn btn-primary" type="button" onClick={onOpenFile}>
-            打开文件
+        {onOpenDemo ? (
+          <button className="demo-link" type="button" onClick={onOpenDemo}>
+            没有文件？打开一份示例文稿 →
           </button>
-          {onOpenDemo ? (
-            <button className="btn btn-ghost" type="button" onClick={onOpenDemo}>
-              打开示例文稿
-            </button>
-          ) : null}
-          <button className="btn btn-ghost" type="button" onClick={onShowOnboarding}>
-            引导
-          </button>
-        </div>
+        ) : null}
 
         {recent.length > 0 ? (
-          <div className="recent">
+          <section className="recent">
             <div className="recent-head">最近打开</div>
-            {recent.map((r) => {
-              const m = kindMeta(r.kind);
-              return (
+            <div className="recent-grid">
+              {recent.map((r) => (
                 <button
                   key={r.path}
                   type="button"
-                  className="recent-item"
+                  className="file-card"
                   title={r.path}
                   onClick={() => onOpenRecent(r.path)}
                 >
-                  <span className="recent-kind" style={{ background: m.color }}>
-                    {m.label}
+                  <TypeBadge kind={r.kind} size={38} />
+                  <span className="file-info">
+                    <span className="file-name">{r.name}</span>
+                    <span className="file-meta">
+                      {kindMeta(r.kind).cn} · {formatSize(r.size)}
+                    </span>
                   </span>
-                  <span className="recent-name">{r.name}</span>
-                  <span className="recent-size">{formatSize(r.size)}</span>
                 </button>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          </section>
         ) : null}
-
-        <div className="fineprint">
-          {isTauri
-            ? "拖一个文件进窗口也可以 · 关掉就回到这里"
-            : "浏览器预览模式 · 可打开 .md / .txt / .docx / .pptx / .xlsx 文件（PDF、默认应用关联需桌面端）"}
-        </div>
       </div>
     </div>
   );

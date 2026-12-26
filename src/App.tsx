@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Onboarding from "./onboarding/Onboarding";
 import Home, { type RecentEntry } from "./reader/Home";
 import Reader from "./reader/Reader";
+import Ribbon from "./components/Ribbon";
+import Titlebar from "./components/Titlebar";
 import { SAMPLE_MD, SAMPLE_NAME } from "./reader/sample";
 import {
   type DocumentInfo,
@@ -33,6 +35,7 @@ function loadRecent(): RecentEntry[] {
 export default function App() {
   const [phase, setPhase] = useState<Phase>("boot");
   const [doc, setDoc] = useState<OpenedDoc | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [recent, setRecent] = useState<RecentEntry[]>(loadRecent);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -49,6 +52,7 @@ export default function App() {
       try {
         const info = await api.openDocumentByPath(path);
         setDoc({ info });
+        setSidebarOpen(true);
         setPhase("app");
         setRecent((prev) => {
           const next: RecentEntry[] = [
@@ -80,6 +84,7 @@ export default function App() {
       size: file.size,
     };
     setDoc({ info, file });
+    setSidebarOpen(true);
     setPhase("app");
   }, []);
 
@@ -95,6 +100,8 @@ export default function App() {
       toast(`打开文件失败：${e instanceof Error ? e.message : String(e)}`);
     }
   }, [openPath, toast]);
+
+  const closeDoc = useCallback(() => setDoc(null), []);
 
   // 启动：读首次设置状态；桌面端接管命令行文件、二次启动、拖放
   useEffect(() => {
@@ -140,14 +147,7 @@ export default function App() {
     const onDrop = (e: DragEvent) => {
       e.preventDefault();
       const f = e.dataTransfer?.files?.[0];
-      if (f) {
-        const onboarded = localStorage.getItem(ONBOARD_KEY);
-        if (onboarded) openWebFile(f);
-        else {
-          setPhase("onboarding");
-          openWebFile(f);
-        }
-      }
+      if (f) openWebFile(f);
     };
     window.addEventListener("dragover", onDragOver);
     window.addEventListener("drop", onDrop);
@@ -176,6 +176,7 @@ export default function App() {
       info: { path: SAMPLE_NAME, name: SAMPLE_NAME, kind: "md", size: file.size },
       file,
     });
+    setSidebarOpen(true);
     setPhase("app");
   };
 
@@ -185,36 +186,46 @@ export default function App() {
 
   return (
     <div className="app">
-      {phase === "boot" ? (
-        <div className="boot">
-          <span className="spinner dark" />
-          <span>Quire</span>
+      <Titlebar phase={phase} doc={doc} onHome={closeDoc} onCloseDoc={closeDoc} />
+
+      <div className="shell">
+        {phase === "app" ? (
+          <Ribbon
+            hasDoc={!!doc}
+            sidebarOpen={sidebarOpen}
+            onHome={closeDoc}
+            onOpenFile={() => void pickFile()}
+            onToggleSidebar={() => setSidebarOpen((v) => !v)}
+            onOnboarding={() => setPhase("onboarding")}
+          />
+        ) : null}
+
+        <div className="workspace">
+          {phase === "boot" ? (
+            <div className="boot">
+              <span className="spinner" />
+              <span>Quire</span>
+            </div>
+          ) : null}
+
+          {phase === "onboarding" ? (
+            <Onboarding onFinish={finishOnboarding} onSkip={skipOnboarding} />
+          ) : null}
+
+          {phase === "app" && doc ? (
+            <Reader key={docKey} doc={doc} sidebarOpen={sidebarOpen} />
+          ) : null}
+
+          {phase === "app" && !doc ? (
+            <Home
+              recent={isTauri ? recent : []}
+              onOpenFile={() => void pickFile()}
+              onOpenRecent={(p) => void openPath(p)}
+              onOpenDemo={isTauri ? undefined : openDemo}
+            />
+          ) : null}
         </div>
-      ) : null}
-
-      {phase === "onboarding" ? (
-        <Onboarding onFinish={finishOnboarding} onSkip={skipOnboarding} />
-      ) : null}
-
-      {phase === "app" && doc ? (
-        <Reader
-          key={docKey}
-          doc={doc}
-          onOpenFile={pickFile}
-          onClose={() => setDoc(null)}
-          onShowOnboarding={() => setPhase("onboarding")}
-        />
-      ) : null}
-
-      {phase === "app" && !doc ? (
-        <Home
-          recent={isTauri ? recent : []}
-          onOpenFile={pickFile}
-          onOpenRecent={(p) => void openPath(p)}
-          onShowOnboarding={() => setPhase("onboarding")}
-          onOpenDemo={isTauri ? undefined : openDemo}
-        />
-      ) : null}
+      </div>
 
       <input
         ref={fileInputRef}

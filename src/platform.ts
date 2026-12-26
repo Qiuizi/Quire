@@ -45,15 +45,44 @@ export const KIND_META: Record<
   string,
   { label: string; cn: string; color: string }
 > = {
-  pdf: { label: "PDF", cn: "便携文档", color: "#C2543B" },
-  docx: { label: "DOCX", cn: "Word 文档", color: "#2F5D8C" },
-  pptx: { label: "PPTX", cn: "演示文稿", color: "#C8622D" },
-  xlsx: { label: "XLSX", cn: "Excel 工作簿", color: "#3E7C5B" },
-  md: { label: "MD", cn: "Markdown 笔记", color: "#4A4657" },
-  txt: { label: "TXT", cn: "纯文本", color: "#6B6253" },
-  html: { label: "HTML", cn: "网页文件", color: "#B8862B" },
-  epub: { label: "EPUB", cn: "电子书", color: "#7A5B8E" },
-  unknown: { label: "FILE", cn: "未知文件", color: "#6B6253" },
+  pdf: { label: "PDF", cn: "便携文档", color: "#e0684b" },
+  docx: { label: "DOCX", cn: "Word 文档", color: "#5b93e0" },
+  pptx: { label: "PPTX", cn: "演示文稿", color: "#e3914f" },
+  xlsx: { label: "XLSX", cn: "Excel 工作簿", color: "#58b184" },
+  md: { label: "MD", cn: "Markdown", color: "#a78bfa" },
+  txt: { label: "TXT", cn: "纯文本", color: "#a39c90" },
+  html: { label: "HTML", cn: "网页文件", color: "#e0b356" },
+  epub: { label: "EPUB", cn: "电子书", color: "#b08ae0" },
+  unknown: { label: "FILE", cn: "未知文件", color: "#8b857c" },
+};
+
+/** #rrggbb → rgba(r,g,b,a)，给图标底色做 18% 左右的半透明着色。 */
+export function hexA(hex: string, alpha: number): string {
+  const h = hex.replace("#", "");
+  const n = parseInt(h.length === 3 ? h.replace(/(.)/g, "$1$1") : h, 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/** 无边框窗口的最小化 / 最大化 / 关闭（浏览器预览下为空操作）。 */
+export const winCtl = {
+  async minimize(): Promise<void> {
+    if (!isTauri) return;
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    await getCurrentWindow().minimize();
+  },
+  async toggleMaximize(): Promise<void> {
+    if (!isTauri) return;
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    await getCurrentWindow().toggleMaximize();
+  },
+  async close(): Promise<void> {
+    if (!isTauri) return;
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    await getCurrentWindow().close();
+  },
 };
 
 export function kindMeta(kind: string) {

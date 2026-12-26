@@ -8,15 +8,14 @@ import {
 } from "../platform";
 import PdfView from "./PdfView";
 import OfficeView from "./OfficeView";
+import { IconMinus, IconPlus } from "../components/icons";
 
 type Props = {
   doc: OpenedDoc;
-  onOpenFile: () => void;
-  onClose: () => void;
-  onShowOnboarding: () => void;
+  sidebarOpen: boolean;
 };
 
-export default function Reader({ doc, onOpenFile, onClose, onShowOnboarding }: Props) {
+export default function Reader({ doc, sidebarOpen }: Props) {
   const info = doc.info;
   const kind = info.kind;
   const meta = kindMeta(kind);
@@ -80,77 +79,17 @@ export default function Reader({ doc, onOpenFile, onClose, onShowOnboarding }: P
 
   const pages = info.pages ?? 0;
   const isOffice = kind === "docx" || kind === "pptx" || kind === "xlsx";
+  const hasOutline = kind === "md" && md && md.outline.length > 0;
+  const hasPages = kind === "pdf" && pages > 0;
 
   return (
     <div className="reader">
-      <header className="topbar">
-        <div className="tb-left">
-          <button className="tb-home" type="button" onClick={onClose} title="回到首页">
-            <span className="tb-mark">Q</span>
-          </button>
-          <div className="tb-doc">
-            <div className="tb-name" title={info.path || info.name}>
-              {info.name}
-            </div>
-            <div className="tb-meta">
-              <span
-                className="kind-pill"
-                style={{ color: meta.color, borderColor: `${meta.color}55` }}
-              >
-                {meta.label}
-              </span>
-              <span>{meta.cn}</span>
-              <span className="dot">·</span>
-              <span>{formatSize(info.size)}</span>
-              {pages > 0 ? (
-                <>
-                  <span className="dot">·</span>
-                  <span>{pages} 页</span>
-                </>
-              ) : null}
-            </div>
-          </div>
-        </div>
-
-        <div className="tb-center">
-          {kind === "pdf" ? (
-            <div className="toolbar" role="toolbar" aria-label="缩放与页码">
-              <button className="tool-btn" type="button" onClick={() => zoomBy(-0.1)} aria-label="缩小">
-                −
-              </button>
-              <button
-                className="tool-pct"
-                type="button"
-                title="恢复默认缩放"
-                onClick={() => setScale(1.2)}
-              >
-                {Math.round(scale * 100)}%
-              </button>
-              <button className="tool-btn" type="button" onClick={() => zoomBy(0.1)} aria-label="放大">
-                ＋
-              </button>
-              <span className="tool-sep" />
-              <span className="tool-page">{pages ? `${currentPage + 1} / ${pages}` : "—"}</span>
-            </div>
-          ) : null}
-        </div>
-
-        <div className="tb-right">
-          <button className="tb-btn" type="button" onClick={onOpenFile}>
-            打开文件
-          </button>
-          <button className="tb-btn ghost" type="button" onClick={onShowOnboarding}>
-            引导
-          </button>
-        </div>
-      </header>
-
-      <div className="reader-body">
+      {sidebarOpen ? (
         <aside className="sidebar">
-          {kind === "pdf" && pages > 0 ? (
+          {hasPages ? (
             <>
               <div className="side-head">
-                页面 <span>{pages}</span>
+                页面 <span className="side-count">{pages}</span>
               </div>
               <div className="side-list">
                 {Array.from({ length: pages }, (_, i) => (
@@ -168,10 +107,10 @@ export default function Reader({ doc, onOpenFile, onClose, onShowOnboarding }: P
             </>
           ) : null}
 
-          {kind === "md" && md && md.outline.length > 0 ? (
+          {kind === "md" && hasOutline ? (
             <>
               <div className="side-head">
-                大纲 <span>{md.outline.length}</span>
+                大纲 <span className="side-count">{md.outline.length}</span>
               </div>
               <div className="side-list">
                 {md.outline.map((n, i) => (
@@ -179,7 +118,7 @@ export default function Reader({ doc, onOpenFile, onClose, onShowOnboarding }: P
                     key={i}
                     type="button"
                     className="side-item outline"
-                    style={{ paddingLeft: 14 + (n.level - 1) * 12 }}
+                    style={{ paddingLeft: 10 + (n.level - 1) * 14 }}
                     title={n.title}
                     onClick={() => scrollToHeading(i, n.title)}
                   >
@@ -191,15 +130,13 @@ export default function Reader({ doc, onOpenFile, onClose, onShowOnboarding }: P
           ) : null}
 
           {kind === "md" && md && md.outline.length === 0 ? (
-            <div className="side-empty">这篇笔记没有标题，也就没有大纲。</div>
+            <div className="side-empty">没有标题，就没有大纲。</div>
           ) : null}
 
           <div className="side-info">
             <div className="side-info-row">
               <span>类型</span>
-              <b>
-                {meta.cn}（.{kind}）
-              </b>
+              <b>{meta.cn}</b>
             </div>
             <div className="side-info-row">
               <span>大小</span>
@@ -216,7 +153,9 @@ export default function Reader({ doc, onOpenFile, onClose, onShowOnboarding }: P
             </div>
           </div>
         </aside>
+      ) : null}
 
+      <div className="content-wrap">
         <main className={`content kind-${kind}`} ref={scrollRef}>
           {kind === "pdf" ? (
             <PdfView
@@ -233,7 +172,7 @@ export default function Reader({ doc, onOpenFile, onClose, onShowOnboarding }: P
           {kind === "md" ? (
             loading ? (
               <div className="view-loading">
-                <span className="spinner dark" />
+                <span className="spinner" />
                 <span>正在排版…</span>
               </div>
             ) : loadError ? (
@@ -246,7 +185,7 @@ export default function Reader({ doc, onOpenFile, onClose, onShowOnboarding }: P
           {kind === "txt" ? (
             loading ? (
               <div className="view-loading">
-                <span className="spinner dark" />
+                <span className="spinner" />
                 <span>正在读取…</span>
               </div>
             ) : loadError ? (
@@ -259,11 +198,33 @@ export default function Reader({ doc, onOpenFile, onClose, onShowOnboarding }: P
           {!["pdf", "docx", "pptx", "xlsx", "md", "txt"].includes(kind) ? (
             <ErrorCard
               title="暂不支持这种格式"
-              detail={`「${info.name}」的类型是 ${meta.cn}（.${kind}），Quire 目前只读 PDF、DOCX、PPTX、XLSX、Markdown 和纯文本。`}
-              hint="HTML / EPUB 与旧版 .doc / .ppt 还在路线图上。"
+              detail={`「${info.name}」是 ${meta.cn}（.${kind}）。Quire 目前只读 PDF、DOCX、PPTX、XLSX、Markdown 和纯文本。`}
             />
           ) : null}
         </main>
+
+        {kind === "pdf" && pages > 0 ? (
+          <div className="float-bar" role="toolbar" aria-label="缩放与页码">
+            <button className="fb-btn" type="button" title="缩小" onClick={() => zoomBy(-0.1)}>
+              <IconMinus size={16} />
+            </button>
+            <button
+              className="fb-pct"
+              type="button"
+              title="恢复默认缩放"
+              onClick={() => setScale(1.2)}
+            >
+              {Math.round(scale * 100)}%
+            </button>
+            <button className="fb-btn" type="button" title="放大" onClick={() => zoomBy(0.1)}>
+              <IconPlus size={16} />
+            </button>
+            <span className="fb-sep" />
+            <span className="fb-page">
+              {currentPage + 1} / {pages}
+            </span>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -272,17 +233,14 @@ export default function Reader({ doc, onOpenFile, onClose, onShowOnboarding }: P
 function ErrorCard({
   title,
   detail,
-  hint,
 }: {
   title: string;
   detail: string;
-  hint?: string;
 }) {
   return (
     <div className="view-error">
       <div className="view-error-title">{title}</div>
       <div className="view-error-detail">{detail}</div>
-      {hint ? <div className="view-error-hint">{hint}</div> : null}
     </div>
   );
 }
