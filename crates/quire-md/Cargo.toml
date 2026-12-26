@@ -1,0 +1,11 @@
+[package]
+name = "quire-md"
+description = "Markdown / 纯文本的渲染与大纲抽取（comrak，输出安全 HTML）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+comrak = "1.4"
+quire-core = { path = "../quire-core" }

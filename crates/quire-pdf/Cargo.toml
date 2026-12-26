@@ -1,0 +1,13 @@
+[package]
+name = "quire-pdf"
+description = "用 hayro 把 PDF 页面渲染成位图（纯 Rust）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+quire-core = { path = "../quire-core" }
+hayro = "0.10"
+thiserror.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }

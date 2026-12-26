@@ -1,0 +1,11 @@
+[package]
+name = "quire-core"
+description = "Quire 的文档模型：与 UI 无关的公共类型"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
