@@ -1,74 +1,89 @@
-import { useEffect, useRef, useState } from "react";
-import { type OpenedDoc, api } from "../platform";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type DocHandle, isTauri } from "../platform";
+import { PDF_PAD_Y, type PageDims } from "../lib/pdfMath";
+import { RenderError, pdfRender } from "../pdf/pdfRender";
 
 type Props = {
-  doc: OpenedDoc;
+  doc: DocHandle;
   scale: number;
   scrollRef: React.RefObject<HTMLDivElement | null>;
-  jumpToPage: { page: number; nonce: number } | null;
-  onPageChange: (page: number) => void;
+  jumpSignal: { page: number; nonce: number } | null;
+  /** 打开这份快照时恢复到的页：它渲染失败才算致命错误。 */
+  initialPage: number;
+  onPresented: () => void;
+  onFatal: (message: string) => void;
+  onZoomAt: (factor: number, clientX: number, clientY: number) => void;
+  active: boolean;
 };
 
-/** 连续滚动的 PDF 视图：每页按需通过 Rust（hayro）渲染成 PNG。 */
+const FALLBACK_DIMS: PageDims = { width: 612, height: 792 };
+
+/**
+ * 连续滚动的 PDF 页面栈（Q04 / Q09）。
+ * 每页先用 pageSizes×scale 占好精确尺寸，进入可视区域附近才向渲染队列要位图；
+ * 队列、缓存、过期任务与远页淘汰都在 `pdf/pdfRender.ts` 里。
+ */
 export default function PdfView({
   doc,
   scale,
   scrollRef,
-  jumpToPage,
-  onPageChange,
+  jumpSignal,
+  initialPage,
+  onPresented,
+  onFatal,
+  onZoomAt,
+  active,
 }: Props) {
-  const pages = doc.info.pages ?? 0;
+  const pages = doc.info.pages ?? doc.pageSizes?.length ?? 0;
+  const total = pages;
 
-  // 跟随滚动计算当前页
+  // 打开这份快照后首次显示的是哪一页：它渲染失败才算致命错误（其余页失败只在页内提示）。
+  const initialPageRef = useRef<number | null>(null);
+  if (initialPageRef.current === null) initialPageRef.current = initialPage;
+
+  // 跳页：直接设置滚动容器的 scrollTop，避免 scrollIntoView 连带滚动外层
+  useEffect(() => {
+    if (!jumpSignal) return;
+    const root = scrollRef.current;
+    if (!root) return;
+    const el = root.querySelector<HTMLElement>(`.pdf-page[data-page="${jumpSignal.page}"]`);
+    if (!el) return;
+    const rr = root.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    root.scrollTop = Math.max(0, root.scrollTop + (er.top - rr.top) - PDF_PAD_Y);
+    root.scrollLeft = 0;
+  }, [jumpSignal, scrollRef]);
+
+  // Ctrl + 滚轮缩放（锚点在鼠标位置）；普通滚轮保持原生滚动
   useEffect(() => {
     const root = scrollRef.current;
     if (!root) return;
-    let raf = 0;
-    const compute = () => {
-      const els = Array.from(root.querySelectorAll<HTMLElement>(".pdf-page"));
-      if (!els.length) return;
-      const rootTop = root.getBoundingClientRect().top;
-      const line = rootTop + 96;
-      let current = 0;
-      for (const el of els) {
-        const top = el.getBoundingClientRect().top;
-        if (top <= line) current = Number(el.dataset.page ?? 0);
-        else break;
-      }
-      onPageChange(current);
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      onZoomAt(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX, e.clientY);
     };
-    const onScroll = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(compute);
-    };
-    root.addEventListener("scroll", onScroll, { passive: true });
-    compute();
-    return () => {
-      root.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(raf);
-    };
-  }, [scrollRef, onPageChange, pages]);
-
-  // 侧栏点击页码 → 滚动到该页
-  useEffect(() => {
-    if (!jumpToPage) return;
-    const el = document.getElementById(`pdf-page-${jumpToPage.page}`);
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [jumpToPage]);
+    root.addEventListener("wheel", onWheel, { passive: false });
+    return () => root.removeEventListener("wheel", onWheel);
+  }, [scrollRef, onZoomAt]);
 
   if (pages === 0) {
-    return <div className="view-error">这份 PDF 没有可显示的页面。</div>;
+    return <div className="state-card">这份 PDF 没有可显示的页面。</div>;
   }
 
   return (
     <div className="pdf-stack">
-      {Array.from({ length: pages }, (_, i) => (
+      {Array.from({ length: total }, (_, i) => (
         <PdfPage
           key={i}
           doc={doc}
           index={i}
           scale={scale}
           scrollRef={scrollRef}
+          critical={i === initialPageRef.current}
+          onPresented={onPresented}
+          onFatal={onFatal}
+          active={active}
         />
       ))}
     </div>
@@ -80,120 +95,181 @@ function PdfPage({
   index,
   scale,
   scrollRef,
+  critical,
+  onPresented,
+  onFatal,
+  active,
 }: {
-  doc: OpenedDoc;
+  doc: DocHandle;
   index: number;
   scale: number;
   scrollRef: React.RefObject<HTMLDivElement | null>;
+  critical: boolean;
+  onPresented: () => void;
+  onFatal: (message: string) => void;
+  active: boolean;
 }) {
-  const holder = useRef<HTMLDivElement>(null);
-  const urlRef = useRef<string | null>(null);
-  const [visible, setVisible] = useState(false);
-  const [img, setImg] = useState<{ url: string; scale: number; cssWidth: number } | null>(
-    null,
-  );
+  const dims = doc.pageSizes?.[index] ?? doc.pageSizes?.[0] ?? FALLBACK_DIMS;
+  const w = Math.max(1, Math.round(dims.width * scale));
+  const h = Math.max(1, Math.round(dims.height * scale));
+
+  const holderRef = useRef<HTMLDivElement>(null);
+  const visibleRef = useRef(false);
+  const presentedRef = useRef(false);
+  const [nearView, setNearView] = useState(false);
+  const [img, setImg] = useState<{ url: string; key: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
 
-  // 可见性
+  const targetKey = useMemo(() => pdfRender.keyFor(doc.docId, index, scale, doc), [doc, index, scale]);
+
+  // 可见性（提前约一页预取）；不可见时取消可见标记，允许缓存淘汰远页
   useEffect(() => {
-    const el = holder.current;
+    const el = holderRef.current;
     if (!el) return;
     const root = scrollRef.current;
+    if (!root) return;
     const io = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.target === el) setVisible(entry.isIntersecting);
+          if (entry.target !== el) continue;
+          const vis = entry.isIntersecting;
+          visibleRef.current = vis;
+          setNearView(vis);
+          pdfRender.setVisible(doc, index, scale, vis && active);
         }
       },
-      { root, rootMargin: "900px 0px", threshold: 0.01 },
+      { root, rootMargin: "640px 0px", threshold: 0.01 },
     );
     io.observe(el);
-    return () => io.disconnect();
-  }, [scrollRef]);
+    return () => {
+      io.disconnect();
+      pdfRender.setVisible(doc, index, scale, false);
+    };
+  }, [scrollRef, doc, index, scale, active]);
 
   // 按需渲染
   useEffect(() => {
-    if (!visible) return;
-    if (error) return;
-    if (img && img.scale === scale) return;
-
+    if (!nearView || !active) return;
+    if (img && img.key === targetKey) return;
+    if (!isTauri || doc.docId <= 0) {
+      setError("browser");
+      return;
+    }
     let cancelled = false;
     setLoading(true);
-    (async () => {
-      try {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const buf = await api.renderPdfPage(doc, index, scale * dpr);
+    setError(null);
+    const key = pdfRender.setVisible(doc, index, scale, true);
+    const offEvict = pdfRender.onEvict(key, () => {
+      if (!cancelled) setImg((cur) => (cur && cur.key === key ? null : cur));
+    });
+    pdfRender
+      .requestPage(doc, index, scale)
+      .then((res) => {
         if (cancelled) return;
-        if (!buf) {
-          setError("浏览器预览模式不支持 PDF 渲染，请在桌面端打开这份文件。");
+        setImg({ url: res.url, key: res.key });
+        setLoading(false);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        if (e instanceof RenderError && e.code === "obsolete") {
+          // 已经被更新的缩放请求取代：保持 loading，等新请求的结果
+          return;
+        }
+        if (e instanceof RenderError && e.code === "browser") {
+          setError("browser");
           setLoading(false);
           return;
         }
-        const blob = new Blob([buf], { type: "image/png" });
-        const url = URL.createObjectURL(blob);
-        const probe = new Image();
-        probe.onload = () => {
-          if (cancelled) {
-            URL.revokeObjectURL(url);
-            return;
-          }
-          if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-          urlRef.current = url;
-          setImg({
-            url,
-            scale,
-            cssWidth: Math.round(probe.naturalWidth / dpr),
-          });
-          setLoading(false);
-        };
-        probe.onerror = () => {
-          URL.revokeObjectURL(url);
-          if (!cancelled) {
-            setError("这一页渲染失败了。");
-            setLoading(false);
-          }
-        };
-        probe.src = url;
-      } catch (e) {
-        if (!cancelled) {
-          setError(String(e instanceof Error ? e.message : e));
-          setLoading(false);
-        }
-      }
-    })();
-
+        const msg = e instanceof Error ? e.message : String(e);
+        setError(msg);
+        setLoading(false);
+        if (critical) onFatal(msg);
+      });
     return () => {
       cancelled = true;
+      offEvict();
     };
-  }, [visible, scale, index, doc, img, error]);
+  }, [nearView, active, scale, index, doc, targetKey, retryNonce, critical, onFatal]);
 
-  // 卸载时回收最后一个 blob URL
-  useEffect(() => {
-    return () => {
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-    };
-  }, []);
+  const showImg = img && img.key === targetKey ? img : null;
+  const showStale = img && img.key !== targetKey && !error;
 
   return (
-    <div id={`pdf-page-${index}`} ref={holder} className="pdf-page" data-page={index}>
-      <div
-        className={`pdf-sheet ${img ? "has-img" : ""}`}
-        style={img ? { width: img.cssWidth } : undefined}
-      >
-        {img ? (
-          <img src={img.url} alt={`第 ${index + 1} 页`} draggable={false} />
+    <div
+      id={`pdf-page-${doc.docId}-${index}`}
+      ref={holderRef}
+      className="pdf-page"
+      data-page={index}
+      style={{ width: w }}
+    >
+      <div className="pdf-sheet" style={{ width: w, height: h }}>
+        {showImg ? (
+          <img
+            src={showImg.url}
+            alt={`第 ${index + 1} 页`}
+            draggable={false}
+            width={w}
+            height={h}
+            onLoad={() => {
+              if (!presentedRef.current) {
+                presentedRef.current = true;
+                onPresented();
+              }
+            }}
+          />
         ) : null}
-        {!img && !error ? (
+
+        {showStale ? (
+          <img
+            className="pdf-stale"
+            src={img!.url}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            width={w}
+            height={h}
+          />
+        ) : null}
+
+        {!showImg && !showStale && !error ? (
           <div className="pdf-placeholder">
-            <span className="spinner dark" />
+            <span className="spinner" />
             <span>第 {index + 1} 页</span>
           </div>
         ) : null}
-        {error ? <div className="pdf-error">{error}</div> : null}
-        {loading && img ? <div className="pdf-updating">重新渲染…</div> : null}
+
+        {error === "browser" ? (
+          <div className="pdf-placeholder pdf-unsupported">
+            <b>PDF 需要在 Windows 桌面版中查看</b>
+            <span>浏览器预览不渲染 PDF；桌面版内置离线渲染引擎。</span>
+          </div>
+        ) : null}
+
+        {error && error !== "browser" ? (
+          <div className="pdf-error">
+            <b>这一页没能显示</b>
+            <span>{error}</span>
+            <button
+              className="btn btn-sm"
+              type="button"
+              onClick={() => {
+                setError(null);
+                setImg(null);
+                setRetryNonce((n) => n + 1);
+              }}
+            >
+              重试这一页
+            </button>
+          </div>
+        ) : null}
+
+        {loading && (showImg || showStale) ? <div className="pdf-updating">重新渲染…</div> : null}
       </div>
-      <div className="pdf-page-no">{index + 1}</div>
+      <div className="pdf-page-no" aria-hidden="true">
+        {index + 1}
+      </div>
     </div>
   );
 }

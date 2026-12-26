@@ -1,0 +1,144 @@
+{
+  "version": "new",
+  "leaf": "bench-new-r3",
+  "exe": "D:\\Qiuizi\\project\\Quire\\target\\release\\quire.exe",
+  "port": 9333,
+  "timestamps": {
+    "t0": "2026-12-26T11:23:14.018Z",
+    "tConnectMs": 862,
+    "domReadyMs": 867,
+    "firstBitmapMs": 1060
+  },
+  "info": {
+    "w": 1320,
+    "h": 860,
+    "dpr": 2,
+    "scrollH": 163696,
+    "clientH": 772,
+    "firstW": 2011,
+    "firstH": 1554,
+    "zoom": "127%",
+    "pageLabel": "1",
+    "pages": 200
+  },
+  "stats0": {
+    "cacheEntries": 2,
+    "cacheBytes": 25013184,
+    "queued": 0,
+    "running": 0,
+    "renderCount": 2,
+    "droppedStaleJobs": 0,
+    "visible": [
+      "1:1:2.54",
+      "1:0:2.54"
+    ]
+  },
+  "statsAfterTurns": {
+    "cacheEntries": 8,
+    "cacheBytes": 100052736,
+    "queued": 0,
+    "running": 0,
+    "renderCount": 12,
+    "droppedStaleJobs": 0,
+    "visible": [
+      "1:9:2.54",
+      "1:10:2.54",
+      "1:11:2.54"
+    ]
+  },
+  "statsAfterZoom": {
+    "cacheEntries": 7,
+    "cacheBytes": 95646192,
+    "queued": 0,
+    "running": 0,
+    "renderCount": 18,
+    "droppedStaleJobs": 0,
+    "visible": [
+      "1:98:2.8",
+      "1:99:2.8",
+      "1:100:2.8"
+    ]
+  },
+  "statsFinal": {
+    "cacheEntries": 7,
+    "cacheBytes": 95646192,
+    "queued": 0,
+    "running": 0,
+    "renderCount": 18,
+    "droppedStaleJobs": 0,
+    "visible": []
+  },
+  "turnMs": [
+    3,
+    5,
+    2,
+    4,
+    5,
+    3,
+    2,
+    5,
+    3,
+    5
+  ],
+  "turnLabel": "11",
+  "jumpMs": 67,
+  "jumpLabel": "100",
+  "zoomMs": 105,
+  "zoomBefore": "127%",
+  "zoomAfter": "140%",
+  "zoomWBefore": 2011,
+  "zoomWAfter": 2217,
+  "switchToBenchMs": [
+    27,
+    25
+  ],
+  "switchToTxtMs": [
+    9,
+    17
+  ],
+  "switchNote": null,
+  "memInitial": {
+    "quireWsMB": 35,
+    "webviewWsMB": 647.3,
+    "totalWsMB": 682.3,
+    "totalPrivateMB": 376.3,
+    "quireCount": 1,
+    "webviewCount": 6
+  },
+  "memAfterTurns": {
+    "quireWsMB": 34.3,
+    "webviewWsMB": 843.9,
+    "totalWsMB": 878.1,
+    "totalPrivateMB": 570.2,
+    "quireCount": 1,
+    "webviewCount": 6
+  },
+  "memAfterJump": {
+    "quireWsMB": 34.1,
+    "webviewWsMB": 929.9,
+    "totalWsMB": 964,
+    "totalPrivateMB": 657.2,
+    "quireCount": 1,
+    "webviewCount": 6
+  },
+  "memAfterZoom": {
+    "quireWsMB": 34.4,
+    "webviewWsMB": 1223.8,
+    "totalWsMB": 1258.2,
+    "totalPrivateMB": 863.9,
+    "quireCount": 1,
+    "webviewCount": 6
+  },
+  "memFinal": {
+    "quireWsMB": 34.5,
+    "webviewWsMB": 1110.4,
+    "totalWsMB": 1144.9,
+    "totalPrivateMB": 849.3,
+    "quireCount": 1,
+    "webviewCount": 6
+  },
+  "tabs": [
+    "bench-200.pdf",
+    "utf-8.txt"
+  ]
+}

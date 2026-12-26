@@ -1,0 +1,28 @@
+PASS cold-start batch shows ONE recovery card listing every failed file (corrupt docx primary + legacy.doc + broken.pdf), nothing hidden :: {"title":"「draft.docx」打不开","extra":"同一批里还有 2 个文件也没能打开：","others":[{"name":"broken.pdf","msg":"不是有效的 PDF 文件，文件可能已损坏"},{"name":"legacy.doc","msg":"Quire 暂不支持旧版 Office 二进制格式（.doc）。请先用 Office / WPS 另存为 .docx 后再打开。"}],"buttons":[{"text":"重试","disabled":false},{"text":"另选文件","disabled":false},{"text":"返回上一个文档","disabled":false}]}
+PASS recovery card explains reason, shows retry/pick/back, diagnostics collapsed :: {"reason":"This file is not an Office Open XML document: the input is not a readable ZIP package: (zip container): ZIP central dire","buttons":[{"text":"重试","disabled":false},{"text":"另选文件","disabled":false},{"text":"返回上一个文档","disabled":false}],"diagOpen":false,"extra":"同一批里还有 2 个文件也没能打开："}
+PASS recovery heading receives focus :: {"focused":"recovery-title"}
+PASS 诊断信息 expands with path/type/time/error :: {"diagText":"诊断信息 路径 C:\\Users\\123\\.codex\\visualizations\\2026\\12\\26\\01a2b1a6-1d4a-7981-b1fa-43b60407188e\\samples\\draft.docx 识别类型 Word 文档 时间 2026/12/26 19:10:29 错误详情 This file is not an Office Open XML document: the input is not a readable ZIP package: (zip container): ZIP central directory preflight failed。可能是文件已"}
+PASS failed cold-start files do not create tabs; successful before.pdf remains open :: {"tabs":["before.pdf"],"recent":[]}
+PASS failed cold-start files are never recorded in recent list :: []
+PASS 返回上一个文档 restores readable before.pdf :: {"activeDoc":"before.pdf","tabs":["before.pdf"]}
+PASS recent records only the presented document (before.pdf) once visible, no failed/unknown entries :: [{"name":"before.pdf","dir":"C:\\Users\\123\\.codex\\visualizations\\2026\\12\\26\\01a2b1a6-1d4a-7981-b1fa-43b60407188e\\samples","at":1798283432957}]
+PASS invalid PDF shows recovery card with clear reason, keeps readable tab :: {"title":"「broken.pdf」打不开","reason":"不是有效的 PDF 文件，文件可能已损坏","tabs":["before.pdf"]}
+PASS invalid PDF is not added to recent list :: [{"name":"before.pdf","dir":"C:\\Users\\123\\.codex\\visualizations\\2026\\12\\26\\01a2b1a6-1d4a-7981-b1fa-43b60407188e\\samples","at":1798283432957}]
+PASS back from invalid PDF returns to before.pdf
+PASS unsupported .doc shows recovery card explaining unsupported format :: {"title":"「legacy.doc」打不开","reason":"Quire 暂不支持旧版 Office 二进制格式（.doc）。请先用 Office / WPS 另存为 .docx 后再打开。","recent":[{"name":"before.pdf","dir":"C:\\Users\\123\\.codex\\visualizations\\2026\\12\\26\\01a2b1a6-1d4a-7981-b1fa-43b60407188e\\samples","at":1798283432957}]}
+PASS moved-doc.pdf opens normally first :: [{"name":"moved-doc.pdf","dir":"D:\\Qiuizi\\project\\Quire\\verification\\next-stage\\tmp","at":1798283434866},{"name":"before.pdf","dir":"C:\\Users\\123\\.codex\\visualizations\\2026\\12\\26\\01a2b1a6-1d4a-7981-b1fa-43b60407188e\\samples","at":1798283432957}]
+PASS home lists before.pdf and moved-doc.pdf; meaningless 读至 0% is not shown (type/size instead) :: [{"name":"moved-doc.pdf","dir":"D:\\Qiuizi\\project\\Quire\\verification\\next-stage\\tmp","pos":"PDF 文档 · 1.6 KB","time":"刚刚"},{"name":"before.pdf","dir":"C:\\Users\\123\\.codex\\visualizations\\2026\\12\\26\\01a2b1a6-1d4a-7981-b1fa-43b60407188e\\samples","pos":"PDF 文档 · 1.6 KB","time":"刚刚"}]
+PASS moved file from recent shows recovery card with 'not found/moved' reason :: {"title":"「moved-doc.pdf」打不开","reason":"找不到这个文件，可能已被移动或删除：D:\\Qiuizi\\project\\Quire\\verification\\next-stage\\tmp\\moved-doc.pdf"}
+PASS failed re-open does not reorder or pollute recent records :: {"before":["moved-doc.pdf","before.pdf"],"after":["moved-doc.pdf","before.pdf"]}
+PASS retry while file still missing keeps recovery card :: {"title":"「moved-doc.pdf」打不开"}
+PASS retry after restoring the file opens it (new snapshot, replaces tab) :: {"activeDoc":"moved-doc.pdf","tabs":["before.pdf","moved-doc.pdf"]}
+PASS removing a single recent record removes only that row, file stays on disk :: {"removed":"moved-doc.pdf","rows":["before.pdf"]}
+PASS 清空记录 asks for confirmation and notes records-only :: {"confirm":["确认清空 1 条记录","取消"],"note":"只处理记录，不会删除原文件"}
+PASS cancel keeps recent record
+PASS clear confirmation auto-cancels after 4s :: {"hasConfirm":false,"rows":1}
+PASS confirm clear empties recent list & storage, shows empty state :: {"recent":[]}
+PASS same long Chinese basename from two dirs shows 2 distinct rows with different dirs (latest first) :: {"rows":["D:\\Qiuizi\\project\\Quire\\verification\\next-stage\\tmp\\dirB","D:\\Qiuizi\\project\\Quire\\verification\\next-stage\\tmp\\dirA"],"dirs":["D:\\Qiuizi\\project\\Quire\\verification\\next-stage\\tmp\\dirB","D:\\Qiuizi\\project\\Quire\\verification\\next-stage\\tmp\\dirA"]}
+PASS long Chinese names do not overflow page; ellipsis/wrap handled in row :: [{"text":"城市漫步读书会年度总结与下一年度阅读计划-含附录与索引-最终版.md","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap","scrollW":579,"clientW":579},{"text":"城市漫步读书会年度总结与下一年度阅读计划-含附录与索引-最终版.md","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap","scrollW":579,"clientW":579}]
+PASS recent list is capped at 6 entries (满列表) :: {"count":"6 / 6","rows":["utf-8.txt","club.docx","club.xlsx","club.pptx","appendix.pdf","slides.pdf"],"recent":["utf-8.txt","club.docx","club.xlsx","club.pptx","appendix.pdf","slides.pdf"]}
+PASS oldest entries (dirA/dirB long name) were evicted when exceeding 6 :: ["utf-8.txt","club.docx","club.xlsx","club.pptx","appendix.pdf","slides.pdf"]
+SUMMARY {"total":27,"failed":0}

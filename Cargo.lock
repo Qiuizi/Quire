@@ -3061,9 +3061,10 @@ dependencies = [
 
 [[package]]
 name = "quire"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "quire-core",
+ "quire-docs",
  "quire-md",
  "quire-pdf",
  "serde",
@@ -3077,7 +3078,7 @@ dependencies = [
 
 [[package]]
 name = "quire-automation"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "quire-core",
@@ -3088,15 +3089,24 @@ dependencies = [
 
 [[package]]
 name = "quire-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
 ]
 
 [[package]]
+name = "quire-docs"
+version = "0.2.0"
+dependencies = [
+ "quire-core",
+ "quire-pdf",
+ "serde",
+]
+
+[[package]]
 name = "quire-md"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "comrak",
  "quire-core",
@@ -3104,7 +3114,7 @@ dependencies = [
 
 [[package]]
 name = "quire-pdf"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hayro",
  "image",

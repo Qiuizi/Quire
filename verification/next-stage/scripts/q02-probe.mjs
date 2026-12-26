@@ -1,0 +1,12 @@
+import { connect } from "./cdp.mjs";
+const c = await connect(9333);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+console.log(JSON.stringify(await c.evaluate(`({toast: document.querySelector('.toast')?.textContent || null, home: !!document.querySelector('.home'), btns: [...document.querySelectorAll('button')].filter(b=>b.offsetParent!==null).map(b=>b.className+':'+b.textContent.trim().replace(/\\s+/g,' ').slice(0,24))})`)));
+await c.evaluate(`(()=>{ const b=[...document.querySelectorAll('button')].find(x=>x.offsetParent!==null && /打开文件/.test(x.textContent)); if(b){ const r=b.getBoundingClientRect(); b.setAttribute('data-q02', Math.round(r.x+r.width/2)+','+Math.round(r.y+r.height/2)); } return b?.getAttribute('data-q02'); })()`);
+const pt = await c.evaluate(`document.querySelector('[data-q02]')?.getAttribute('data-q02')`);
+const [x,y] = (pt||'0,0').split(',').map(Number);
+await c.send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});
+await c.send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1});
+await sleep(1500);
+console.log('after real click toast=', await c.evaluate(`document.querySelector('.toast')?.textContent || null`));
+c.close();

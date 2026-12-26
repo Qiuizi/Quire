@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方案 B · 纸间 — 以纸张为中心 · 首页</title>
+<style>
+  :root{
+    --desk:#d8d0c2; --paper:#fbf8f1; --paper-2:#f3ede1; --ink:#2b2722; --ink-2:#575046; --muted:#6f675c;
+    --hair:#e3dacb; --hair-2:#cfc4b1; --accent:#96582f; --accent-soft:#f0e2d2;
+    --serif:"Source Han Serif SC","Noto Serif CJK SC","Songti SC","STSong","SimSun",serif;
+    --ui:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1320px;height:860px;overflow:hidden}
+  body{font-family:var(--ui);font-size:13px;color:var(--ink);-webkit-font-smoothing:antialiased}
+  .frame{width:1320px;height:860px;position:relative;overflow:hidden;
+    background:
+      radial-gradient(120% 90% at 50% 0%, rgba(255,252,245,.55) 0%, rgba(255,252,245,0) 55%),
+      linear-gradient(180deg,#dcd4c7 0%,#d2c9ba 100%);}
+  button{font:inherit;color:inherit;border:none;background:none}
+
+  .top{height:46px;display:flex;align-items:center;padding:0 0 0 40px;color:var(--ink-2)}
+  .mark{font-family:var(--serif);font-size:19px;font-weight:700;letter-spacing:.12em;color:var(--ink)}
+  .mark small{font-family:var(--ui);font-size:11px;font-weight:400;letter-spacing:.08em;color:var(--muted);margin-left:12px}
+  .top .sp{flex:1}
+  .top .lnk{font-size:12px;color:var(--ink-2);padding:6px 10px;border-radius:3px;letter-spacing:.02em}
+  .top .lnk:hover{background:rgba(43,39,34,.06)}
+  .wcs{display:flex;margin-left:14px}
+  .wcs div{width:46px;height:46px;display:grid;place-items:center;font-size:11px;color:var(--ink-2)}
+
+  .wrap{width:840px;margin:34px auto 0}
+  .head{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:22px}
+  .kicker{font-size:11px;letter-spacing:.22em;color:var(--accent);font-weight:600;margin-bottom:10px}
+  h1{font-family:var(--serif);font-size:34px;font-weight:700;letter-spacing:.04em;line-height:1.25;color:var(--ink)}
+  .head p{margin-top:10px;font-size:13px;color:var(--muted);letter-spacing:.02em}
+  .open{display:flex;align-items:center;gap:8px;padding:9px 16px 9px 13px;border:1px solid var(--ink);background:transparent;border-radius:999px;font-size:13px;color:var(--ink);letter-spacing:.04em}
+  .open i{font-style:normal;font-family:var(--serif);font-size:16px;line-height:1}
+  .open kbd{font-family:var(--ui);font-size:11px;color:var(--muted);margin-left:4px;letter-spacing:.02em}
+
+  .sheet{background:var(--paper);border-radius:3px;box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 2px 3px rgba(60,45,25,.10),0 18px 40px rgba(60,45,25,.14);position:relative}
+  .sheet::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,#a8643a,#8c4f2b);border-radius:3px 0 0 3px}
+  .sh-head{display:flex;align-items:center;justify-content:space-between;padding:16px 26px 12px 30px;border-bottom:1px solid var(--hair)}
+  .sh-head h2{font-family:var(--serif);font-size:14px;font-weight:600;letter-spacing:.14em;color:var(--ink-2)}
+  .sh-head span{font-size:11.5px;color:var(--muted)}
+  .sh-head .note{margin-left:8px;color:var(--muted)}
+  .sh-head .clear{font-size:11.5px;color:var(--ink-2);margin-left:12px;border-bottom:1px solid var(--hair-2);padding-bottom:1px}
+
+  .item{display:flex;align-items:center;gap:18px;padding:15px 20px 15px 30px;border-bottom:1px solid var(--hair);position:relative}
+  .item:last-child{border-bottom:none;padding-bottom:20px}
+  .item:first-child{background:linear-gradient(90deg,rgba(150,88,47,.07),rgba(150,88,47,0) 62%)}
+  .no{width:22px;font-family:var(--serif);font-size:12px;color:var(--hair-2);font-variant-numeric:tabular-nums;flex:0 0 auto}
+  .item:first-child .no{color:var(--accent)}
+  .info{flex:1;min-width:0}
+  .name{font-family:var(--serif);font-size:17px;font-weight:600;color:var(--ink);letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}
+  .item:not(:first-child) .name{font-weight:500;font-size:16px}
+  .meta{margin-top:4px;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);min-width:0}
+  .meta .dir{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meta .sep{color:var(--hair-2)}
+  .meta .kind{letter-spacing:.08em;font-size:10.5px;color:var(--ink-2);border:1px solid var(--hair-2);padding:0 5px;border-radius:2px}
+  .right{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto;padding-left:10px}
+  .where{font-size:12.5px;color:var(--ink-2);letter-spacing:.01em}
+  .item:first-child .where{color:var(--accent);font-weight:600}
+  .when{font-size:11.5px;color:var(--muted)}
+  .rm{width:24px;height:24px;color:var(--muted);display:grid;place-items:center;font-size:15px;opacity:.45;flex:0 0 auto}
+  .rm:hover{opacity:1;color:var(--ink)}
+  .ribbon{position:absolute;right:-1px;top:14px;font-size:10px;letter-spacing:.18em;color:var(--paper);background:var(--accent);padding:2px 5px 2px 7px;border-radius:2px 0 0 2px}
+
+  .drop{margin-top:18px;display:flex;align-items:center;justify-content:center;gap:10px;height:46px;border:1px dashed var(--hair-2);border-radius:4px;color:var(--ink-2);font-size:12.5px;letter-spacing:.03em}
+  .drop b{font-weight:600;color:var(--ink);border-bottom:1px solid var(--ink)}
+  .foot{position:absolute;left:0;right:0;bottom:22px;text-align:center;font-size:11px;color:var(--muted);letter-spacing:.12em}
+  .foot kbd{font-family:var(--ui);font-size:10.5px;border:1px solid var(--hair-2);border-radius:3px;padding:1px 5px;margin:0 2px;background:rgba(255,252,245,.5);color:var(--ink-2)}
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="top">
+    <div class="mark">Quire<small>只读阅读器</small></div>
+    <div class="sp"></div>
+    <button class="lnk">默认打开方式</button>
+    <div class="wcs"><div>—</div><div>▢</div><div>✕</div></div>
+  </div>
+
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <div class="kicker">书 案</div>
+        <h1>案上的纸页</h1>
+        <p>六份最近读过的文件，按上次停留的位置为你排好。</p>
+      </div>
+      <button class="open"><i>＋</i>打开文件<kbd>Ctrl O</kbd></button>
+    </div>
+
+    <div class="sheet">
+      <div class="sh-head">
+        <div><h2>最 近 打 开</h2><span style="margin-left:14px">六份 · 已满</span><span class="note">只处理记录，不动原文件</span></div>
+        <div><button class="clear">清空记录</button></div>
+      </div>
+
+      <div class="item">
+        <div class="no">01</div>
+        <div class="info">
+          <div class="name">概率论与数理统计_期末复习提纲（含近五年真题分类整理与易错点标注）.pdf</div>
+          <div class="meta"><span class="kind">PDF</span><span class="dir">D:\Qiuizi\Documents\课程资料\概率论</span><span class="sep">·</span><span>2.4 MB</span></div>
+        </div>
+        <div class="right"><div class="where">继续 · 第 5 / 5 页</div><div class="when">12 分钟前</div></div>
+        <div class="rm">×</div>
+      </div>
+
+      <div class="item">
+        <div class="no">02</div>
+        <div class="info">
+          <div class="name">week-08-notes.md</div>
+          <div class="meta"><span class="kind">MD</span><span class="dir">D:\Qiuizi\project\Quire\docs\notes\2026</span><span class="sep">·</span><span>6.8 KB</span></div>
+        </div>
+        <div class="right"><div class="where">读至 63%</div><div class="when">今天 14:22</div></div>
+        <div class="rm">×</div>
+      </div>
+
+      <div class="item">
+        <div class="no">03</div>
+        <div class="info">
+          <div class="name">README.md</div>
+          <div class="meta"><span class="kind">MD</span><span class="dir">D:\Qiuizi\project\Quire</span><span class="sep">·</span><span>4.2 KB</span></div>
+        </div>
+        <div class="right"><div class="where">读至 12%</div><div class="when">今天 11:05</div></div>
+        <div class="rm">×</div>
+      </div>
+
+      <div class="item">
+        <div class="no">04</div>
+        <div class="info">
+          <div class="name">课程设计报告_第三组（最终修订版）.docx</div>
+          <div class="meta"><span class="kind">DOCX</span><span class="dir">D:\Qiuizi\Documents\软件工程\课程设计</span><span class="sep">·</span><span>368 KB</span></div>
+        </div>
+        <div class="right"><div class="where">Word 文档</div><div class="when">昨天 21:40</div></div>
+        <div class="rm">×</div>
+      </div>
+
+      <div class="item">
+        <div class="no">05</div>
+        <div class="info">
+          <div class="name">课程设计报告_第三组（最终修订版）.docx</div>
+          <div class="meta"><span class="kind">DOCX</span><span class="dir">D:\Qiuizi\Documents\软件工程\期末提交\备份</span><span class="sep">·</span><span>368 KB</span></div>
+        </div>
+        <div class="right"><div class="where">Word 文档</div><div class="when">昨天 18:03</div></div>
+        <div class="rm">×</div>
+      </div>
+
+      <div class="item">
+        <div class="no">06</div>
+        <div class="info">
+          <div class="name">第一周实验记录与思考.txt</div>
+          <div class="meta"><span class="kind">TXT</span><span class="dir">D:\Qiuizi\Documents\课程资料\实验\实验一</span><span class="sep">·</span><span>2.1 KB</span></div>
+        </div>
+        <div class="right"><div class="where">读至 100%</div><div class="when">12 月 24 日</div></div>
+        <div class="rm">×</div>
+      </div>
+    </div>
+
+    <div class="drop">把文件拖到这里，或点右上角<strong>「打开文件」</strong>· 支持多选，一次打开多份</div>
+  </div>
+
+  <div class="foot"><kbd>Ctrl O</kbd>打开　　<kbd>Ctrl W</kbd>关闭当前　　<kbd>Ctrl Tab</kbd>切换标签　　　成功显示的文件才会写进这里</div>
+</div>
+</body>
+</html>

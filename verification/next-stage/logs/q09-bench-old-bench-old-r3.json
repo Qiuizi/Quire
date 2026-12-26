@@ -1,0 +1,94 @@
+{
+  "version": "old",
+  "leaf": "bench-old-r3",
+  "exe": "D:\\Qiuizi\\project\\Quire\\builds\\0.1.0-96231a9\\quire.exe",
+  "port": 9334,
+  "timestamps": {
+    "t0": "2026-12-26T11:23:51.802Z",
+    "tConnectMs": 843,
+    "domReadyMs": 848,
+    "firstBitmapMs": 898
+  },
+  "info": {
+    "w": 1320,
+    "h": 860,
+    "dpr": 2,
+    "scrollH": 190598,
+    "clientH": 820,
+    "firstW": 1900,
+    "firstH": 1468,
+    "zoom": null,
+    "pageLabel": "1 / 200",
+    "pages": 200
+  },
+  "stats0": null,
+  "statsAfterTurns": null,
+  "statsAfterZoom": null,
+  "statsFinal": null,
+  "turnMs": [
+    5,
+    4,
+    4,
+    6,
+    3,
+    7,
+    3,
+    6,
+    2,
+    4
+  ],
+  "turnLabel": "11 / 200",
+  "jumpMs": 92,
+  "jumpLabel": "100 / 200",
+  "zoomMs": 215,
+  "zoomBefore": null,
+  "zoomAfter": null,
+  "zoomWBefore": 1900,
+  "zoomWAfter": 2059,
+  "switchToBenchMs": [],
+  "switchToTxtMs": [],
+  "switchNote": null,
+  "memInitial": {
+    "quireWsMB": 33.5,
+    "webviewWsMB": 649.7,
+    "totalWsMB": 683.2,
+    "totalPrivateMB": 389.8,
+    "quireCount": 1,
+    "webviewCount": 6
+  },
+  "memAfterTurns": {
+    "quireWsMB": 34,
+    "webviewWsMB": 864.4,
+    "totalWsMB": 898.5,
+    "totalPrivateMB": 604.4,
+    "quireCount": 1,
+    "webviewCount": 6
+  },
+  "memAfterJump": {
+    "quireWsMB": 33.9,
+    "webviewWsMB": 933.1,
+    "totalWsMB": 967,
+    "totalPrivateMB": 676.3,
+    "quireCount": 1,
+    "webviewCount": 6
+  },
+  "memAfterZoom": {
+    "quireWsMB": 36,
+    "webviewWsMB": 1073.7,
+    "totalWsMB": 1109.7,
+    "totalPrivateMB": 782.9,
+    "quireCount": 1,
+    "webviewCount": 6
+  },
+  "memFinal": {
+    "quireWsMB": 36,
+    "webviewWsMB": 1004.9,
+    "totalWsMB": 1041,
+    "totalPrivateMB": 779.8,
+    "quireCount": 1,
+    "webviewCount": 6
+  },
+  "tabs": [
+    "bench-200.pdf"
+  ]
+}

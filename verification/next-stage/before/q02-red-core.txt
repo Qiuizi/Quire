@@ -1,0 +1,49 @@
+   Compiling proc-macro2 v1.0.109
+   Compiling quote v1.0.47
+   Compiling syn v3.0.10
+   Compiling serde_derive v1.0.230
+   Compiling serde v1.0.230
+   Compiling quire-core v0.1.0 (D:\Qiuizi\project\Quire\crates\quire-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.30s
+     Running unittests src\lib.rs (target\debug\deps\quire_core-d5635cb3e8bc40af.exe)
+
+running 7 tests
+test tests::ids_and_extensions_roundtrip ... ok
+test tests::kinds_from_path ... ok
+test tests::document_info_json_uses_stable_kind ... FAILED
+test tests::six_kinds_roundtrip_through_json ... ok
+test tests::legacy_kind_values_still_deserialize ... FAILED
+test tests::six_kinds_serialize_to_stable_ids ... FAILED
+test tests::kinds_from_extension ... ok
+
+failures:
+
+---- tests::document_info_json_uses_stable_kind stdout ----
+
+thread 'tests::document_info_json_uses_stable_kind' (47812) panicked at crates\quire-core\src\lib.rs:248:9:
+assertion `left == right` failed
+  left: String("markdown")
+ right: "md"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::legacy_kind_values_still_deserialize stdout ----
+
+thread 'tests::legacy_kind_values_still_deserialize' (68748) panicked at crates\quire-core\src\lib.rs:234:74:
+called `Result::unwrap()` on an `Err` value: Error("unknown variant `whatever`, expected one of `pdf`, `docx`, `pptx`, `xlsx`, `markdown`, `text`, `html`, `epub`, `unknown`", line: 1, column: 10)
+
+---- tests::six_kinds_serialize_to_stable_ids stdout ----
+
+thread 'tests::six_kinds_serialize_to_stable_ids' (14176) panicked at crates\quire-core\src\lib.rs:202:13:
+assertion `left == right` failed: Markdown 的序列化值必须是稳定 id
+  left: "\"markdown\""
+ right: "\"md\""
+
+
+failures:
+    tests::document_info_json_uses_stable_kind
+    tests::legacy_kind_values_still_deserialize
+    tests::six_kinds_serialize_to_stable_ids
+
+test result: FAILED. 4 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p quire-core --lib`

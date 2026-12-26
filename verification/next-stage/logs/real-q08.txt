@@ -1,0 +1,11 @@
+PASS GBK txt: auto-detected as GBK/GB18030 and decoded cleanly :: {"selOpt":"自动（GBK / GB18030）","head":"会议记录（示例）\r\n\r\n第二场读书会安排在周三下午三点。\r\n\r\n地点在阅览室。请","warn":null}
+PASS UTF-16 txt: auto-detected and decoded cleanly :: {"selOpt":"自动（UTF-16 LE）","head":"会议记录（示例）\r\n\r\n第二场读书会安排在周三下午三点。\r\n\r\n地点在阅览室。请"}
+PASS UTF-8 txt: auto-detected and decoded cleanly :: {"selOpt":"自动（UTF-8）","head":"会议记录（示例）\r\n\r\n第二场读书会安排在周三下午三点。\r\n\r\n地点在阅览室。请"}
+PASS GBK forced as UTF-8: lossy decode is flagged with encoding warning (manual switch works) :: {"selOpt":"UTF-8","warn":"无法可靠识别这段文字的编码，当前按「UTF-8」有损显示，可能乱码。请选择正确编码：\n自动识别\nUTF-8\nGBK / GB18030\nUTF-16 LE\nUT","hasFFFD":true}
+PASS GBK back to auto: clean text, no warning :: {"selOpt":"自动（GBK / GB18030）","warn":null}
+PASS network.md: remote image replaced by offline placeholder + info notice :: {"remote":["已阻止远程图片（本机测试图片）：离线模式默认不联网加载 仍要加载这张图片"],"info":"已拦截离线资源：1 张远程图片。图片需你点击才会加载，外链需你确认才会在浏览器打开。","liveImgs":[]}
+PASS links.md: external link has no live href, local image blocked placeholder present :: {"extLinks":[{"text":"示例站点","href":"https://example.com/quire-test","liveHref":null}],"info":"已拦截离线资源：1 张远程图片、2 个外部链接。图片需你点击才会加载，外链需你确认才会在浏览器打开。","remote":["已阻止远程图片（远程图）：离线模式默认不联网加载 仍要加载这张图片"]}
+PASS clicking external link asks for confirmation with the URL (no auto-open) :: {"promptText":"要在系统默认浏览器中打开这个链接吗？ https://example.com/quire-test 打开链接 取消"}
+PASS cancel closes link prompt without opening anything :: {"prompt":false}
+PASS in-document anchor link does not trigger external prompt :: {"anchorRes":{"href":"#h-链接与远程资源测试"},"internal":{"prompt":false}}
+SUMMARY {"total":10,"failed":0}

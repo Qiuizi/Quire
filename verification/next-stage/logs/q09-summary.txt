@@ -1,0 +1,17 @@
+
+=== OLD ===
+launch->CDP 876 ms | CDP->DOM 882 ms | launch->first bitmap median 907 (898–934) ms
+10 sequential turns: per-turn median 4 (1–10) ms | per-run medians [5,4,4] | 10-turn sum median 45 ms
+jump page100: 98 (92–101) ms | zoom-in: 215 (215–249) ms (bitmap 1900->2059px, pct [null,null])
+switch->bench: n/a ms | switch->txt: n/a ms | samples {"bench":[],"txt":[]}
+WorkingSet total MB: initial 683.2 (683–765.8) | +10 turns 898.5 (896.7–936.1) | +jump100 984.2 (967–1021.8) | +zoom 1112.9 (1109.7–1192.4) | private after zoom 782.9 (781.8–809.6) | quire.exe WS 33.9
+
+=== NEW ===
+launch->CDP 862 ms | CDP->DOM 878 ms | launch->first bitmap median 980 (932–1060) ms
+10 sequential turns: per-turn median 3 (2–6) ms | per-run medians [3,3,3.5] | 10-turn sum median 34 ms
+jump page100: 63 (58–67) ms | zoom-in: 114 (105–117) ms (bitmap 2011->2217px, pct ["127%","140%"])
+switch->bench: 26.5 (25–30) ms | switch->txt: 17 (9–18) ms | samples {"bench":[28,25,30,26,27,25],"txt":[18,17,17,18,9,17]}
+WorkingSet total MB: initial 689.4 (682.3–691) | +10 turns 880.5 (878.1–902.6) | +jump100 935.2 (903.4–964) | +zoom 1179 (1139.1–1258.2) | private after zoom 805.5 (801.1–863.9) | quire.exe WS 34
+
+cache(new): {"initial":{"cacheEntries":2,"cacheBytes":25013184,"queued":0,"running":0,"renderCount":2,"droppedStaleJobs":0,"visible":["1:0:2.54","1:1:2.54"]},"afterTurns":{"cacheEntries":8,"cacheBytes":100052736,"queued":0,"running":0,"renderCount":12,"droppedStaleJobs":0,"visible":["1:9:2.54","1:10:2.54","1:11:2.54"]},"afterZoom":{"cacheEntries":7,"cacheBytes":95646192,"queued":0,"running":0,"renderCount":18,"droppedStaleJobs":0,"visible":["1:98:2.8","1:99:2.8","1:100:2.8"]},"final":{"cacheEntries":7,"cacheBytes":95646192,"queued":0,"running":0,"renderCount":18,"droppedStaleJobs":0,"visible":[]}}
+tabs old/new: [["bench-200.pdf"],["bench-200.pdf"],["bench-200.pdf"]] [["bench-200.pdf","utf-8.txt"],["bench-200.pdf","utf-8.txt"],["bench-200.pdf","utf-8.txt"]]

@@ -85,7 +85,32 @@ fn run(cli: Cli) -> Result<(), String> {
                     std::fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
                 }
             }
-            std::fs::write(&out, png).map_err(|e| format!("写入失败：{e}"))?;
+            // Q01：只允许写入「尚不存在」的新文件。
+            // `create_new` 由操作系统原子地检查存在性（Windows 下大小写不敏感，
+            // 相对别名、硬链接 / 符号链接指向的已存在文件都会命中），不会截断任何已有文件，
+            // 包括输入 PDF 本身。先渲染成功再创建输出，失败不会留下空文件。
+            let mut file = match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&out)
+            {
+                Ok(file) => file,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    return Err(format!("输出文件已存在，拒绝覆盖：{}", out.display()));
+                }
+                Err(e) => {
+                    return Err(format!(
+                        "输出文件已存在或无法创建，拒绝覆盖：{}（{e}）",
+                        out.display()
+                    ));
+                }
+            };
+            if let Err(e) = std::io::Write::write_all(&mut file, &png).and_then(|_| file.sync_all()) {
+                drop(file);
+                // 只清理本次新建的半成品；不会触碰任何已有文件。
+                let _ = std::fs::remove_file(&out);
+                return Err(format!("写入失败：{e}"));
+            }
             eprintln!("已写入 {}", out.display());
             Ok(())
         }
@@ -94,7 +119,8 @@ fn run(cli: Cli) -> Result<(), String> {
 
 fn read_text(path: &Path) -> Result<String, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("读取失败：{e}"))?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    // Q08：与桌面端共用同一套编码识别（UTF-8 / UTF-16 BOM / GBK）。
+    Ok(quire_md::decode_text(&bytes, None).text)
 }
 
 fn document_info(path: &Path) -> Result<DocumentInfo, String> {

@@ -1,0 +1,9 @@
+PASS info walk.md kind=md kind=md size=4240
+PASS info appendix.pdf kind=pdf pages=5 kind=pdf pages=5
+PASS outline walk.md 7 nodes, 2 duplicate 小结 count=7 xiaojie=2
+PASS html walk.md heading id + anchor + no script chars=2694
+已写入 D:\Qiuizi\project\Quire\verification\next-stage\tmp\cli-check-p5.png
+PASS pdf page 5 render PNG bytes=20070
+PASS Q01 refuses overwrite, existing file unchanged exit=1 msg=quire-cli: 输出文件已存在，拒绝覆盖：D:\Qiuizi\project\Quire\verification\next-stage\tmp\cli-existing.png
+PASS pdf out-of-range fails without creating file exit=1 msg=quire-cli: 渲染失败：页码超出范围：第 8 页（共 5 页）
+SUMMARY total=8 failed=0

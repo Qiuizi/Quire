@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quire 0.2.0 · 三套视觉方向对比</title>
+<style>
+  :root{--bg:#121317;--panel:#1a1c22;--line:#2a2e38;--text:#eceef2;--text-2:#c0c6d0;--muted:#9097a5;--accent:#7aa2ff}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.65;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1500px;margin:0 auto;padding:34px 28px 64px}
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+  .kicker{font-size:12px;letter-spacing:.12em;color:var(--accent);font-weight:600;margin-bottom:6px}
+  h1{font-size:26px;font-weight:700;letter-spacing:.01em}
+  .sub{color:var(--text-2);margin-top:6px;font-size:13.5px}
+  .meta{display:flex;gap:8px;flex-wrap:wrap}
+  .meta span{font-size:12px;color:var(--text-2);border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--panel)}
+  .note{display:flex;gap:12px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:26px;font-size:13px;color:var(--text-2)}
+  .note b{color:var(--text)}
+  .note .tag{flex:0 0 auto;font-size:11.5px;font-weight:700;color:#08111f;background:var(--accent);border-radius:6px;padding:2px 8px;margin-top:1px}
+  .cards{display:flex;flex-direction:column;gap:30px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px 22px 20px}
+  .card.rec{border-color:rgba(122,162,255,.5);box-shadow:0 0 0 1px rgba(122,162,255,.16)}
+  .chead{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+  .cid{display:flex;align-items:center;gap:12px}
+  .letter{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;font-weight:800;font-size:18px;flex:0 0 auto}
+  .A .letter{background:#7aa2ff;color:#08111f}
+  .B .letter{background:#fbf8f1;color:#96582f;border:1px solid #d8c8b0}
+  .C .letter{background:#43c6b4;color:#04201c}
+  .cid h2{font-size:18px;font-weight:650;line-height:1.3}
+  .cid p{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .rec-tag{font-size:11.5px;font-weight:650;color:#08111f;background:var(--accent);border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:2px}
+  .links{display:flex;gap:8px;flex-wrap:wrap}
+  .links a{font-size:12.5px;color:var(--text-2);text-decoration:none;border:1px solid var(--line);border-radius:7px;padding:4px 10px;background:#14161b}
+  .links a:hover{color:var(--text);border-color:#3d4350}
+  .desc{font-size:13px;color:var(--text-2);margin-bottom:14px;max-width:1100px}
+  .desc b{color:var(--text);font-weight:600}
+  .shots{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:1000px){.shots{grid-template-columns:1fr}}
+  figure{background:#0e0f13;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  figure img{display:block;width:100%;height:auto}
+  figcaption{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)}
+  figcaption b{color:var(--text-2);font-weight:600}
+  .traits{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+  @media (max-width:900px){.traits{grid-template-columns:1fr}}
+  .trait{background:#14161b;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:12.5px;color:var(--text-2)}
+  .trait b{display:block;color:var(--text);font-size:12px;margin-bottom:3px;font-weight:600}
+  .footer{margin-top:28px;color:var(--muted);font-size:12.5px;line-height:1.8}
+  .footer b{color:var(--text-2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <div class="kicker">QUIRE 0.2.0 · 视觉方向提案</div>
+      <h1>三套结构明显不同的界面方向</h1>
+      <div class="sub">同一份最近记录（6 条，含长中文文件名与同名异目录）、同一份打开到第 5 / 5 页的 appendix.pdf、同一尺寸 1320 × 860。</div>
+    </div>
+    <div class="meta">
+      <span>三套均为静态视觉稿</span>
+      <span>PDF 第 5 页为引擎真实渲染</span>
+      <span>可直接打开各自 HTML 查看</span>
+    </div>
+  </div>
+
+  <div class="note">
+    <span class="tag">推荐</span>
+    <div><b>优先建议 A（墨线 · 紧凑 Windows 阅读器）。</b> 它最贴近日常在 Windows 上“打开文件 → 扫一眼 → 关掉”的节奏：首页就是一张文件表，阅读时只有一条工具栏 + 可收起的目录，没有多余面板占位置。若你更常长时间读论文或笔记，B 的纸张与专注模式更安静；若常同时对照课件与笔记，C 的文档轨道与位置保留更顺手。</div>
+  </div>
+
+  <div class="cards">
+    <!-- A -->
+    <section class="card A rec">
+      <div class="chead">
+        <div class="cid">
+          <div class="letter">A</div>
+          <div><h2>墨线 · 紧凑的 Windows 阅读器 <span class="rec-tag">推荐</span></h2><p>深色石墨底 · 单一蓝色强调 · 信息密度高、动作路径短</p></div>
+        </div>
+        <div class="links"><a href="A-compact-home.html">打开首页 HTML</a><a href="A-compact-reader.html">打开阅读页 HTML</a></div>
+      </div>
+      <div class="desc">首页以<b>最近文件表</b>为中心：一行一个文件，文件名 / 父目录 / 上次位置 / 时间四列对齐，顶部一条“打开 / 拖入”横条。阅读页是经典三件套：<b>标签栏 + 一条工具栏 + 可收起的 248px 目录</b>，页面列表只显示页码、当前页高亮，不再出现“第 N 页”重复字样。</div>
+      <div class="shots">
+        <figure><img src="shots/A-home.png" alt="方案 A 首页"><figcaption><b>首页</b><span>1320 × 860 · 满列表 6 / 6</span></figcaption></figure>
+        <figure><img src="shots/A-reader.png" alt="方案 A 阅读页"><figcaption><b>阅读页 · appendix.pdf 第 5 页</b><span>工具栏显示 5 / 5 · 138% · 适宽</span></figcaption></figure>
+      </div>
+      <div class="traits">
+        <div class="trait"><b>适合</b>每天频繁打开、切换多个文件的日常阅读。</div>
+        <div class="trait"><b>结构</b>文件列表优先；阅读区一条工具栏承载适宽 / 整页 / 100% / 缩放 / 页码。</div>
+        <div class="trait"><b>取舍</b>颜色与层次克制，不追求“好看”，追求一眼看清、少移动鼠标。</div>
+      </div>
+    </section>
+
+    <!-- B -->
+    <section class="card B">
+      <div class="chead">
+        <div class="cid">
+          <div class="letter">B</div>
+          <div><h2>纸间 · 以纸张为中心</h2><p>低彩度亚麻底 · 暖白纸面 · 衬线字排 · 工具按需浮现</p></div>
+        </div>
+        <div class="links"><a href="B-paper-home.html">打开首页 HTML</a><a href="B-paper-reader.html">打开阅读页 HTML</a></div>
+      </div>
+      <div class="desc">首页是一张放在书案上的<b>“最近打开”纸页</b>，文件名为衬线字，位置与时间退到右侧；整体低饱和、无彩色工具栏。阅读页默认<b>专注模式</b>：只留纸张、左上返回与页码刻度，缩放与跳页工具收在底部居中的悬浮条里，移动鼠标才浮现，长时间阅读更安静。</div>
+      <div class="shots">
+        <figure><img src="shots/B-home.png" alt="方案 B 首页"><figcaption><b>首页</b><span>1320 × 860 · 满列表 6 / 6</span></figcaption></figure>
+        <figure><img src="shots/B-reader.png" alt="方案 B 阅读页"><figcaption><b>阅读页 · appendix.pdf 第 5 页</b><span>底部悬浮工具条为浮现状态 · 第 5 / 5 页</span></figcaption></figure>
+      </div>
+      <div class="traits">
+        <div class="trait"><b>适合</b>长时间连续阅读论文、课件、笔记。</div>
+        <div class="trait"><b>结构</b>纸张居中、目录默认收起；工具条按需出现，退出专注后回到常规布局。</div>
+        <div class="trait"><b>取舍</b>浅色暖调与衬线更耐读，但密集操作时不如 A 直接。</div>
+      </div>
+    </section>
+
+    <!-- C -->
+    <section class="card C">
+      <div class="chead">
+        <div class="cid">
+          <div class="letter">C</div>
+          <div><h2>案头 · 多文档工作区</h2><p>深蓝底 · 青色强调 · 真实标签 + 文档轨道 + 大纲/信息面板</p></div>
+        </div>
+        <div class="links"><a href="C-workspace-home.html">打开首页 HTML</a><a href="C-workspace-reader.html">打开阅读页 HTML</a></div>
+      </div>
+      <div class="desc">为“<b>同时开着好几份文件来回对照</b>”而设计。首页是工作台：所有打开的文档带位置进度条，右侧是文件来源与保留的位置；阅读页保留顶部真实标签，并增加左侧<b>打开的文档轨道</b>（每份文件的位置、来源与进度）和右侧<b>页面/文档信息</b>面板，切回来仍停在原页、原缩放。</div>
+      <div class="shots">
+        <figure><img src="shots/C-home.png" alt="方案 C 首页"><figcaption><b>首页 · 工作台</b><span>1320 × 860 · 打开的文档 + 最近访问 + 来源</span></figcaption></figure>
+        <figure><img src="shots/C-reader.png" alt="方案 C 阅读页"><figcaption><b>阅读页 · 三栏工作区</b><span>标签 2 / 3 · 第 5 / 5 页 · 138% · 位置已保留</span></figcaption></figure>
+      </div>
+      <div class="traits">
+        <div class="trait"><b>适合</b>对照课件与笔记、同时读多份材料。</div>
+        <div class="trait"><b>结构</b>顶部标签 + 左侧文档轨道 + 中间正文 + 右侧大纲/信息，三栏并存。</div>
+        <div class="trait"><b>取舍</b>信息最全、切换最直观，但在小窗口下正文空间被两侧面板压缩。</div>
+      </div>
+    </section>
+  </div>
+
+  <div class="footer">
+    <b>说明：</b>三套稿仅用于确定视觉与布局方向；底层交互（Q01–Q10 缺陷修复、快捷键、真实标签、PDF 缩放与查找等）在等待选择期间继续在 Quire 0.2.0 中独立推进。选定方向后，将按该方向的布局与视觉语言重写正式界面并做真实桌面程序回归。
+  </div>
+</div>
+</body>
+</html>

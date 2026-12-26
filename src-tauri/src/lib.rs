@@ -1,59 +1,107 @@
 //! Quire 的 Tauri 外壳：窗口、单实例、文件参数转发、IPC 命令。
+//!
+//! Q05：
+//! - 启动参数与二启参数都先按调用方工作目录解析成绝对路径，再进同一个待打开队列；
+//! - 队列与「唤醒」事件分工：路径只进队列（去重），事件不带路径、只负责叫前端来取。
+//!   前端取走即清空，因此不会出现队列 + 事件重复投递同一批文件，也不会因为事件早于
+//!   监听注册而丢失。
 
 mod associations;
 mod commands;
 
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
 
+use quire_docs::DocumentStore;
 use tauri::{Emitter, Manager};
 
-/// 启动参数 / 二次启动传进来的待打开文件（前端取走后清空）。
+/// 启动参数 / 二次启动传进来的待打开文件（前端取走后清空，按绝对路径去重）。
 #[derive(Default)]
 pub struct PendingFiles(pub Mutex<Vec<String>>);
 
-/// 最近一份 PDF 的原始字节：翻页 / 缩放时不必每页都重新读盘。
-#[derive(Default)]
-pub struct PdfCache(pub Mutex<Option<(String, Arc<Vec<u8>>)>>);
-
-/// 从命令行参数里挑出真实存在的文件（排除 exe 自己和选项开关）。
-fn files_from_args(args: &[String]) -> Vec<String> {
-    let exe = std::env::current_exe().ok();
-    args.iter()
-        .filter(|a| !a.starts_with('-'))
-        .filter_map(|a| {
-            let p = PathBuf::from(a);
-            if !p.is_file() {
-                return None;
+/// 把可能是相对路径的参数按 `base` 解析成绝对路径，并消掉 `.` / `..` 组件。
+fn absolutize(arg: &str, base: &Path) -> PathBuf {
+    let raw = Path::new(arg);
+    let joined = if raw.is_absolute() {
+        raw.to_path_buf()
+    } else {
+        base.join(raw)
+    };
+    let mut out = PathBuf::new();
+    for comp in joined.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
             }
-            if let Some(exe) = &exe {
-                if p == *exe {
-                    return None;
-                }
-            }
-            Some(p.display().to_string())
-        })
-        .collect()
-}
-
-fn push_pending(app: &tauri::AppHandle, files: &[String]) {
-    if let Some(state) = app.try_state::<PendingFiles>() {
-        if let Ok(mut pending) = state.0.lock() {
-            pending.extend(files.iter().cloned());
+            other => out.push(other.as_os_str()),
         }
     }
+    out
+}
+
+/// 从命令行参数里挑出真实存在的文件（排除 exe 自己和选项开关）。
+///
+/// `cwd` 是调用方的工作目录：二启时用 single-instance 插件回调给出的 `cwd`，
+/// 冷启动时用本进程的 `current_dir`。
+fn files_from_args(args: &[String], cwd: Option<&Path>) -> Vec<String> {
+    let exe = std::env::current_exe()
+        .ok()
+        .and_then(|p| std::fs::canonicalize(p).ok());
+    let fallback_cwd = std::env::current_dir().ok();
+    let base = cwd.map(Path::to_path_buf).or(fallback_cwd);
+    let Some(base) = base else {
+        return Vec::new();
+    };
+
+    let mut out: Vec<String> = Vec::new();
+    for arg in args {
+        if arg.starts_with('-') {
+            continue;
+        }
+        let abs = absolutize(arg, &base);
+        if !abs.is_file() {
+            continue;
+        }
+        if let Some(exe) = &exe {
+            if std::fs::canonicalize(&abs).ok().as_ref() == Some(exe) {
+                continue;
+            }
+        }
+        let s = abs.display().to_string();
+        if !out.contains(&s) {
+            out.push(s);
+        }
+    }
+    out
+}
+
+/// 把文件放进待打开队列（同一路径不重复入队）。返回是否新增了条目。
+fn push_pending(app: &tauri::AppHandle, files: &[String]) -> bool {
+    let Some(state) = app.try_state::<PendingFiles>() else {
+        return false;
+    };
+    let mut pending = state.0.lock().unwrap_or_else(|e| e.into_inner());
+    let mut added = false;
+    for f in files {
+        if !pending.contains(f) {
+            pending.push(f.clone());
+            added = true;
+        }
+    }
+    added
 }
 
 pub fn run() {
     tauri::Builder::default()
         .manage(PendingFiles::default())
-        .manage(PdfCache::default())
+        .manage(DocumentStore::new())
         // 单实例插件必须第一个注册：第二次双击文件时把参数转给已开的窗口
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            let files = files_from_args(&argv);
-            if !files.is_empty() {
-                push_pending(app, &files);
-                let _ = app.emit("quire:open-files", files);
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            let files = files_from_args(&argv, Some(Path::new(&cwd)));
+            if !files.is_empty() && push_pending(app, &files) {
+                // 只发唤醒信号，不带路径：前端收到后调用 take_pending_files 取走队列。
+                let _ = app.emit("quire:open-files", ());
             }
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
@@ -64,7 +112,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let args: Vec<String> = std::env::args().collect();
-            let files = files_from_args(&args);
+            let files = files_from_args(&args, None);
             if !files.is_empty() {
                 push_pending(app.handle(), &files);
             }
@@ -73,6 +121,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::open_document,
+            commands::release_document,
             commands::read_bytes,
             commands::read_text,
             commands::markdown_html,
@@ -80,8 +129,60 @@ pub fn run() {
             commands::defaults_status,
             commands::register_associations,
             commands::open_default_apps_settings,
+            commands::open_external,
             commands::take_pending_files,
         ])
         .run(tauri::generate_context!())
         .expect("启动 Quire 失败");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let p = std::env::temp_dir().join(format!("quire-shell-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&p);
+        std::fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    #[test]
+    fn relative_second_instance_args_resolve_against_caller_cwd() {
+        let dir = temp_dir("cwd");
+        let file = dir.join("after.pdf");
+        std::fs::write(&file, b"%PDF-1.4").unwrap();
+        let sub = dir.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+
+        // 模拟样本目录下的二启：argv 是相对路径，cwd 是样本目录。
+        let args = vec![
+            "quire.exe".to_string(),
+            "after.pdf".to_string(),
+            "./sub/../after.pdf".to_string(),
+            "--some-flag".to_string(),
+            "missing.pdf".to_string(),
+        ];
+        let files = files_from_args(&args, Some(dir.as_path()));
+        assert_eq!(files.len(), 1, "相对路径应解析为唯一的绝对路径: {files:?}");
+        assert_eq!(PathBuf::from(&files[0]), file);
+
+        // 错误的工作目录找不到文件 → 空结果（而不是把相对路径原样传下去）。
+        let empty = files_from_args(&["quire.exe".into(), "after.pdf".into()], Some(sub.as_path()));
+        assert!(empty.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn absolutize_collapses_dot_segments() {
+        let base = Path::new(r"D:\课程\样本");
+        assert_eq!(
+            absolutize(r".\sub\..\after.pdf", base),
+            PathBuf::from(r"D:\课程\样本\after.pdf")
+        );
+        assert_eq!(
+            absolutize(r"D:\other\a.pdf", base),
+            PathBuf::from(r"D:\other\a.pdf")
+        );
+    }
 }

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方案 B · 纸间 — 以纸张为中心 · 阅读页</title>
+<style>
+  :root{
+    --desk:#d6cebf; --ink:#2b2722; --ink-2:#575046; --muted:#6f675c; --accent:#96582f;
+    --serif:"Source Han Serif SC","Noto Serif CJK SC","Songti SC","STSong","SimSun",serif;
+    --ui:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1320px;height:860px;overflow:hidden}
+  body{font-family:var(--ui);font-size:13px;color:var(--ink);-webkit-font-smoothing:antialiased}
+  .frame{width:1320px;height:860px;position:relative;overflow:hidden;
+    background:
+      radial-gradient(95% 80% at 50% 42%, #e2dbcf 0%, #d6cebf 52%, #c8beac 100%);}
+  button{font:inherit;color:inherit;border:none;background:none}
+
+  /* 顶部：只留最少的线索，工具默认隐藏 */
+  .top{position:absolute;left:0;right:0;top:0;height:58px;display:flex;align-items:center;padding:0 22px 0 34px;color:var(--ink-2);z-index:5}
+  .back{display:flex;align-items:center;gap:8px;font-size:12.5px;letter-spacing:.06em;color:var(--ink-2);padding:6px 10px;border-radius:4px}
+  .back:hover{background:rgba(43,39,34,.06)}
+  .title{display:flex;align-items:baseline;gap:12px;margin-left:20px;padding-left:20px;border-left:1px solid rgba(43,39,34,.18)}
+  .title b{font-family:var(--serif);font-size:16px;font-weight:600;letter-spacing:.04em;color:var(--ink)}
+  .title span{font-size:11.5px;color:var(--muted);letter-spacing:.06em}
+  .sp{flex:1}
+  .ghost{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:999px;font-size:12px;color:var(--ink-2);letter-spacing:.04em}
+  .ghost:hover{background:rgba(43,39,34,.06)}
+  .ghost.focus{border:1px solid rgba(43,39,34,.28);background:rgba(251,248,241,.45)}
+  .wcs{display:flex;margin-left:10px}
+  .wcs div{width:40px;height:58px;display:grid;place-items:center;font-size:11px;color:var(--ink-2)}
+
+  /* 左侧极细的页码刻度：只做进度提示，不占阅读空间 */
+  .rail{position:absolute;left:34px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;z-index:4}
+  .rail .n{width:22px;height:22px;display:grid;place-items:center;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;border-radius:50%}
+  .rail .n.on{background:var(--ink);color:#f6f0e4;font-weight:600}
+  .rail .bar{width:1px;height:26px;background:rgba(43,39,34,.22)}
+
+  /* 纸张 */
+  .sheet{position:absolute;left:50%;top:76px;transform:translateX(-50%);width:858px;height:499px;background:#fffdf8;box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 2px 2px rgba(50,35,15,.12),0 24px 50px rgba(50,35,15,.22);border-radius:1px;overflow:hidden}
+  .sheet img{display:block;width:100%;height:100%;object-fit:contain}
+  .caption{position:absolute;left:0;right:0;top:592px;text-align:center;font-family:var(--serif);font-size:12px;letter-spacing:.28em;color:var(--ink-2)}
+  .caption::before,.caption::after{content:"";display:inline-block;width:26px;height:1px;background:rgba(43,39,34,.28);vertical-align:middle;margin:0 12px}
+
+  /* 底部：移动鼠标时才浮现的按需工具条（截图展示其浮现状态） */
+  .tools{position:absolute;left:50%;bottom:27px;transform:translateX(-50%);height:42px;display:flex;align-items:center;gap:2px;padding:0 8px;border-radius:999px;background:rgba(43,39,34,.9);color:#efe8dc;box-shadow:0 10px 26px rgba(35,25,10,.32);backdrop-filter:blur(8px);z-index:6}
+  .tools .t{height:30px;padding:0 11px;border-radius:999px;font-size:12px;letter-spacing:.03em;color:#d9d0c1;white-space:nowrap}
+  .tools .t.on{background:rgba(246,240,228,.16);color:#fffdf8;font-weight:600}
+  .tools .sep{width:1px;height:16px;background:rgba(246,240,228,.22);margin:0 5px}
+  .tools .ic{width:30px;height:30px;display:grid;place-items:center;border-radius:50%;color:#d9d0c1;font-size:15px}
+  .tools .pct{min-width:44px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;color:#fffdf8}
+  .tools .pg{display:flex;align-items:center;gap:4px;font-size:12px;font-variant-numeric:tabular-nums;color:#d9d0c1;padding:0 4px}
+  .tools .pg b{display:inline-grid;place-items:center;min-width:26px;height:24px;padding:0 6px;border-radius:6px;background:rgba(246,240,228,.14);color:#fffdf8;font-weight:600}
+  .hint{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);font-size:10px;letter-spacing:.14em;color:rgba(87,80,70,.55);z-index:3}
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="top">
+    <button class="back"><span style="font-size:16px;line-height:1">‹</span>书架</button>
+    <div class="title"><b>appendix.pdf</b><span>第 5 / 5 页 · 适应宽度 · 138%</span></div>
+    <div class="sp"></div>
+    <button class="ghost">目录</button>
+    <button class="ghost">查找</button>
+    <button class="ghost focus">◎ 专注</button>
+    <div class="wcs"><div>—</div><div>▢</div><div>✕</div></div>
+  </div>
+
+  <div class="rail">
+    <span class="n">1</span><i class="bar"></i>
+    <span class="n">2</span><i class="bar"></i>
+    <span class="n">3</span><i class="bar"></i>
+    <span class="n">4</span><i class="bar"></i>
+    <span class="n on">5</span>
+  </div>
+
+  <div class="sheet"><img src="assets/appendix-p5.png" alt="appendix.pdf 第 5 页"></div>
+  <div class="caption">五</div>
+
+  <div class="tools">
+    <button class="t on">适宽</button>
+    <button class="t">整页</button>
+    <button class="t">100%</button>
+    <span class="sep"></span>
+    <span class="ic">−</span><span class="pct">138%</span><span class="ic">＋</span>
+    <span class="sep"></span>
+    <span class="pg"><b>5</b>/ 5</span>
+    <span class="sep"></span>
+    <button class="t">目录</button>
+  </div>
+  <div class="hint">移动鼠标显示工具栏 · ESC 收起 · 专注模式隐藏一切多余边框</div>
+</div>
+</body>
+</html>

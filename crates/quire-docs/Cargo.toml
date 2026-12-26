@@ -1,0 +1,12 @@
+[package]
+name = "quire-docs"
+description = "Quire 的文档快照存储：一次显式打开对应一份不可变快照（字节、页数、页面尺寸）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+quire-core = { path = "../quire-core" }
+quire-pdf = { path = "../quire-pdf" }

@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方案 C · 案头 — 多文档工作区 · 首页</title>
+<style>
+  :root{
+    --bg:#0d131e; --panel:#121b29; --panel-2:#162233; --panel-3:#1b2a3f; --line:#1f2d42; --line-2:#2b3d57;
+    --text:#e6edf7; --text-2:#b3c1d4; --muted:#8194ac; --teal:#43c6b4; --teal-ink:#04201c; --amber:#e3b05e; --coral:#ff8f7a;
+    --ui:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif; --mono:"Cascadia Mono",Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1320px;height:860px;overflow:hidden}
+  body{font-family:var(--ui);font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;background:#080c14}
+  .frame{width:1320px;height:860px;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+  button{font:inherit;color:inherit;border:none;background:none}
+
+  .tb{height:38px;flex:0 0 38px;display:flex;align-items:center;background:var(--panel);border-bottom:1px solid var(--line);padding-left:6px;user-select:none}
+  .logo{width:20px;height:20px;border-radius:5px;background:var(--teal);color:var(--teal-ink);font-weight:800;font-size:12px;display:grid;place-items:center;margin:0 8px 0 4px;flex:0 0 auto}
+  .tabs{display:flex;align-items:center;gap:2px;height:100%;flex:1;min-width:0}
+  .tab{height:28px;max-width:170px;display:flex;align-items:center;gap:6px;padding:0 4px 0 10px;border-radius:6px;color:var(--muted);font-size:12px;white-space:nowrap;flex:0 0 auto}
+  .tab.active{background:var(--bg);color:var(--text);box-shadow:inset 0 0 0 1px var(--line-2)}
+  .tab span{overflow:hidden;text-overflow:ellipsis}
+  .tab .x{width:17px;height:17px;border-radius:4px;display:grid;place-items:center;font-size:12px;color:var(--muted)}
+  .plus{width:24px;height:24px;border-radius:5px;display:grid;place-items:center;color:var(--text-2);font-size:15px;margin-left:4px;flex:0 0 auto}
+  .tc{width:7px;height:7px;border-radius:2px;flex:0 0 auto}
+  .drag{flex:1;height:100%}
+  .wc{width:40px;height:100%;display:grid;place-items:center;color:var(--text-2);font-size:11px}
+
+  .body{flex:1;min-height:0;display:flex}
+  .nav{width:54px;flex:0 0 54px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:6px}
+  .nv{width:42px;height:46px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);font-size:9.5px}
+  .nv.on{background:rgba(67,198,180,.12);color:var(--teal)}
+  .nv svg{width:17px;height:17px}
+
+  .main{flex:1;min-width:0;padding:22px 24px 0 24px;display:flex;flex-direction:column;overflow:hidden}
+  .mhead{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:18px;flex:0 0 auto}
+  .mhead h1{font-size:20px;font-weight:650;letter-spacing:.01em}
+  .mhead p{margin-top:4px;font-size:12.5px;color:var(--muted)}
+  .acts{display:flex;gap:8px;align-items:center}
+  .btn{height:31px;padding:0 12px;border-radius:7px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--text);font-size:12.5px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .btn.primary{background:var(--teal);border-color:var(--teal);color:var(--teal-ink);font-weight:650}
+  .btn.ghost{background:transparent;border-color:transparent;color:var(--text-2)}
+  kbd{font-family:var(--mono);font-size:10px;border:1px solid var(--line-2);border-radius:4px;padding:1px 4px;color:var(--text-2);background:var(--panel)}
+
+  .cols{display:flex;gap:18px;flex:1;min-height:0}
+  .colL{flex:1;min-width:0;display:flex;flex-direction:column;gap:16px;overflow:hidden}
+  .colR{width:372px;flex:0 0 372px;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+
+  .sec-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .sec-h h2{font-size:13px;font-weight:650;display:flex;align-items:center;gap:7px}
+  .sec-h .cnt{font-size:11px;color:var(--muted);background:var(--panel-2);border-radius:9px;padding:1px 7px;font-variant-numeric:tabular-nums}
+  .sec-h .aux{font-size:11.5px;color:var(--muted)}
+
+  .opens{display:flex;flex-direction:column;gap:8px}
+  .ocard{display:flex;align-items:center;gap:13px;padding:11px 12px 11px 0;background:var(--panel);border:1px solid var(--line);border-radius:10px;position:relative;overflow:hidden}
+  .ocard.on{border-color:rgba(67,198,180,.4);background:linear-gradient(90deg,rgba(67,198,180,.08),rgba(67,198,180,0) 55%),var(--panel)}
+  .ocard .stripe{width:3px;align-self:stretch;background:var(--line-2);flex:0 0 auto;margin:-11px 0}
+  .ocard.on .stripe{background:var(--teal)}
+  .cv{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;font-size:8px;font-weight:800;letter-spacing:.03em;flex:0 0 auto;margin-left:12px;border:1px solid}
+  .cv.pdf{color:var(--coral);border-color:rgba(255,143,122,.35);background:rgba(255,143,122,.08)}
+  .cv.md{color:var(--teal);border-color:rgba(67,198,180,.32);background:rgba(67,198,180,.08)}
+  .oc-body{flex:1;min-width:0}
+  .oc-top{display:flex;align-items:baseline;gap:8px;min-width:0}
+  .oc-name{font-size:13.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .oc-src{font-size:11px;color:var(--muted);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  .oc-pos{flex:0 0 auto;display:flex;align-items:center;gap:8px}
+  .track{width:74px;height:4px;border-radius:2px;background:var(--panel-3);overflow:hidden}
+  .track i{display:block;height:100%;background:var(--teal);border-radius:2px}
+  .track i.amber{background:var(--amber)}
+  .oc-where{font-size:11.5px;color:var(--text-2);min-width:74px;text-align:right;font-variant-numeric:tabular-nums}
+  .oc-go{height:26px;padding:0 10px;border-radius:6px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--text);font-size:11.5px;white-space:nowrap;margin-right:4px}
+  .ocard.on .oc-go{background:var(--teal);border-color:var(--teal);color:var(--teal-ink);font-weight:650}
+
+  .recent{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:1;min-height:0}
+  .rhead{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+  .rrow{display:flex;align-items:center;gap:10px;height:45px;padding:0 12px;border-bottom:1px solid var(--line)}
+  .rrow:last-child{border-bottom:none}
+  .rrow:hover{background:var(--panel-2)}
+  .rb{height:18px;padding:0 5px;border-radius:4px;font-size:8.5px;font-weight:800;letter-spacing:.03em;display:inline-grid;place-items:center;border:1px solid;flex:0 0 auto;min-width:30px}
+  .rb.pdf{color:var(--coral);border-color:rgba(255,143,122,.35);background:rgba(255,143,122,.07)}
+  .rb.md{color:var(--teal);border-color:rgba(67,198,180,.3);background:rgba(67,198,180,.07)}
+  .rb.docx{color:#8fb3ff;border-color:rgba(143,179,255,.32);background:rgba(143,179,255,.07)}
+  .rb.txt{color:var(--amber);border-color:rgba(227,176,94,.32);background:rgba(227,176,94,.07)}
+  .rname{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}
+  .rname b{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rname span{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rwhere{font-size:11.5px;color:var(--text-2);white-space:nowrap;font-variant-numeric:tabular-nums;flex:0 0 auto}
+  .rtime{font-size:11px;color:var(--muted);white-space:nowrap;width:64px;text-align:right;flex:0 0 auto}
+  .rx{width:22px;height:22px;display:grid;place-items:center;color:var(--muted);font-size:14px;border-radius:5px;flex:0 0 auto}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 13px}
+  .ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+  .ph h3{font-size:12.5px;font-weight:650}
+  .ph span{font-size:11px;color:var(--muted)}
+  .src{display:flex;align-items:flex-start;gap:9px;padding:7px 0;border-bottom:1px solid var(--line)}
+  .src:last-child{border-bottom:none;padding-bottom:0}
+  .src .fi{width:22px;height:22px;border-radius:5px;background:var(--panel-3);display:grid;place-items:center;color:var(--teal);flex:0 0 auto;margin-top:1px}
+  .src .st{flex:1;min-width:0}
+  .src .st b{display:block;font-size:12px;font-weight:600;color:var(--text-2);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .src .st span{display:block;font-size:11px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .src .sc{font-size:10.5px;color:var(--teal);background:rgba(67,198,180,.1);border-radius:8px;padding:1px 6px;flex:0 0 auto;white-space:nowrap}
+  .keep{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:11.5px;color:var(--text-2)}
+  .keep i{width:6px;height:6px;border-radius:50%;background:var(--teal);flex:0 0 auto}
+  .keep code{font-family:var(--mono);font-size:11px;color:var(--teal);background:rgba(67,198,180,.09);padding:1px 5px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .keep span{margin-left:auto;color:var(--muted);white-space:nowrap;font-size:11px}
+  .foot{flex:0 0 auto;padding:9px 0 14px;display:flex;gap:16px;font-size:11px;color:var(--muted);align-items:center}
+  .foot span{display:inline-flex;align-items:center;gap:5px}
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="tb">
+    <div class="logo">Q</div>
+    <div class="tabs">
+      <div class="tab active"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="1.5" width="5" height="5" rx="1"/><rect x="9.5" y="1.5" width="5" height="5" rx="1"/><rect x="1.5" y="9.5" width="5" height="5" rx="1"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></svg><span>工作台</span></div>
+      <div class="tab"><i class="tc" style="background:#ff8f7a"></i><span>appendix.pdf</span><div class="x">×</div></div>
+      <div class="tab"><i class="tc" style="background:#43c6b4"></i><span>week-08-notes.md</span><div class="x">×</div></div>
+      <div class="tab"><i class="tc" style="background:#43c6b4"></i><span>README.md</span><div class="x">×</div></div>
+      <div class="plus">＋</div>
+    </div>
+    <div class="drag"></div>
+    <div class="wc">—</div><div class="wc">▢</div><div class="wc">✕</div>
+  </div>
+
+  <div class="body">
+    <nav class="nav">
+      <div class="nv on"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="1.5" width="5" height="5" rx="1"/><rect x="9.5" y="1.5" width="5" height="5" rx="1"/><rect x="1.5" y="9.5" width="5" height="5" rx="1"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></svg>工作台</div>
+      <div class="nv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 3.5h12M2 8h12M2 12.5h8"/></svg>最近</div>
+      <div class="nv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 4.5h4l1.5 1.5h7.5v6.5h-13z"/></svg>来源</div>
+      <div style="flex:1"></div>
+      <div class="nv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.1"/><path d="M8 1.6v1.7M8 12.7v1.7M1.6 8h1.7M12.7 8h1.7M3.5 3.5l1.2 1.2M11.3 11.3l1.2 1.2M12.5 3.5l-1.2 1.2M4.7 11.3l-1.2 1.2"/></svg>设置</div>
+    </nav>
+
+    <div class="main">
+      <div class="mhead">
+        <div><h1>工作台</h1><p>三个打开的文档，回到任意一个都停在离开时的位置、缩放和目录。</p></div>
+        <div class="acts">
+          <button class="btn ghost">默认打开方式</button>
+          <button class="btn">恢复全部标签</button>
+          <button class="btn primary">＋ 打开文件 <kbd style="background:rgba(4,32,28,.12);border-color:rgba(4,32,28,.22);color:#04201c">Ctrl O</kbd></button>
+        </div>
+      </div>
+
+      <div class="cols">
+        <div class="colL">
+          <section>
+            <div class="sec-h"><h2>打开的文档 <span class="cnt">3</span></h2><span class="aux">Ctrl Tab 在标签之间切换</span></div>
+            <div class="opens">
+              <div class="ocard on">
+                <i class="stripe"></i>
+                <div class="cv pdf">PDF</div>
+                <div class="oc-body">
+                  <div class="oc-top"><div class="oc-name">appendix.pdf</div></div>
+                  <div class="oc-src">samples\appendix.pdf · 5 页 · 6.3 KB</div>
+                </div>
+                <div class="oc-pos"><div class="track"><i style="width:100%"></i></div><div class="oc-where">第 5 / 5 页 · 138%</div></div>
+                <button class="oc-go">继续阅读</button>
+              </div>
+              <div class="ocard">
+                <i class="stripe"></i>
+                <div class="cv md">MD</div>
+                <div class="oc-body">
+                  <div class="oc-top"><div class="oc-name">week-08-notes.md</div></div>
+                  <div class="oc-src">docs\notes\2026\week-08-notes.md · 6.8 KB</div>
+                </div>
+                <div class="oc-pos"><div class="track"><i style="width:63%"></i></div><div class="oc-where">读至 63%</div></div>
+                <button class="oc-go">回到位置</button>
+              </div>
+              <div class="ocard">
+                <i class="stripe"></i>
+                <div class="cv md">MD</div>
+                <div class="oc-body">
+                  <div class="oc-top"><div class="oc-name">README.md</div></div>
+                  <div class="oc-src">Quire\README.md · 4.2 KB</div>
+                </div>
+                <div class="oc-pos"><div class="track"><i class="amber" style="width:12%"></i></div><div class="oc-where">读至 12%</div></div>
+                <button class="oc-go">回到位置</button>
+              </div>
+            </div>
+          </section>
+
+          <section style="flex:1;min-height:0;display:flex;flex-direction:column">
+            <div class="sec-h"><h2>最近访问 <span class="cnt">6 / 6</span></h2><span class="aux">只处理记录，不会删除原文件 · 清空记录</span></div>
+            <div class="recent">
+              <div class="rrow"><span class="rb pdf">PDF</span><div class="rname"><b>概率论与数理统计_期末复习提纲（含近五年真题分类整理与易错点标注）.pdf</b><span>D:\Qiuizi\Documents\课程资料\概率论</span></div><span class="rwhere">第 5 / 5 页</span><span class="rtime">12 分钟前</span><span class="rx">×</span></div>
+              <div class="rrow"><span class="rb md">MD</span><div class="rname"><b>week-08-notes.md</b><span>D:\Qiuizi\project\Quire\docs\notes\2026</span></div><span class="rwhere">读至 63%</span><span class="rtime">今天 14:22</span><span class="rx">×</span></div>
+              <div class="rrow"><span class="rb md">MD</span><div class="rname"><b>README.md</b><span>D:\Qiuizi\project\Quire</span></div><span class="rwhere">读至 12%</span><span class="rtime">今天 11:05</span><span class="rx">×</span></div>
+              <div class="rrow"><span class="rb docx">DOCX</span><div class="rname"><b>课程设计报告_第三组（最终修订版）.docx</b><span>D:\Qiuizi\Documents\软件工程\课程设计</span></div><span class="rwhere">Word 文档</span><span class="rtime">昨天 21:40</span><span class="rx">×</span></div>
+              <div class="rrow"><span class="rb docx">DOCX</span><div class="rname"><b>课程设计报告_第三组（最终修订版）.docx</b><span>D:\Qiuizi\Documents\软件工程\期末提交\备份</span></div><span class="rwhere">Word 文档</span><span class="rtime">昨天 18:03</span><span class="rx">×</span></div>
+              <div class="rrow"><span class="rb txt">TXT</span><div class="rname"><b>第一周实验记录与思考.txt</b><span>D:\Qiuizi\Documents\课程资料\实验\实验一</span></div><span class="rwhere">读至 100%</span><span class="rtime">12 月 24 日</span><span class="rx">×</span></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="colR">
+          <div class="panel">
+            <div class="ph"><h3>文件来源</h3><span>4 个位置</span></div>
+            <div class="src"><div class="fi"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 4.5h4l1.5 1.5h7.5v6.5h-13z"/></svg></div><div class="st"><b>D:\Qiuizi\project\Quire</b><span>README.md · docs\notes\2026\week-08-notes.md</span></div><span class="sc">2 份</span></div>
+            <div class="src"><div class="fi"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 4.5h4l1.5 1.5h7.5v6.5h-13z"/></svg></div><div class="st"><b>D:\Qiuizi\Documents\课程资料</b><span>概率论\概率论与数理统计_期末复习提纲（含近五年真题分类整理与易错点标注）.pdf</span></div><span class="sc">1 份</span></div>
+            <div class="src"><div class="fi"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 4.5h4l1.5 1.5h7.5v6.5h-13z"/></svg></div><div class="st"><b>D:\Qiuizi\Documents\软件工程</b><span>课程设计\…（最终修订版）.docx · 期末提交\备份\…（最终修订版）.docx</span></div><span class="sc">2 份</span></div>
+            <div class="src"><div class="fi"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 4.5h4l1.5 1.5h7.5v6.5h-13z"/></svg></div><div class="st"><b>D:\Qiuizi\Documents\课程资料\实验</b><span>实验一\第一周实验记录与思考.txt</span></div><span class="sc">1 份</span></div>
+          </div>
+
+          <div class="panel">
+            <div class="ph"><h3>每个标签保留的阅读位置</h3><span>自动，无需手动保存</span></div>
+            <div class="keep"><i></i><code>appendix.pdf</code><span>第 5 / 5 页 · 138% · 适宽</span></div>
+            <div class="keep"><i></i><code>week-08-notes.md</code><span>读至 63% · 目录展开</span></div>
+            <div class="keep"><i></i><code>README.md</code><span>读至 12% · 目录展开</span></div>
+            <div style="margin-top:9px;padding-top:9px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);line-height:1.65">
+              切到别的文档、回到工作台或去设置里调整默认应用，回来时仍停在原来的位置。关闭标签才释放这份快照。
+            </div>
+          </div>
+
+          <div class="panel" style="flex:1">
+            <div class="ph"><h3>工作区状态</h3><span>只读 · 离线</span></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:9px 10px"><div style="font-size:11px;color:var(--muted)">打开的标签</div><div style="font-size:19px;font-weight:650;margin-top:2px;font-variant-numeric:tabular-nums">3 <span style="font-size:11px;font-weight:400;color:var(--muted)">/ 12</span></div></div>
+              <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:9px 10px"><div style="font-size:11px;color:var(--muted)">已保留位置</div><div style="font-size:19px;font-weight:650;margin-top:2px;font-variant-numeric:tabular-nums">3 <span style="font-size:11px;font-weight:400;color:var(--muted)">份</span></div></div>
+              <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:9px 10px"><div style="font-size:11px;color:var(--muted)">文件改动</div><div style="font-size:19px;font-weight:650;margin-top:2px">0 <span style="font-size:11px;font-weight:400;color:var(--muted)">只读</span></div></div>
+              <div style="background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:9px 10px"><div style="font-size:11px;color:var(--muted)">网络请求</div><div style="font-size:19px;font-weight:650;margin-top:2px">0 <span style="font-size:11px;font-weight:400;color:var(--muted)">离线</span></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="foot">
+        <span><kbd>Ctrl</kbd><kbd>O</kbd> 打开</span><span><kbd>Ctrl</kbd><kbd>W</kbd> 关闭当前标签</span><span><kbd>Ctrl</kbd><kbd>Tab</kbd> 下一个标签</span><span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Tab</kbd> 上一个标签</span>
+        <span style="margin-left:auto">拖入多个文件会逐个打开为标签，单个失败不影响其他文件</span>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

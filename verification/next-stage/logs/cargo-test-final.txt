@@ -1,0 +1,112 @@
+   Compiling quire-automation v0.2.0 (D:\Qiuizi\project\Quire\crates\quire-automation)
+   Compiling quire-md v0.2.0 (D:\Qiuizi\project\Quire\crates\quire-md)
+   Compiling quire-pdf v0.2.0 (D:\Qiuizi\project\Quire\crates\quire-pdf)
+   Compiling quire-core v0.2.0 (D:\Qiuizi\project\Quire\crates\quire-core)
+   Compiling quire v0.2.0 (D:\Qiuizi\project\Quire\src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.75s
+     Running unittests src\lib.rs (target\debug\deps\quire_lib-0a817c05deaa0d2b.exe)
+
+running 8 tests
+test associations::tests::expands_markdown_aliases ... ok
+test associations::tests::friendly_names_without_registry ... ok
+test associations::tests::recognizes_quire_by_prog_id_or_open_command ... ok
+test associations::tests::unreadable_prog_ids_get_a_clear_fallback_and_human_names_are_used ... ok
+test tests::absolutize_collapses_dot_segments ... ok
+test associations::tests::settings_uri_falls_back_on_windows_10 ... ok
+test associations::tests::normalizes_extensions ... ok
+test tests::relative_second_instance_args_resolve_against_caller_cwd ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\quire-3390b0daeaf872ed.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\debug\deps\quire_cli-a77c46ebacda1548.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\cli_safety.rs (target\debug\deps\cli_safety-77b67095a54ab03f.exe)
+
+running 9 tests
+test failed_render_leaves_no_output_file ... ok
+test new_output_is_written_as_valid_png ... ok
+test refuses_absolute_alias_of_input ... ok
+test refuses_relative_alias_of_input ... ok
+test refuses_same_path_as_input ... ok
+test refuses_existing_output_file ... ok
+test refuses_case_variant_of_existing_output ... ok
+test refuses_existing_directory_as_output ... ok
+test refuses_hard_link_to_existing_file ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+     Running unittests src\lib.rs (target\debug\deps\quire_core-e68acd2f679e9666.exe)
+
+running 7 tests
+test tests::ids_and_extensions_roundtrip ... ok
+test tests::six_kinds_serialize_to_stable_ids ... ok
+test tests::legacy_kind_values_still_deserialize ... ok
+test tests::six_kinds_roundtrip_through_json ... ok
+test tests::document_info_json_uses_stable_kind ... ok
+test tests::kinds_from_path ... ok
+test tests::kinds_from_extension ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\quire_md-1cfca5b9653c3a5f.exe)
+
+running 12 tests
+test text::tests::decodes_utf16_bom_sample ... ok
+test text::tests::explicit_encoding_roundtrip_utf16be ... ok
+test text::tests::decodes_utf8_with_and_without_bom ... ok
+test tests::escapes_plain_text ... ok
+test tests::raw_html_is_not_passed_through ... ok
+test tests::renders_gfm_tables ... ok
+test tests::data_uri_images_stay_local_and_allowed ... ok
+test tests::remote_images_and_links_are_not_emitted_as_live_attributes ... ok
+test tests::outline_skips_code_fences_and_collects_headings ... ok
+test tests::outline_and_html_share_ids_for_setext_and_formatted_headings ... ok
+test text::tests::invalid_bytes_are_flagged_uncertain ... ok
+test text::tests::decodes_gbk_sample ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\quire_pdf-7909ef8e4536c231.exe)
+
+running 4 tests
+test tests::rejects_garbage ... ok
+test tests::counts_pages_and_size ... ok
+test tests::renders_non_blank_page_at_scale ... ok
+test tests::shared_doc_renders_multiple_scales_without_copying_bytes ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+   Doc-tests quire_lib
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests quire_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests quire_md
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests quire_pdf
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -1,0 +1,640 @@
+{
+  "old": {
+    "runs": [
+      {
+        "leaf": "bench-old-r1",
+        "timestamps": {
+          "t0": "2026-12-26T11:23:27.441Z",
+          "tConnectMs": 876,
+          "domReadyMs": 882,
+          "firstBitmapMs": 934
+        },
+        "turnMs": [
+          3,
+          9,
+          5,
+          1,
+          5,
+          7,
+          3,
+          5,
+          1,
+          6
+        ],
+        "jumpMs": 98,
+        "zoomMs": 215,
+        "switchToBenchMs": [],
+        "switchToTxtMs": [],
+        "info": {
+          "w": 1320,
+          "h": 860,
+          "dpr": 2,
+          "scrollH": 190598,
+          "clientH": 820,
+          "firstW": 1900,
+          "firstH": 1468,
+          "zoom": null,
+          "pageLabel": "1 / 200",
+          "pages": 200
+        }
+      },
+      {
+        "leaf": "bench-old-r2",
+        "timestamps": {
+          "t0": "2026-12-26T11:23:39.631Z",
+          "tConnectMs": 880,
+          "domReadyMs": 883,
+          "firstBitmapMs": 907
+        },
+        "turnMs": [
+          3,
+          4,
+          7,
+          4,
+          2,
+          4,
+          5,
+          10,
+          3,
+          9
+        ],
+        "jumpMs": 101,
+        "zoomMs": 249,
+        "switchToBenchMs": [],
+        "switchToTxtMs": [],
+        "info": {
+          "w": 1320,
+          "h": 860,
+          "dpr": 2,
+          "scrollH": 190598,
+          "clientH": 820,
+          "firstW": 1900,
+          "firstH": 1468,
+          "zoom": null,
+          "pageLabel": "1 / 200",
+          "pages": 200
+        }
+      },
+      {
+        "leaf": "bench-old-r3",
+        "timestamps": {
+          "t0": "2026-12-26T11:23:51.802Z",
+          "tConnectMs": 843,
+          "domReadyMs": 848,
+          "firstBitmapMs": 898
+        },
+        "turnMs": [
+          5,
+          4,
+          4,
+          6,
+          3,
+          7,
+          3,
+          6,
+          2,
+          4
+        ],
+        "jumpMs": 92,
+        "zoomMs": 215,
+        "switchToBenchMs": [],
+        "switchToTxtMs": [],
+        "info": {
+          "w": 1320,
+          "h": 860,
+          "dpr": 2,
+          "scrollH": 190598,
+          "clientH": 820,
+          "firstW": 1900,
+          "firstH": 1468,
+          "zoom": null,
+          "pageLabel": "1 / 200",
+          "pages": 200
+        }
+      }
+    ],
+    "medians": {
+      "tConnectMs": 876,
+      "domReadyMs": 882,
+      "firstBitmapMs": 907,
+      "firstBitmapRange": [
+        898,
+        934
+      ],
+      "turnMedianMs": 4,
+      "turnRange": [
+        1,
+        10
+      ],
+      "turnPerRunMedians": [
+        5,
+        4,
+        4
+      ],
+      "turnSumMedian": 45,
+      "jumpMs": 98,
+      "jumpRange": [
+        92,
+        101
+      ],
+      "zoomMs": 215,
+      "zoomRange": [
+        215,
+        249
+      ],
+      "zoomWBefore": 1900,
+      "zoomWAfter": 2059,
+      "zoomPct": [
+        null,
+        null
+      ],
+      "switchToBenchMs": null,
+      "switchToBenchRange": null,
+      "switchToTxtMs": null,
+      "switchToTxtRange": null,
+      "switchSamples": {
+        "bench": [],
+        "txt": []
+      }
+    },
+    "memoryMB": {
+      "initialWs": {
+        "median": 683.2,
+        "range": [
+          683,
+          765.8
+        ]
+      },
+      "afterTurnsWs": {
+        "median": 898.5,
+        "range": [
+          896.7,
+          936.1
+        ]
+      },
+      "afterJumpWs": {
+        "median": 984.2,
+        "range": [
+          967,
+          1021.8
+        ]
+      },
+      "afterZoomWs": {
+        "median": 1112.9,
+        "range": [
+          1109.7,
+          1192.4
+        ]
+      },
+      "afterZoomPrivate": {
+        "median": 782.9,
+        "range": [
+          781.8,
+          809.6
+        ]
+      },
+      "quireInitialWs": {
+        "median": 33.9,
+        "range": [
+          33.5,
+          33.9
+        ]
+      }
+    },
+    "cache": [
+      {
+        "initial": null,
+        "afterTurns": null,
+        "afterZoom": null,
+        "final": null
+      },
+      {
+        "initial": null,
+        "afterTurns": null,
+        "afterZoom": null,
+        "final": null
+      },
+      {
+        "initial": null,
+        "afterTurns": null,
+        "afterZoom": null,
+        "final": null
+      }
+    ],
+    "tabs": [
+      [
+        "bench-200.pdf"
+      ],
+      [
+        "bench-200.pdf"
+      ],
+      [
+        "bench-200.pdf"
+      ]
+    ]
+  },
+  "new": {
+    "runs": [
+      {
+        "leaf": "bench-new-r1",
+        "timestamps": {
+          "t0": "2026-12-26T11:22:46.813Z",
+          "tConnectMs": 874,
+          "domReadyMs": 878,
+          "firstBitmapMs": 932
+        },
+        "turnMs": [
+          3,
+          3,
+          6,
+          4,
+          4,
+          2,
+          2,
+          2,
+          3,
+          3
+        ],
+        "jumpMs": 58,
+        "zoomMs": 114,
+        "switchToBenchMs": [
+          28,
+          25
+        ],
+        "switchToTxtMs": [
+          18,
+          17
+        ],
+        "info": {
+          "w": 1320,
+          "h": 860,
+          "dpr": 2,
+          "scrollH": 163696,
+          "clientH": 772,
+          "firstW": 2011,
+          "firstH": 1554,
+          "zoom": "127%",
+          "pageLabel": "1",
+          "pages": 200
+        }
+      },
+      {
+        "leaf": "bench-new-r2",
+        "timestamps": {
+          "t0": "2026-12-26T11:23:00.011Z",
+          "tConnectMs": 861,
+          "domReadyMs": 881,
+          "firstBitmapMs": 980
+        },
+        "turnMs": [
+          4,
+          4,
+          3,
+          5,
+          3,
+          2,
+          5,
+          3,
+          2,
+          3
+        ],
+        "jumpMs": 63,
+        "zoomMs": 117,
+        "switchToBenchMs": [
+          30,
+          26
+        ],
+        "switchToTxtMs": [
+          17,
+          18
+        ],
+        "info": {
+          "w": 1320,
+          "h": 860,
+          "dpr": 2,
+          "scrollH": 163696,
+          "clientH": 772,
+          "firstW": 2011,
+          "firstH": 1554,
+          "zoom": "127%",
+          "pageLabel": "1",
+          "pages": 200
+        }
+      },
+      {
+        "leaf": "bench-new-r3",
+        "timestamps": {
+          "t0": "2026-12-26T11:23:14.018Z",
+          "tConnectMs": 862,
+          "domReadyMs": 867,
+          "firstBitmapMs": 1060
+        },
+        "turnMs": [
+          3,
+          5,
+          2,
+          4,
+          5,
+          3,
+          2,
+          5,
+          3,
+          5
+        ],
+        "jumpMs": 67,
+        "zoomMs": 105,
+        "switchToBenchMs": [
+          27,
+          25
+        ],
+        "switchToTxtMs": [
+          9,
+          17
+        ],
+        "info": {
+          "w": 1320,
+          "h": 860,
+          "dpr": 2,
+          "scrollH": 163696,
+          "clientH": 772,
+          "firstW": 2011,
+          "firstH": 1554,
+          "zoom": "127%",
+          "pageLabel": "1",
+          "pages": 200
+        }
+      }
+    ],
+    "medians": {
+      "tConnectMs": 862,
+      "domReadyMs": 878,
+      "firstBitmapMs": 980,
+      "firstBitmapRange": [
+        932,
+        1060
+      ],
+      "turnMedianMs": 3,
+      "turnRange": [
+        2,
+        6
+      ],
+      "turnPerRunMedians": [
+        3,
+        3,
+        3.5
+      ],
+      "turnSumMedian": 34,
+      "jumpMs": 63,
+      "jumpRange": [
+        58,
+        67
+      ],
+      "zoomMs": 114,
+      "zoomRange": [
+        105,
+        117
+      ],
+      "zoomWBefore": 2011,
+      "zoomWAfter": 2217,
+      "zoomPct": [
+        "127%",
+        "140%"
+      ],
+      "switchToBenchMs": 26.5,
+      "switchToBenchRange": [
+        25,
+        30
+      ],
+      "switchToTxtMs": 17,
+      "switchToTxtRange": [
+        9,
+        18
+      ],
+      "switchSamples": {
+        "bench": [
+          28,
+          25,
+          30,
+          26,
+          27,
+          25
+        ],
+        "txt": [
+          18,
+          17,
+          17,
+          18,
+          9,
+          17
+        ]
+      }
+    },
+    "memoryMB": {
+      "initialWs": {
+        "median": 689.4,
+        "range": [
+          682.3,
+          691
+        ]
+      },
+      "afterTurnsWs": {
+        "median": 880.5,
+        "range": [
+          878.1,
+          902.6
+        ]
+      },
+      "afterJumpWs": {
+        "median": 935.2,
+        "range": [
+          903.4,
+          964
+        ]
+      },
+      "afterZoomWs": {
+        "median": 1179,
+        "range": [
+          1139.1,
+          1258.2
+        ]
+      },
+      "afterZoomPrivate": {
+        "median": 805.5,
+        "range": [
+          801.1,
+          863.9
+        ]
+      },
+      "quireInitialWs": {
+        "median": 34,
+        "range": [
+          33.8,
+          35
+        ]
+      }
+    },
+    "cache": [
+      {
+        "initial": {
+          "cacheEntries": 2,
+          "cacheBytes": 25013184,
+          "queued": 0,
+          "running": 0,
+          "renderCount": 2,
+          "droppedStaleJobs": 0,
+          "visible": [
+            "1:0:2.54",
+            "1:1:2.54"
+          ]
+        },
+        "afterTurns": {
+          "cacheEntries": 8,
+          "cacheBytes": 100052736,
+          "queued": 0,
+          "running": 0,
+          "renderCount": 12,
+          "droppedStaleJobs": 0,
+          "visible": [
+            "1:9:2.54",
+            "1:10:2.54",
+            "1:11:2.54"
+          ]
+        },
+        "afterZoom": {
+          "cacheEntries": 7,
+          "cacheBytes": 95646192,
+          "queued": 0,
+          "running": 0,
+          "renderCount": 18,
+          "droppedStaleJobs": 0,
+          "visible": [
+            "1:98:2.8",
+            "1:99:2.8",
+            "1:100:2.8"
+          ]
+        },
+        "final": {
+          "cacheEntries": 7,
+          "cacheBytes": 95646192,
+          "queued": 0,
+          "running": 0,
+          "renderCount": 18,
+          "droppedStaleJobs": 0,
+          "visible": []
+        }
+      },
+      {
+        "initial": {
+          "cacheEntries": 2,
+          "cacheBytes": 25013184,
+          "queued": 0,
+          "running": 0,
+          "renderCount": 2,
+          "droppedStaleJobs": 0,
+          "visible": [
+            "1:1:2.54",
+            "1:0:2.54"
+          ]
+        },
+        "afterTurns": {
+          "cacheEntries": 8,
+          "cacheBytes": 100052736,
+          "queued": 0,
+          "running": 0,
+          "renderCount": 12,
+          "droppedStaleJobs": 0,
+          "visible": [
+            "1:9:2.54",
+            "1:10:2.54",
+            "1:11:2.54"
+          ]
+        },
+        "afterZoom": {
+          "cacheEntries": 7,
+          "cacheBytes": 95646192,
+          "queued": 0,
+          "running": 0,
+          "renderCount": 18,
+          "droppedStaleJobs": 0,
+          "visible": [
+            "1:98:2.8",
+            "1:99:2.8",
+            "1:100:2.8"
+          ]
+        },
+        "final": {
+          "cacheEntries": 7,
+          "cacheBytes": 95646192,
+          "queued": 0,
+          "running": 0,
+          "renderCount": 18,
+          "droppedStaleJobs": 0,
+          "visible": []
+        }
+      },
+      {
+        "initial": {
+          "cacheEntries": 2,
+          "cacheBytes": 25013184,
+          "queued": 0,
+          "running": 0,
+          "renderCount": 2,
+          "droppedStaleJobs": 0,
+          "visible": [
+            "1:1:2.54",
+            "1:0:2.54"
+          ]
+        },
+        "afterTurns": {
+          "cacheEntries": 8,
+          "cacheBytes": 100052736,
+          "queued": 0,
+          "running": 0,
+          "renderCount": 12,
+          "droppedStaleJobs": 0,
+          "visible": [
+            "1:9:2.54",
+            "1:10:2.54",
+            "1:11:2.54"
+          ]
+        },
+        "afterZoom": {
+          "cacheEntries": 7,
+          "cacheBytes": 95646192,
+          "queued": 0,
+          "running": 0,
+          "renderCount": 18,
+          "droppedStaleJobs": 0,
+          "visible": [
+            "1:98:2.8",
+            "1:99:2.8",
+            "1:100:2.8"
+          ]
+        },
+        "final": {
+          "cacheEntries": 7,
+          "cacheBytes": 95646192,
+          "queued": 0,
+          "running": 0,
+          "renderCount": 18,
+          "droppedStaleJobs": 0,
+          "visible": []
+        }
+      }
+    ],
+    "tabs": [
+      [
+        "bench-200.pdf",
+        "utf-8.txt"
+      ],
+      [
+        "bench-200.pdf",
+        "utf-8.txt"
+      ],
+      [
+        "bench-200.pdf",
+        "utf-8.txt"
+      ]
+    ]
+  }
+}

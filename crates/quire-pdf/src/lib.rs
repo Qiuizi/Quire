@@ -1,8 +1,12 @@
 //! 用 [hayro](https://github.com/LaurenzV/hayro) 把 PDF 页面渲染成位图（纯 Rust）。
 //!
 //! 这一层只做「PDF 字节 → 像素」；不依赖 UI，也不关心窗口。
-//! 每次调用都会重新解析 PDF（`Pdf::new` 是惰性的，只读交叉引用表），
-//! 足够支撑阅读器按页懒加载的需求。
+//!
+//! Q09 之后提供 [`PdfDoc`]：一次打开后持有共享的字节（`Arc<Vec<u8>>`，通过
+//! `PdfData: From<Arc<T>>` 零拷贝接入 hayro）和已经解析好的交叉引用 / 页树，
+//! 翻页、缩放时不需要为每一页复制整份 PDF 或重建文档结构。
+
+use std::sync::Arc;
 
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::{LoadPdfError, Pdf};
@@ -14,7 +18,7 @@ use hayro::{PixmapSettings, RenderCache, RenderSettings, render};
 pub enum PdfError {
     #[error("PDF 需要密码或被加密，当前版本暂不支持")]
     Encrypted,
-    #[error("不是有效的 PDF 文件")]
+    #[error("不是有效的 PDF 文件，文件可能已损坏")]
     Invalid,
     #[error("页码超出范围：第 {page} 页（共 {total} 页）")]
     PageOutOfRange { page: usize, total: usize },
@@ -31,9 +35,9 @@ pub struct RenderedPage {
 }
 
 impl RenderedPage {
-    /// 编码成 PNG 字节。
-    pub fn to_png(&self) -> Result<Vec<u8>, PdfError> {
-        let img = image::RgbaImage::from_raw(self.width, self.height, self.rgba.clone())
+    /// 编码成 PNG 字节（消耗自身，避免再复制一份 RGBA 缓冲）。
+    pub fn to_png(self) -> Result<Vec<u8>, PdfError> {
+        let img = image::RgbaImage::from_raw(self.width, self.height, self.rgba)
             .ok_or_else(|| PdfError::Encode("RGBA 缓冲区尺寸不匹配".into()))?;
         let mut out = Vec::new();
         image::DynamicImage::ImageRgba8(img)
@@ -43,46 +47,28 @@ impl RenderedPage {
     }
 }
 
-fn open(bytes: Vec<u8>) -> Result<Pdf, PdfError> {
-    Pdf::new(bytes).map_err(|e| match e {
+fn map_load_error(e: LoadPdfError) -> PdfError {
+    match e {
         LoadPdfError::Decryption(_) => PdfError::Encrypted,
         _ => PdfError::Invalid,
-    })
+    }
 }
 
-/// PDF 的页数。
-pub fn page_count(bytes: &[u8]) -> Result<usize, PdfError> {
-    let pdf = open(bytes.to_vec())?;
-    Ok(pdf.pages().len())
-}
-
-/// 第 `page` 页（从 0 开始）的尺寸，单位 pt，已按页面旋转调整。
-pub fn page_size(bytes: &[u8], page: usize) -> Result<(f32, f32), PdfError> {
-    let pdf = open(bytes.to_vec())?;
-    let pages = pdf.pages();
-    let total = pages.len();
-    let p = pages
-        .get(page)
-        .ok_or(PdfError::PageOutOfRange { page, total })?;
-    Ok(p.render_dimensions())
-}
-
-/// 把第 `page` 页（从 0 开始）渲染为 RGBA8 位图。
-///
-/// `scale` 是相对 72 DPI 的缩放：1.0 表示 1pt = 1px，2.0 即 144 DPI。
-pub fn render_page(bytes: &[u8], page: usize, scale: f32) -> Result<RenderedPage, PdfError> {
-    let pdf = open(bytes.to_vec())?;
-    let pages = pdf.pages();
-    let total = pages.len();
-    let p = pages
-        .get(page)
-        .ok_or(PdfError::PageOutOfRange { page, total })?;
-
-    let scale = if scale.is_finite() {
+fn clamp_scale(scale: f32) -> f32 {
+    if scale.is_finite() {
         scale.clamp(0.1, 8.0)
     } else {
         1.0
-    };
+    }
+}
+
+fn render_with(pdf: &Pdf, page: usize, scale: f32) -> Result<RenderedPage, PdfError> {
+    let pages = pdf.pages();
+    let total = pages.len();
+    let p = pages
+        .get(page)
+        .ok_or(PdfError::PageOutOfRange { page, total })?;
+    let scale = clamp_scale(scale);
 
     let cache = RenderCache::new();
     let interpreter_settings = InterpreterSettings::default();
@@ -105,6 +91,83 @@ pub fn render_page(bytes: &[u8], page: usize, scale: f32) -> Result<RenderedPage
         height: u32::from(pixmap.height()),
         rgba: pixmap.data_as_u8_slice().to_vec(),
     })
+}
+
+/// 一份已经打开的 PDF：共享字节 + 已解析的文档结构，可反复渲染不同页 / 缩放。
+///
+/// 快照（见 `quire-docs`）持有同一个 `Arc<Vec<u8>>`，因此「同一路径重新打开」
+/// 得到的是全新字节和新 `PdfDoc`，旧文档的渲染结果不会串到新版本里。
+pub struct PdfDoc {
+    pdf: Pdf,
+}
+
+impl PdfDoc {
+    /// 用共享字节打开（零拷贝：hayro 直接借用这份 `Arc`）。
+    pub fn open(bytes: Arc<Vec<u8>>) -> Result<Self, PdfError> {
+        let pdf = Pdf::new(bytes).map_err(map_load_error)?;
+        Ok(Self { pdf })
+    }
+
+    /// 页数。
+    pub fn page_count(&self) -> usize {
+        self.pdf.pages().len()
+    }
+
+    /// 所有页面的显示尺寸（pt，已按页面旋转调整）。
+    pub fn page_sizes(&self) -> Vec<(f32, f32)> {
+        self.pdf
+            .pages()
+            .iter()
+            .map(|p| p.render_dimensions())
+            .collect()
+    }
+
+    /// 渲染第 `page` 页（从 0 开始）为 RGBA8 位图。
+    pub fn render_page(&self, page: usize, scale: f32) -> Result<RenderedPage, PdfError> {
+        render_with(&self.pdf, page, scale)
+    }
+
+    /// 渲染第 `page` 页并编码为 PNG。
+    pub fn render_page_png(&self, page: usize, scale: f32) -> Result<Vec<u8>, PdfError> {
+        self.render_page(page, scale)?.to_png()
+    }
+}
+
+// 文档快照会被多个 Tauri 命令（不同线程）共享，这里在编译期确认可以跨线程。
+const _: fn() = || {
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<PdfDoc>();
+};
+
+/// PDF 的页数。
+pub fn page_count(bytes: &[u8]) -> Result<usize, PdfError> {
+    let pdf = Pdf::new(bytes.to_vec()).map_err(map_load_error)?;
+    Ok(pdf.pages().len())
+}
+
+/// 第 `page` 页（从 0 开始）的尺寸，单位 pt，已按页面旋转调整。
+pub fn page_size(bytes: &[u8], page: usize) -> Result<(f32, f32), PdfError> {
+    let pdf = Pdf::new(bytes.to_vec()).map_err(map_load_error)?;
+    let pages = pdf.pages();
+    let total = pages.len();
+    let p = pages
+        .get(page)
+        .ok_or(PdfError::PageOutOfRange { page, total })?;
+    Ok(p.render_dimensions())
+}
+
+/// 所有页面的尺寸（pt），一次解析。
+pub fn page_sizes(bytes: &[u8]) -> Result<Vec<(f32, f32)>, PdfError> {
+    let pdf = Pdf::new(bytes.to_vec()).map_err(map_load_error)?;
+    Ok(pdf.pages().iter().map(|p| p.render_dimensions()).collect())
+}
+
+/// 把第 `page` 页（从 0 开始）渲染为 RGBA8 位图。
+///
+/// `scale` 是相对 72 DPI 的缩放：1.0 表示 1pt = 1px，2.0 即 144 DPI。
+pub fn render_page(bytes: &[u8], page: usize, scale: f32) -> Result<RenderedPage, PdfError> {
+    let pdf = Pdf::new(bytes.to_vec()).map_err(map_load_error)?;
+    render_with(&pdf, page, scale)
 }
 
 /// 把第 `page` 页渲染并直接编码为 PNG。
@@ -157,6 +220,7 @@ mod tests {
             page_size(&bytes, 5),
             Err(PdfError::PageOutOfRange { total: 1, .. })
         ));
+        assert_eq!(page_sizes(&bytes).unwrap(), vec![(200.0, 100.0)]);
     }
 
     #[test]
@@ -179,7 +243,26 @@ mod tests {
     }
 
     #[test]
+    fn shared_doc_renders_multiple_scales_without_copying_bytes() {
+        let bytes = Arc::new(minimal_pdf());
+        let doc = PdfDoc::open(bytes.clone()).unwrap();
+        assert_eq!(doc.page_count(), 1);
+        assert_eq!(doc.page_sizes(), vec![(200.0, 100.0)]);
+        let a = doc.render_page_png(0, 1.0).unwrap();
+        let b = doc.render_page_png(0, 2.0).unwrap();
+        assert!(a.starts_with(b"\x89PNG"));
+        assert!(b.starts_with(b"\x89PNG"));
+        assert_ne!(a, b);
+        assert!(matches!(
+            doc.render_page(1, 1.0),
+            Err(PdfError::PageOutOfRange { page: 1, total: 1 })
+        ));
+    }
+
+    #[test]
     fn rejects_garbage() {
         assert!(matches!(page_count(b"not a pdf"), Err(PdfError::Invalid)));
+        let err = PdfDoc::open(Arc::new(b"not a pdf".to_vec())).err().unwrap();
+        assert!(matches!(err, PdfError::Invalid));
     }
 }

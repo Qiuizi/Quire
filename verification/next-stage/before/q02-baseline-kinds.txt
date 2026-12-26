@@ -1,0 +1,6 @@
+walk.md -> kind=markdown
+utf-8.txt -> kind=text
+before.pdf -> kind=pdf
+club.docx -> kind=docx
+club.pptx -> kind=pptx
+club.xlsx -> kind=xlsx

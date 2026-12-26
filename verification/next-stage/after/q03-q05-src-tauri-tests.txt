@@ -1,0 +1,15 @@
+   Compiling quire v0.2.0 (D:\Qiuizi\project\Quire\src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.35s
+     Running unittests src\lib.rs (target\debug\deps\quire_lib-0a817c05deaa0d2b.exe)
+
+running 7 tests
+test associations::tests::expands_markdown_aliases ... ok
+test associations::tests::normalizes_extensions ... ok
+test associations::tests::settings_uri_falls_back_on_windows_10 ... ok
+test associations::tests::unreadable_prog_ids_get_a_clear_fallback_and_human_names_are_used ... ok
+test tests::absolutize_collapses_dot_segments ... ok
+test associations::tests::friendly_names_without_registry ... ok
+test tests::relative_second_instance_args_resolve_against_caller_cwd ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

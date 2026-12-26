@@ -37,6 +37,15 @@ export function IconHome(p: IconProps) {
   );
 }
 
+export function IconSidebar(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <rect x="2.4" y="3" width="13.2" height="12" rx="1.6" />
+      <path d="M6.6 3v12" />
+    </Svg>
+  );
+}
+
 export function IconOutline(p: IconProps) {
   return (
     <Svg {...p}>
@@ -51,9 +60,34 @@ export function IconOutline(p: IconProps) {
 export function IconOpenFile(p: IconProps) {
   return (
     <Svg {...p}>
-      <path d="M5 2.6h4.9l3.2 3.2v9.6a.9.9 0 0 1-.9.9H5a.9.9 0 0 1-.9-.9V3.5a.9.9 0 0 1 .9-.9Z" />
-      <path d="M9.8 2.7v3.2h3.2" />
-      <path d="M9 8.6v4M7 10.6h4" />
+      <path d="M2.6 5.2a1 1 0 0 1 1-1h3.3l1.6 1.7h6a1 1 0 0 1 1 1v6.9a1 1 0 0 1-1 1H3.6a1 1 0 0 1-1-1Z" />
+      <path d="M9 9v4M7 11h4" />
+    </Svg>
+  );
+}
+
+export function IconFolder(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M2.6 5.2a1 1 0 0 1 1-1h3.3l1.6 1.7h6a1 1 0 0 1 1 1v6.9a1 1 0 0 1-1 1H3.6a1 1 0 0 1-1-1Z" />
+    </Svg>
+  );
+}
+
+export function IconSearch(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <circle cx="8" cy="8" r="4.8" />
+      <path d="m11.7 11.7 3.4 3.4" />
+    </Svg>
+  );
+}
+
+export function IconSettings(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <circle cx="9" cy="9" r="2.3" />
+      <path d="M9 2.4v1.8M9 13.8v1.8M2.4 9h1.8M13.8 9h1.8M4.3 4.3l1.3 1.3M12.4 12.4l1.3 1.3M13.7 4.3l-1.3 1.3M5.6 12.4l-1.3 1.3" />
     </Svg>
   );
 }
@@ -62,7 +96,6 @@ export function IconSparkles(p: IconProps) {
   return (
     <Svg {...p}>
       <path d="M8 2.4 9.35 6 13 7.4 9.35 8.8 8 12.4 6.65 8.8 3 7.4 6.65 6Z" />
-      <path d="M13.6 10.8l.6 1.45 1.45.6-1.45.6-.6 1.45-.6-1.45-1.45-.6 1.45-.6Z" />
     </Svg>
   );
 }
@@ -91,6 +124,14 @@ export function IconCheck(p: IconProps) {
   );
 }
 
+export function IconClose(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.7}>
+      <path d="M4.2 4.2l9.6 9.6M13.8 4.2l-9.6 9.6" />
+    </Svg>
+  );
+}
+
 export function IconArrowRight(p: IconProps) {
   return (
     <Svg {...p}>
@@ -107,11 +148,63 @@ export function IconArrowLeft(p: IconProps) {
   );
 }
 
+export function IconChevronUp(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.8}>
+      <path d="m4.5 11.2 4.5-4.4 4.5 4.4" />
+    </Svg>
+  );
+}
+
+export function IconChevronDown(p: IconProps) {
+  return (
+    <Svg {...p} strokeWidth={1.8}>
+      <path d="m4.5 6.8 4.5 4.4 4.5-4.4" />
+    </Svg>
+  );
+}
+
 export function IconUpload(p: IconProps) {
   return (
     <Svg {...p}>
       <path d="M9 12V3.6M5.4 7.2 9 3.6l3.6 3.6" />
       <path d="M3.2 12.2v1.6a1 1 0 0 0 1 1h9.6a1 1 0 0 0 1-1v-1.6" />
+    </Svg>
+  );
+}
+
+export function IconRefresh(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M14.2 9a5.2 5.2 0 1 1-1.5-3.7" />
+      <path d="M14.4 3.2v2.9h-2.9" />
+    </Svg>
+  );
+}
+
+export function IconAlert(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M9 2.8 15.8 14.4H2.2Z" />
+      <path d="M9 7.2v3.4M9 12.7v.2" />
+    </Svg>
+  );
+}
+
+export function IconExternal(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M7.4 4H4.2a1 1 0 0 0-1 1v8.8a1 1 0 0 0 1 1H13a1 1 0 0 0 1-1v-3.2" />
+      <path d="M9.6 3.4h5v5M14.2 3.8 8 10" />
+    </Svg>
+  );
+}
+
+export function IconInfo(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <circle cx="9" cy="9" r="6.4" />
+      <path d="M9 8.2v4M9 5.6v.2" />
     </Svg>
   );
 }

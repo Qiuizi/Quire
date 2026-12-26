@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方案 A · 墨线 — 紧凑 Windows 阅读器</title>
+<style>
+  :root{
+    --bg:#15161b; --panel:#1b1d24; --panel-2:#20232b; --line:#2a2e38; --line-2:#363b48;
+    --text:#e9ebf1; --text-2:#b9bfcb; --muted:#8f96a5; --accent:#7aa2ff; --accent-ink:#0b1220;
+    --pdf:#ff8f8f; --docx:#7aa2ff; --md:#6fd3a0; --txt:#d0b56e;
+    --ui:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif; --mono:"Cascadia Mono",Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1320px;height:860px;overflow:hidden;background:#0d0e12}
+  body{font-family:var(--ui);font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased}
+  .frame{width:1320px;height:860px;display:flex;flex-direction:column;background:var(--bg);overflow:hidden}
+  button{font:inherit;color:inherit;border:none;background:none}
+
+  /* ---------- titlebar ---------- */
+  .tb{height:40px;flex:0 0 40px;display:flex;align-items:center;gap:4px;padding-left:6px;background:var(--panel);border-bottom:1px solid var(--line);user-select:none}
+  .brand{display:flex;align-items:center;gap:7px;padding:0 8px 0 4px;height:100%;flex:0 0 auto}
+  .logo{width:20px;height:20px;border-radius:5px;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:12px;display:grid;place-items:center}
+  .brand b{font-size:12.5px;letter-spacing:.02em}
+  .tabs{display:flex;align-items:center;gap:2px;height:100%;padding-top:5px;min-width:0;flex:1}
+  .tab{height:29px;max-width:190px;min-width:0;display:flex;align-items:center;gap:6px;padding:0 4px 0 10px;border-radius:6px 6px 0 0;color:var(--text-2);font-size:12.5px;white-space:nowrap}
+  .tab.home{flex:0 0 auto;padding-right:10px}
+  .tab.active{background:var(--bg);color:var(--text);box-shadow:inset 0 0 0 1px var(--line-2);border-bottom:1px solid var(--bg);margin-bottom:-1px;height:30px}
+  .tab .dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
+  .tab span{overflow:hidden;text-overflow:ellipsis}
+  .tab .x{width:18px;height:18px;border-radius:4px;display:grid;place-items:center;color:var(--muted);font-size:13px;flex:0 0 auto}
+  .plus{width:26px;height:26px;border-radius:5px;display:grid;place-items:center;color:var(--text-2);font-size:16px;margin-left:4px}
+  .drag{flex:1;height:100%}
+  .wc{width:42px;height:100%;display:grid;place-items:center;color:var(--text-2);font-size:11px}
+  .wc.close:hover{background:#d83b3b;color:#fff}
+
+  /* ---------- home ---------- */
+  .home{flex:1;overflow:hidden;display:flex;justify-content:center}
+  .home-col{width:960px;display:flex;flex-direction:column;padding:26px 0 0}
+  .home-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:14px}
+  .home-top h1{font-size:21px;font-weight:650;letter-spacing:.01em;line-height:1.2}
+  .home-top p{margin-top:4px;color:var(--muted);font-size:12.5px}
+  .home-actions{display:flex;align-items:center;gap:8px}
+  .btn{display:inline-flex;align-items:center;gap:6px;height:31px;padding:0 11px;border-radius:6px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--text);font-size:12.5px;white-space:nowrap}
+  .btn.ghost{background:transparent;border-color:transparent;color:var(--text-2)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:650;padding:0 14px}
+  .openbar{height:52px;display:flex;align-items:center;gap:12px;padding:0 14px;border:1px dashed var(--line-2);border-radius:10px;background:rgba(255,255,255,.018);margin-bottom:20px}
+  .openbar .ic{width:28px;height:28px;border-radius:7px;background:rgba(122,162,255,.14);color:var(--accent);display:grid;place-items:center;font-size:14px}
+  .openbar b{font-size:13px;font-weight:600}
+  .openbar em{font-style:normal;color:var(--muted);font-size:12.5px;margin-left:2px}
+  .openbar .grow{flex:1}
+  kbd{font-family:var(--mono);font-size:10.5px;color:var(--text-2);background:var(--panel-2);border:1px solid var(--line-2);border-bottom-width:2px;border-radius:4px;padding:1px 5px}
+
+  .rec-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .rec-title{display:flex;align-items:baseline;gap:8px}
+  .rec-title h2{font-size:14px;font-weight:650}
+  .rec-title span{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .rec-tools{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
+  .rec-tools button{color:var(--text-2);font-size:12px;padding:3px 6px;border-radius:5px}
+  .rec-tools button:hover{background:var(--panel-2);color:var(--text)}
+  .table{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+  .thead,.row{display:grid;grid-template-columns:1fr 118px 92px 36px;align-items:center;column-gap:12px}
+  .thead{height:30px;padding:0 0 0 46px;font-size:11.5px;color:var(--muted);background:rgba(255,255,255,.022);border-bottom:1px solid var(--line);letter-spacing:.02em}
+  .row{height:57px;padding:0 0 0 14px;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:none}
+  .row:hover{background:rgba(255,255,255,.025)}
+  .file{display:flex;align-items:center;gap:10px;min-width:0}
+  .badge{width:24px;height:24px;border-radius:6px;flex:0 0 auto;display:grid;place-items:center;font-size:7.5px;font-weight:800;letter-spacing:.03em;border:1px solid}
+  .b-pdf{color:var(--pdf);border-color:rgba(255,143,143,.35);background:rgba(255,143,143,.08)}
+  .b-docx{color:var(--docx);border-color:rgba(122,162,255,.35);background:rgba(122,162,255,.08)}
+  .b-md{color:var(--md);border-color:rgba(111,211,160,.32);background:rgba(111,211,160,.07)}
+  .b-txt{color:var(--txt);border-color:rgba(208,181,110,.32);background:rgba(208,181,110,.07)}
+  .ftext{min-width:0;display:flex;flex-direction:column;gap:2px}
+  .fname{font-size:13.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fdir{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fdir svg{flex:0 0 auto;opacity:.8}
+  .pos{font-size:12.5px;color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pos.dim{color:var(--muted)}
+  .time{font-size:12px;color:var(--muted);white-space:nowrap}
+  .rm{width:26px;height:26px;border-radius:5px;display:grid;place-items:center;color:var(--muted);font-size:14px;opacity:.55}
+  .row:hover .rm{opacity:1}
+  .home-foot{margin-top:auto;padding:12px 0 16px;display:flex;gap:18px;font-size:11.5px;color:var(--muted);align-items:center}
+  .home-foot span{display:inline-flex;align-items:center;gap:5px}
+
+  /* ---------- reader ---------- */
+  .docbar{height:44px;flex:0 0 44px;display:flex;align-items:center;gap:8px;padding:0 10px 0 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .iconbtn{width:29px;height:29px;border-radius:6px;display:grid;place-items:center;color:var(--text-2);flex:0 0 auto}
+  .iconbtn.on{background:rgba(122,162,255,.15);color:var(--accent)}
+  .ident{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+  .ident .name{font-size:13px;font-weight:650;white-space:nowrap}
+  .ident .sub{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tools{display:flex;align-items:center;gap:3px;flex:0 0 auto}
+  .seg{height:27px;padding:0 8px;border-radius:5px;font-size:12px;color:var(--text-2);border:1px solid transparent;white-space:nowrap}
+  .seg.on{color:var(--accent);background:rgba(122,162,255,.13);border-color:rgba(122,162,255,.38)}
+  .sep{width:1px;height:17px;background:var(--line-2);margin:0 4px}
+  .pct{min-width:42px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text)}
+  .pinput{width:40px;height:27px;border-radius:5px;border:1px solid var(--accent);background:var(--bg);text-align:center;font-size:12px;color:var(--text);font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px rgba(122,162,255,.18)}
+  .ptotal{font-size:12px;color:var(--muted);margin:0 4px 0 2px}
+  .body{flex:1;min-height:0;display:flex}
+  .side{width:248px;flex:0 0 248px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column}
+  .side-h{height:36px;flex:0 0 36px;display:flex;align-items:center;gap:7px;padding:0 8px 0 13px;border-bottom:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+  .side-h .cnt{background:var(--panel-2);border-radius:9px;padding:1px 7px;font-size:11px;color:var(--text-2);font-variant-numeric:tabular-nums}
+  .side-h .x{margin-left:auto;width:24px;height:24px;display:grid;place-items:center;border-radius:5px;color:var(--muted)}
+  .side-b{padding:8px;display:flex;flex-direction:column;gap:2px}
+  .pnum{height:29px;display:flex;align-items:center;padding:0 12px;border-radius:5px;font-size:12.5px;color:var(--text-2);font-variant-numeric:tabular-nums}
+  .pnum.on{background:rgba(122,162,255,.15);color:var(--accent);font-weight:650;box-shadow:inset 2px 0 0 var(--accent)}
+  .stage{flex:1;min-width:0;background:#0f1014;display:flex;flex-direction:column;align-items:center;padding:24px 0 0;overflow:hidden;position:relative}
+  .paper{width:858px;height:499px;background:#fff;box-shadow:0 12px 34px rgba(0,0,0,.5);border-radius:1px;overflow:hidden;flex:0 0 auto}
+  .paper img{display:block;width:100%;height:100%;object-fit:contain}
+  .pno{margin-top:8px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="frame">
+
+  <!-- ===================== HOME ===================== -->
+  <div style="display:flex;flex-direction:column;height:860px">
+    <div class="tb">
+      <div class="brand"><div class="logo">Q</div><b>Quire</b></div>
+      <div class="tabs">
+        <div class="tab home active">首页</div>
+      </div>
+      <div class="drag"></div>
+      <div class="wc">—</div><div class="wc">▢</div><div class="wc close">✕</div>
+    </div>
+
+    <div class="home">
+      <div class="home-col">
+        <div class="home-top">
+          <div>
+            <h1>首页</h1>
+            <p>把散落的纸页，收成一册。只读 · 离线 · 不改原件。</p>
+          </div>
+          <div class="home-actions">
+            <button class="btn ghost">默认打开方式</button>
+            <button class="btn primary">打开文件 <kbd style="background:rgba(11,18,32,.16);border-color:rgba(11,18,32,.25);color:#0b1220">Ctrl O</kbd></button>
+          </div>
+        </div>
+
+        <div class="openbar">
+          <div class="ic">＋</div>
+          <div><b>打开文件</b><em>或把 PDF、Word、PPT、Excel、Markdown、TXT 拖进窗口</em></div>
+          <div class="grow"></div>
+          <span style="font-size:12px;color:var(--muted)">支持多选，逐个打开为标签页</span>
+        </div>
+
+        <div class="rec-head">
+          <div class="rec-title"><h2>最近打开</h2><span>6 / 6</span></div>
+          <div class="rec-tools">
+            <span>只处理记录，不会删除原文件</span>
+            <button>清空记录</button>
+          </div>
+        </div>
+
+        <div class="table">
+          <div class="thead"><span>文件</span><span>上次位置</span><span>时间</span><span></span></div>
+
+          <div class="row">
+            <div class="file">
+              <div class="badge b-pdf">PDF</div>
+              <div class="ftext">
+                <div class="fname">概率论与数理统计_期末复习提纲（含近五年真题分类整理与易错点标注）.pdf</div>
+                <div class="fdir"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 4.5h4l1.5 1.5h7.5v6.5h-13z"/></svg>D:\Qiuizi\Documents\课程资料\概率论</div>
+              </div>
+            </div>
+            <div class="pos">第 5 / 5 页</div>
+            <div class="time">12 分钟前</div>
+            <div class="rm">×</div>
+          </div>
+
+          <div class="row">
+            <div class="file">
+              <div class="badge b-md">MD</div>
+              <div class="ftext">
+                <div class="fname">week-08-notes.md</div>
+                <div class="fdir"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 4.5h4l1.5 1.5h7.5v6.5h-13z"/></svg>D:\Qiuizi\project\Quire\docs\notes\2026</div>
+              </div>
+            </div>
+            <div class="pos">读至 63%</div>
+            <div class="time">今天 14:22</div>
+            <div class="rm">×</div>
+          </div>
+
+          <div class="row">
+            <div class="file">
+              <div class="badge b-md">MD</div>
+              <div class="ftext">
+                <div class="fname">README.md</div>
+                <div class="fdir"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 4.5h4l1.5 1.5h7.5v6.5h-13z"/></svg>D:\Qiuizi\project\Quire</div>
+              </div>
+            </div>
+            <div class="pos">读至 12%</div>
+            <div class="time">今天 11:05</div>
+            <div class="rm">×</div>
+          </div>
+
+          <div class="row">
+            <div class="file">
+              <div class="badge b-docx">DOCX</div>
+              <div class="ftext">
+                <div class="fname">课程设计报告_第三组（最终修订版）.docx</div>
+                <div class="fdir"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 4.5h4l1.5 1.5h7.5v6.5h-13z"/></svg>D:\Qiuizi\Documents\软件工程\课程设计</div>
+              </div>
+            </div>
+            <div class="pos dim">Word · 368 KB</div>
+            <div class="time">昨天 21:40</div>
+            <div class="rm">×</div>
+          </div>
+
+          <div class="row">
+            <div class="file">
+              <div class="badge b-docx">DOCX</div>
+              <div class="ftext">
+                <div class="fname">课程设计报告_第三组（最终修订版）.docx</div>
+                <div class="fdir"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 4.5h4l1.5 1.5h7.5v6.5h-13z"/></svg>D:\Qiuizi\Documents\软件工程\期末提交\备份</div>
+              </div>
+            </div>
+            <div class="pos dim">Word · 368 KB</div>
+            <div class="time">昨天 18:03</div>
+            <div class="rm">×</div>
+          </div>
+
+          <div class="row">
+            <div class="file">
+              <div class="badge b-txt">TXT</div>
+              <div class="ftext">
+                <div class="fname">第一周实验记录与思考.txt</div>
+                <div class="fdir"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.5 4.5h4l1.5 1.5h7.5v6.5h-13z"/></svg>D:\Qiuizi\Documents\课程资料\实验\实验一</div>
+              </div>
+            </div>
+            <div class="pos">读至 100%</div>
+            <div class="time">12 月 24 日</div>
+            <div class="rm">×</div>
+          </div>
+        </div>
+
+        <div class="home-foot">
+          <span><kbd>Ctrl</kbd><kbd>O</kbd> 打开</span>
+          <span><kbd>Ctrl</kbd><kbd>W</kbd> 关闭当前</span>
+          <span><kbd>Ctrl</kbd><kbd>Tab</kbd> 切换标签</span>
+          <span style="margin-left:auto">成功显示的文件才会进入这个列表</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 阅读页单独渲染在另一张截图；此处读图时用 query 控制，不依赖脚本 -->
+</body>
+</html>

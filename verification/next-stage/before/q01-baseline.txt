@@ -1,0 +1,9 @@
+# Q01 修前基线复现（原版 96231a9 的 quire-cli，仅在验证目录的一次性合成副本上执行）
+time: 2026-12-26T18:04:18.8130236+08:00
+cli_sha256: 661A3385E7055709F68865800B0640120124B477FDFD1ADB47D93A09A27472A1
+command: quire-cli pdf q01-same-path.pdf --page 1 --out q01-same-path.pdf
+exit_code: 0
+stdout_stderr: 已写入 D:\Qiuizi\project\Quire\verification\next-stage\before\q01-same-path.pdf
+before: size=1645 magic=25-50-44-46-2D-31-2E-37 sha256=B80A0AD85BA9D7411C52B066BC6812252604335FA20EE9F73DDB459682D6DE51
+after:  size=42738 magic=89-50-4E-47-0D-0A-1A-0A sha256=4F60B79222D0086FECCED5355087A6005D86FDF988745DB2358204361BE81D7B
+overwritten: True

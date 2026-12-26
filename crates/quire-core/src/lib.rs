@@ -3,13 +3,18 @@
 //! 这一层不依赖 tauri，也不依赖任何窗口系统；`quire-shell`、`quire-automation`
 //! 与各格式 crate 都只认这里的类型。
 
+use std::fmt;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::de::{self, Visitor};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// 可识别的文档类型。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+///
+/// 序列化值固定为稳定 id（`pdf` / `docx` / `pptx` / `xlsx` / `md` / `txt` / `html` / `epub` /
+/// `unknown`），IPC、CLI 与前端共用同一套值；反序列化额外兼容 0.1.0 的旧值
+/// `markdown` / `text`，便于迁移历史记录。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DocumentKind {
     Pdf,
     Docx,
@@ -20,6 +25,32 @@ pub enum DocumentKind {
     Html,
     Epub,
     Unknown,
+}
+
+impl Serialize for DocumentKind {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.id())
+    }
+}
+
+impl<'de> Deserialize<'de> for DocumentKind {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct KindVisitor;
+
+        impl Visitor<'_> for KindVisitor {
+            type Value = DocumentKind;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("文档类型字符串（pdf / docx / pptx / xlsx / md / txt 等）")
+            }
+
+            fn visit_str<E: de::Error>(self, value: &str) -> Result<DocumentKind, E> {
+                Ok(DocumentKind::from_id(value))
+            }
+        }
+
+        deserializer.deserialize_str(KindVisitor)
+    }
 }
 
 impl DocumentKind {
@@ -55,6 +86,21 @@ impl DocumentKind {
             .and_then(|e| e.to_str())
             .map(Self::from_extension)
             .unwrap_or(Self::Unknown)
+    }
+
+    /// 从稳定 id 反序列化；兼容 0.1.0 的旧值 `markdown` / `text` 与常见扩展名别名。
+    pub fn from_id(id: &str) -> Self {
+        match id.trim().to_ascii_lowercase().as_str() {
+            "pdf" => Self::Pdf,
+            "docx" => Self::Docx,
+            "pptx" => Self::Pptx,
+            "xlsx" => Self::Xlsx,
+            "md" | "markdown" | "mdown" | "mkd" => Self::Markdown,
+            "txt" | "text" | "log" => Self::Text,
+            "html" | "htm" => Self::Html,
+            "epub" => Self::Epub,
+            _ => Self::Unknown,
+        }
     }
 
     /// 稳定的类型 id，也用于 IPC 与前端路由。
@@ -136,6 +182,9 @@ pub struct DocumentInfo {
 pub struct OutlineNode {
     pub title: String,
     pub level: u8,
+    /// 正文里对应标题的稳定锚点 id（Markdown 为 `h-…`；PDF 书签暂为 None）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page: Option<usize>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -185,5 +234,77 @@ mod tests {
             assert_eq!(DocumentKind::from_extension(ext), kind);
             assert_eq!(DocumentKind::from_extension(kind.id()), kind);
         }
+    }
+
+    /// Q02：IPC / CLI / 前端 / 最近记录共用同一组稳定类型值。
+    #[test]
+    fn six_kinds_serialize_to_stable_ids() {
+        let cases = [
+            (DocumentKind::Pdf, "\"pdf\""),
+            (DocumentKind::Docx, "\"docx\""),
+            (DocumentKind::Pptx, "\"pptx\""),
+            (DocumentKind::Xlsx, "\"xlsx\""),
+            (DocumentKind::Markdown, "\"md\""),
+            (DocumentKind::Text, "\"txt\""),
+        ];
+        for (kind, expected) in cases {
+            assert_eq!(
+                serde_json::to_string(&kind).unwrap(),
+                expected,
+                "{kind:?} 的序列化值必须是稳定 id"
+            );
+        }
+        assert_eq!(serde_json::to_string(&DocumentKind::Unknown).unwrap(), "\"unknown\"");
+    }
+
+    #[test]
+    fn six_kinds_roundtrip_through_json() {
+        for kind in [
+            DocumentKind::Pdf,
+            DocumentKind::Docx,
+            DocumentKind::Pptx,
+            DocumentKind::Xlsx,
+            DocumentKind::Markdown,
+            DocumentKind::Text,
+        ] {
+            let json = serde_json::to_string(&kind).unwrap();
+            let back: DocumentKind = serde_json::from_str(&json).unwrap();
+            assert_eq!(back, kind);
+        }
+    }
+
+    #[test]
+    fn legacy_kind_values_still_deserialize() {
+        let md: DocumentKind = serde_json::from_str("\"markdown\"").unwrap();
+        let txt: DocumentKind = serde_json::from_str("\"text\"").unwrap();
+        assert_eq!(md, DocumentKind::Markdown);
+        assert_eq!(txt, DocumentKind::Text);
+        // 未知 / 空值落在 Unknown，不 panic。
+        let unknown: DocumentKind = serde_json::from_str("\"whatever\"").unwrap();
+        assert_eq!(unknown, DocumentKind::Unknown);
+    }
+
+    #[test]
+    fn document_info_json_uses_stable_kind() {
+        let info = DocumentInfo {
+            path: "D:/notes/读书摘记.md".into(),
+            name: "读书摘记.md".into(),
+            kind: DocumentKind::Markdown,
+            size: 128,
+            pages: None,
+        };
+        let v = serde_json::to_value(&info).unwrap();
+        assert_eq!(v["kind"], "md");
+        assert_eq!(v["name"], "读书摘记.md");
+        assert!(v.get("pages").is_none());
+
+        let info = DocumentInfo {
+            path: "D:/notes/a.txt".into(),
+            name: "a.txt".into(),
+            kind: DocumentKind::Text,
+            size: 12,
+            pages: None,
+        };
+        assert_eq!(serde_json::to_value(&info).unwrap()["kind"], "txt");
     }
 }

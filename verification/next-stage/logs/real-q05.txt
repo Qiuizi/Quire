@@ -1,0 +1,22 @@
+PASS cold start opens 4 files in order, last is active :: [{"name":"walk.md","active":false},{"name":"slides.pdf","active":false},{"name":"club.docx","active":false},{"name":"appendix.pdf","active":true}]
+PASS click tab activates walk.md
+PASS outline lists 7 headings with cleaned text & duplicate 小结 kept :: ["城市漫步笔记","第一章 山间","小结","第二章 湖畔","小结","休息地点","第三章 返程"]
+PASS rendered headings: no double spaces, formatted 第三章 kept, no literal ** :: [{"text":"城市漫步笔记","html":"城市漫步笔记<a href=\"#h-城市漫步笔记\" aria-label=\"Link to heading '城市漫步笔记'\" data-heading-con","double":false},{"text":"第一章 山间","html":"第一章 山间<a href=\"#h-第一章--山间\" aria-label=\"Link to heading '第一章  山间'\" data-heading-c","double":false},{"text":"第二章 湖畔","html":"第二章 湖畔<a href=\"#h-第二章--湖畔\" aria-label=\"Link to heading '第二章  湖畔'\" data-heading-c","double":false},{"text":"休息地点","html":"休息地点<a href=\"#h-休息地点\" aria-label=\"Link to heading '休息地点'\" data-heading-content=\"","double":false},{"text":"第三章 返程","html":"<strong>第三章</strong> 返程<a href=\"#h-第三章-返程\" aria-label=\"Link to heading '第三章 返程'\"","double":false}]
+PASS outline click 2nd 小结 scrolls to B section (not 小结A), B 标记 in view & active :: {"scrollTop":1292,"active":["小结"],"firstH3Top":-1055,"secondH3Top":20,"secondH3Id":"h-小结-1","bMarkTop":64,"aMarkTop":-1012}
+PASS outline click 休息地点 (setext) locates heading near top & highlights it :: {"active":["休息地点"],"top":20,"scrollTop":1398}
+PASS 查找 highlights all matches and Enter moves to next :: {"find1":{"count":"1 / 21","marks":21,"firstTop":454},"find2":{"count":"2 / 21"}}
+PASS Esc closes find bar and clears marks :: {"bar":false,"marks":0}
+PASS walk.md scrolled away from top before switching :: {"scrollTop":1292}
+PASS appendix.pdf page 5 set :: {"pageInput":"5","scrollTop":2116}
+PASS Ctrl+Tab cycles to walk.md :: [{"name":"walk.md","active":true},{"name":"slides.pdf","active":false},{"name":"club.docx","active":false},{"name":"appendix.pdf","active":false}]
+PASS walk.md kept scroll position after switching away :: {"before":1292,"after":1292}
+PASS appendix.pdf kept page 5 & scroll when returning :: {"pageInput":"5","scrollTop":2116}
+PASS home shows 3 presented recent docs (walk/club/appendix; unrendered slides.pdf not recorded), tabs kept :: {"rows":["DOCX club.docx C:\\Users\\123\\.codex\\visualizations\\2026\\12\\26\\01a2b1a6-1d4a-7981-b1fa-43b60407188e\\samples Word 文档 · 35.9 KB 刚刚","PDF appendix.pdf C:\\Users\\123\\.codex\\visualizations\\2026\\12\\26\\01a2b1a6-1d4a-7981-b1fa-43b60407188e\\samples 第 5 / 5 页 刚刚","MD walk.md C:\\Users\\123\\.codex\\visualizations\\2026\\12\\26\\01a2b1a6-1d4a-7981-b1fa-43b60407188e\\samples 读至 73% 刚刚"],"tabs":4}
+PASS home -> 默认打开方式 enters onboarding step 1 with heading focused :: {"heading":"欢迎使用 Quire","focused":"ob-title"}
+PASS Esc from settings returns home, tabs intact :: {"home":true,"ob":false,"tabs":4}
+PASS home -> tab returns to appendix page 5 state :: {"pageInput":"5","scrollTop":2116}
+PASS Ctrl+W closes active tab and activates neighbor :: {"tabs":[{"name":"walk.md","active":false},{"name":"slides.pdf","active":false},{"name":"club.docx","active":true}],"active":"club.docx"}
+PASS second instance (relative path memo.pdf) opens in existing window as new tab :: [{"name":"walk.md","active":false},{"name":"slides.pdf","active":false},{"name":"club.docx","active":false},{"name":"memo.pdf","active":true}]
+PASS second instance file becomes active :: {"activeName":"memo.pdf"}
+PASS close second-instance tab works
+SUMMARY {"total":21,"failed":0}

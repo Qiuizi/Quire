@@ -1,0 +1,9 @@
+PASS initial A: 1 page, hash captured :: {"sub":"PDF 文档 · 1.6 KB · 1 页","hash":"e27e87e7:2016x2700","stats":{"entries":1,"bytes":21772800}}
+PASS same-path reopen while open (A 1p -> B 3p): 3 pages, new bitmap :: {"sub":"PDF 文档 · 3.9 KB · 3 页","hash":"6d77c923:2016x2700","stats":{"entries":2,"bytes":43545600}}
+PASS recent list keeps single entry for same path, updated size/position :: {"recent":[{"name":"q03-doc.pdf","position":"第 1 / 3 页","size":4018}],"tabs":["q03-doc.pdf"]}
+PASS same size+pages reopen (B -> B'): bitmap changes, no stale reuse :: {"sub":"PDF 文档 · 3.9 KB · 3 页","hash":"ac59e85d:2016x2700","stats":{"entries":2,"dropped":0}}
+PASS home shows one recent entry with updated reading position :: {"home":true,"rows":["PDF q03-doc.pdf D:\\Qiuizi\\project\\Quire\\verification\\next-stage\\tmp 第 1 / 3 页 刚刚"],"pos":"第 1 / 3 页"}
+PASS reopen same path from recent list: fresh 1-page A snapshot :: {"sub":"PDF 文档 · 1.6 KB · 1 页","hash":"e27e87e7:2016x2700"}
+PASS rapid A->B->A settles to last (after.pdf, 3 pages) with matching bitmap :: {"sub":"PDF 文档 · 3.9 KB · 3 页","hash":"6d77c923:2016x2700","stats":{"entries":3,"dropped":0,"queued":0},"tabs":["q03-doc.pdf"]}
+PASS no leftover cache entries from previous snapshots :: {"entries":3,"bytes":65318400}
+SUMMARY {"total":8,"failed":0}

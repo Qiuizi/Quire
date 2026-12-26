@@ -1,0 +1,19 @@
+== Q02 real exe regression (profile wv2-final-q02b) ==
+-- step 1: launch empty real exe, skip onboarding, click 打开文件 --
+onboarding skipped via 先逛逛: true
+before click: {"home":true,"empty":true,"ob":false}
+clicked: 打开文件点击选择文件，或把文件拖进窗口Ctrl O
+-- step 2: native Windows file picker (#32770 owned by quire.exe) driven via UI Automation + targeted Win32 messages --
+native dialogs found: 1 -> 87692586:用 Quire 打开
+filename field HWND=29758684 set to: D:\Qiuizi\project\Quire\README.md
+clicked native Open button HWND=5184314 for dialog HWND=87692586
+-- step 3: verify README via native picker, second instance argv, .markdown alias, recent --
+PASS real native Windows file picker opened project README.md as the only tab :: {"tabs":[{"name":"README.md","active":true}],"sub":"Markdown · 10.7 KB"}
+PASS README renders UTF-8 Chinese cleanly (no replacement chars) and shows expected headings :: {"head":"Quire\n\n把散落的纸页，收成一册。\n\nWindows 上的文档查看器：PDF、Word、PPT、Excel、Markdown、纯文本……一个窗口读完。\n\n状态：0.2.0。 在 0.1.0 基础上完成前端重写与核心可靠性修复：无边框标题栏 + 文档标签页、首页打开条与最近记录"}
+PASS README outline contains Chinese headings from the real file :: {"count":11,"outline":["Quire","现在能做什么","怎么跑起来","仓库里有什么","首次启动引导","为什么叫 Quire","设计原则","第三方依赖许可","里程碑","参考","许可"]}
+PASS README recorded in recent list with its real directory :: [{"name":"README.md","dir":"D:\\Qiuizi\\project\\Quire","kind":"md"}]
+PASS second instance with README.md forwards to running instance without duplicating tab/recent :: {"tabs":[{"name":"README.md","active":true}],"recent":["README.md"]}
+PASS .markdown alias opens as Markdown (kind md) with Chinese content and outline :: {"tabs":[{"name":"README.md","active":false},{"name":"q02-alias.markdown","active":true}],"sub":"Markdown · 109 B","outline":["别名附录","第一节"],"head":"别名附录\n\n这是通过 .markdown 别名打开的文档，含中文正文。\n\n第一节\n\n内容 A。"}
+PASS recent list now has alias first then README, both with real dirs :: [{"name":"q02-alias.markdown","dir":"D:\\Qiuizi\\project\\Quire\\verification\\next-stage\\tmp","kind":"md"},{"name":"README.md","dir":"D:\\Qiuizi\\project\\Quire","kind":"md"}]
+PASS home recent list shows README.md and the .markdown alias with their directories :: {"rows":[{"name":"q02-alias.markdown","dir":"D:\\Qiuizi\\project\\Quire\\verification\\next-stage\\tmp"},{"name":"README.md","dir":"D:\\Qiuizi\\project\\Quire"}]}
+SUMMARY {"total":8,"failed":0}

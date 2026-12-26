@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方案 A · 墨线 — 阅读页</title>
+<style>
+  :root{
+    --bg:#15161b; --panel:#1b1d24; --panel-2:#20232b; --line:#2a2e38; --line-2:#363b48;
+    --text:#e9ebf1; --text-2:#b9bfcb; --muted:#8f96a5; --accent:#7aa2ff; --accent-ink:#0b1220;
+    --ui:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif; --mono:"Cascadia Mono",Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1320px;height:860px;overflow:hidden;background:#0d0e12}
+  body{font-family:var(--ui);font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased}
+  .frame{width:1320px;height:860px;display:flex;flex-direction:column;background:var(--bg);overflow:hidden}
+  button{font:inherit;color:inherit;border:none;background:none}
+
+  .tb{height:40px;flex:0 0 40px;display:flex;align-items:center;gap:4px;padding-left:6px;background:var(--panel);border-bottom:1px solid var(--line);user-select:none}
+  .brand{display:flex;align-items:center;gap:7px;padding:0 8px 0 4px;height:100%;flex:0 0 auto}
+  .logo{width:20px;height:20px;border-radius:5px;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:12px;display:grid;place-items:center}
+  .brand b{font-size:12.5px;letter-spacing:.02em}
+  .tabs{display:flex;align-items:center;gap:2px;height:100%;padding-top:5px;min-width:0;flex:1}
+  .tab{height:29px;max-width:190px;min-width:0;display:flex;align-items:center;gap:6px;padding:0 4px 0 10px;color:var(--text-2);font-size:12.5px;white-space:nowrap}
+  .tab.home{flex:0 0 auto;padding-right:10px}
+  .tab.active{background:var(--bg);color:var(--text);box-shadow:inset 0 0 0 1px var(--line-2);border-bottom:1px solid var(--bg);margin-bottom:-1px;height:30px}
+  .tab span{overflow:hidden;text-overflow:ellipsis}
+  .tab .x{width:18px;height:18px;border-radius:4px;display:grid;place-items:center;color:var(--muted);font-size:13px;flex:0 0 auto}
+  .plus{width:26px;height:26px;border-radius:5px;display:grid;place-items:center;color:var(--text-2);font-size:16px;margin-left:4px}
+  .drag{flex:1;height:100%}
+  .wc{width:42px;height:100%;display:grid;place-items:center;color:var(--text-2);font-size:11px}
+
+  .docbar{height:44px;flex:0 0 44px;display:flex;align-items:center;gap:8px;padding:0 10px 0 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .iconbtn{width:29px;height:29px;border-radius:6px;display:grid;place-items:center;color:var(--text-2);flex:0 0 auto}
+  .iconbtn.on{background:rgba(122,162,255,.15);color:var(--accent)}
+  .ident{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+  .badge{width:22px;height:22px;border-radius:5px;flex:0 0 auto;display:grid;place-items:center;font-size:7px;font-weight:800;letter-spacing:.03em;border:1px solid rgba(255,143,143,.35);background:rgba(255,143,143,.08);color:#ff8f8f}
+  .ident .name{font-size:13px;font-weight:650;white-space:nowrap}
+  .ident .sub{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tools{display:flex;align-items:center;gap:3px;flex:0 0 auto}
+  .seg{height:27px;padding:0 8px;border-radius:5px;font-size:12px;color:var(--text-2);border:1px solid transparent;white-space:nowrap}
+  .seg.on{color:var(--accent);background:rgba(122,162,255,.13);border-color:rgba(122,162,255,.38)}
+  .sep{width:1px;height:17px;background:var(--line-2);margin:0 4px}
+  .pct{min-width:42px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text)}
+  .pinput{width:40px;height:27px;border-radius:5px;border:1px solid var(--accent);background:var(--bg);text-align:center;font-size:12px;color:var(--text);font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px rgba(122,162,255,.18)}
+  .ptotal{font-size:12px;color:var(--muted);margin:0 4px 0 2px}
+  .btn{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 8px;border-radius:5px;color:var(--text-2);font-size:12px;white-space:nowrap}
+
+  .body{flex:1;min-height:0;display:flex}
+  .side{width:248px;flex:0 0 248px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column}
+  .side-h{height:36px;flex:0 0 36px;display:flex;align-items:center;gap:7px;padding:0 8px 0 13px;border-bottom:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+  .side-h .cnt{background:var(--panel-2);border-radius:9px;padding:1px 7px;font-size:11px;color:var(--text-2);font-variant-numeric:tabular-nums}
+  .side-h .x{margin-left:auto;width:24px;height:24px;display:grid;place-items:center;border-radius:5px;color:var(--muted)}
+  .side-b{padding:8px;display:flex;flex-direction:column;gap:2px}
+  .pnum{height:29px;display:flex;align-items:center;padding:0 12px;border-radius:5px;font-size:12.5px;color:var(--text-2);font-variant-numeric:tabular-nums}
+  .pnum.on{background:rgba(122,162,255,.15);color:var(--accent);font-weight:650;box-shadow:inset 2px 0 0 var(--accent)}
+  .stage{flex:1;min-width:0;background:#0f1014;display:flex;flex-direction:column;align-items:center;padding:24px 0 0;overflow:hidden;position:relative}
+  .paper{width:858px;height:499px;background:#fff;box-shadow:0 12px 34px rgba(0,0,0,.5);border-radius:1px;overflow:hidden;flex:0 0 auto}
+  .paper img{display:block;width:100%;height:100%;object-fit:contain}
+  .pno{margin-top:8px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="tb">
+    <div class="brand"><div class="logo">Q</div><b>Quire</b></div>
+    <div class="tabs">
+      <div class="tab home">首页</div>
+      <div class="tab active"><span>appendix.pdf</span><div class="x">×</div></div>
+      <div class="tab"><span>week-08-notes.md</span><div class="x">×</div></div>
+      <div class="tab"><span>README.md</span><div class="x">×</div></div>
+      <div class="plus">＋</div>
+    </div>
+    <div class="drag"></div>
+    <div class="wc">—</div><div class="wc">▢</div><div class="wc">✕</div>
+  </div>
+
+  <div class="docbar">
+    <div class="iconbtn on" title="收起目录">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5.5 2.5v11"/></svg>
+    </div>
+    <div class="ident">
+      <div class="badge">PDF</div>
+      <span class="name">appendix.pdf</span>
+      <span class="sub">PDF · 6.3 KB · 5 页 · samples\appendix.pdf</span>
+    </div>
+    <div class="tools">
+      <button class="seg on">适宽</button>
+      <button class="seg">整页</button>
+      <button class="seg">100%</button>
+      <span class="sep"></span>
+      <div class="iconbtn">−</div>
+      <span class="pct">138%</span>
+      <div class="iconbtn">＋</div>
+      <span class="sep"></span>
+      <input class="pinput" value="5" aria-label="页码">
+      <span class="ptotal">/ 5</span>
+      <span class="sep"></span>
+      <button class="btn">打开</button>
+      <div class="iconbtn" title="默认应用设置">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.1"/><path d="M8 1.6v1.7M8 12.7v1.7M1.6 8h1.7M12.7 8h1.7M3.5 3.5l1.2 1.2M11.3 11.3l1.2 1.2M12.5 3.5l-1.2 1.2M4.7 11.3l-1.2 1.2"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="body">
+    <aside class="side">
+      <div class="side-h"><span>页面</span><span class="cnt">5</span><div class="x">×</div></div>
+      <div class="side-b">
+        <div class="pnum">1</div>
+        <div class="pnum">2</div>
+        <div class="pnum">3</div>
+        <div class="pnum">4</div>
+        <div class="pnum on">5</div>
+      </div>
+    </aside>
+    <main class="stage">
+      <div class="paper"><img src="assets/appendix-p5.png" alt="appendix.pdf 第 5 页"></div>
+      <div class="pno">5</div>
+    </main>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,20 @@
+PASS initial page=1 :: {"pageInput":"1","zoom":"162%"}
+PASS initial scrollTop=0 (no anchor push to page 2) :: {"scrollTop":0,"sideActive":"1"}
+PASS initial sidebar lists 5 pages with 1 active :: {"sideCount":5,"sideActive":"1"}
+PASS sidebar page 5 -> pageInput 5, active side 5 :: {"pageInput":"5","sideActive":"5"}
+PASS page 5 scrolled to bottom :: {"scrollTop":2116,"max":2115}
+PASS Ctrl+G focuses page input and selects all :: {"activeEl":"page-input","selStart":0,"selEnd":1}
+PASS type 3 + Enter jumps to page 3 :: {"pageInput":"3","sideActive":"3","scrollTop":1137}
+PASS out-of-range 99 rejected with toast, stays page 3 :: {"pageInput":"3","sideActive":"3","toast":"页码需要在 1 到 5 之间"}
+PASS 整页 fit sets zoom and fits viewport width :: {"zoom":"162%","sheetW":"1004px","scrollWidth":1062,"clientWidth":1062}
+PASS 整页 sheet height fits viewport :: {"sheetH":"527px","clientHeight":772,"zoom":"162%"}
+PASS 100% button resets zoom to 100% :: {"zoom":"100%","sheetW":"620px"}
+PASS 适宽 restores fit width :: {"zoom":"162%","sheetW":"1004px","clientWidth":1062}
+PASS zoom in button raises zoom and grows scrollHeight :: {"before":"162%","after":"178%","shBefore":2887,"shAfter":3147}
+PASS high zoom creates horizontal scroll :: {"zoom":"317%","scrollWidth":2021,"clientWidth":1062}
+PASS bottom-right corner reachable at high zoom :: {"tl":[0,0],"br":[4640.5,959],"max":[4640,959],"page5RightVisible":true,"page5BottomVisible":true}
+PASS Ctrl+0 -> 100% :: {"zoom":"100%"}
+PASS Ctrl+= -> 110% :: {"zoom":"110%"}
+PASS Ctrl+- -> back to 100% :: {"zoom":"100%"}
+READY_TO_CLOSE {"zoom":"162%","persistedZoom":"162%","page":"5","scrollTop":2116}
+SUMMARY {"total":18,"failed":0}
