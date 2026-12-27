@@ -28,3 +28,7 @@ builds/
 # 回归测试用的隔离 WebView2 数据目录（含登录态/缓存，不入库）
 verification/next-stage/wv2-*/
 verification/next-stage/logs/real-*.png
+# M1-T5 纯 Rust PDF 压测语料与报告（本地保留，不入库）
+assets/bench/samples/
+assets/bench/labels/
+assets/bench/reports/

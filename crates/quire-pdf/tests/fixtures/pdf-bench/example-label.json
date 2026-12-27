@@ -1,0 +1,20 @@
+{
+  "sampleId": "S1-001",
+  "category": "S1",
+  "expectedText": [
+    "摘要：本文研究纯 Rust PDF 阅读器的渲染与文字提取。",
+    "第一章 绪论 1.1 研究背景 纯 Rust 方案不引入 C++ 动态库。"
+  ],
+  "expectedReadingOrder": [
+    ["摘要", "关键词"],
+    ["第一章 绪论", "1.1 研究背景"]
+  ],
+  "expectedOutline": [
+    { "title": "第一章 绪论", "level": 1, "page": 0 },
+    { "title": "1.1 研究背景", "level": 2, "page": 0 },
+    { "title": "第二章 方法", "level": 1, "page": 1 }
+  ],
+  "expectedError": null,
+  "expectedErrorReason": null,
+  "notes": "这是标注格式示例（不是真实样本标注）；请复制到 assets/bench/labels/<样本文件名>.json 后按实际样本改写。"
+}
