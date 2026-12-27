@@ -18,7 +18,8 @@ pub use encoding::{DecodedText, decode_text};
 pub use error::{AppError, AppErrorPayload, ErrorCode};
 pub use ids::{DocId, Rev};
 pub use limits::{
-    MAX_BITMAP_SIDE, MIN_RENDER_SCALE, QuireLimits, fit_scale, needs_tiles, validate_scale,
+    MAX_BITMAP_SIDE, MIN_RENDER_SCALE, QuireLimits, fit_scale, fit_scale_budget, needs_tiles,
+    validate_scale,
 };
 
 /// 可识别的文档类型。

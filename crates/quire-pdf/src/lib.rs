@@ -8,6 +8,16 @@
 
 mod text;
 
+pub mod engine;
+pub mod pure_rust;
+pub mod render_pool;
+pub mod text_adapter;
+
+pub use pure_rust::PureRustPdfEngine;
+pub use render_pool::{
+    BitmapKey, BitmapLru, Priority, RenderJobContext, RenderPool, RenderPoolStats,
+};
+
 use std::sync::Arc;
 
 pub use text::{PageText, TextItem, TextRect};
@@ -147,6 +157,20 @@ const _: fn() = || {
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<PdfDoc>();
 };
+
+/// 把旧 `PdfError` 映射为 M1 统一错误（供文字层适配器与兼容层复用）。
+pub(crate) fn map_pdf_error(err: PdfError) -> quire_core::AppError {
+    match err {
+        PdfError::Encrypted => quire_core::AppError::encrypted_pdf(),
+        PdfError::Invalid => {
+            quire_core::AppError::parse_failed("不是有效的 PDF 文件，文件可能已损坏或格式不受支持")
+        }
+        PdfError::PageOutOfRange { page, total } => quire_core::AppError::invalid_argument(format!(
+            "页码超出范围：第 {page} 页（共 {total} 页）"
+        )),
+        PdfError::Encode(msg) => quire_core::AppError::io(format!("位图编码失败：{msg}")),
+    }
+}
 
 /// PDF 的页数。
 pub fn page_count(bytes: &[u8]) -> Result<usize, PdfError> {

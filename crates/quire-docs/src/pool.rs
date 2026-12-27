@@ -28,7 +28,7 @@ pub struct Snapshot {
     pub key: SnapshotKey,
     pub kind: DocumentKind,
     pub name: String,
-    pub bytes: Arc<[u8]>,
+    pub bytes: Arc<Vec<u8>>,
     /// 打开它的标签页数量。
     pub refs: AtomicUsize,
     /// 最近一次打开/访问时间（LRU）。
@@ -90,7 +90,7 @@ pub struct OpenedSnapshot {
     pub name: String,
     pub size_bytes: u64,
     /// 在途保护：持有一份字节 Arc，即使快照之后被淘汰也能读到原字节。
-    pub bytes: Arc<[u8]>,
+    pub bytes: Arc<Vec<u8>>,
     /// 是否复用了已有快照（refs 从 1 增加到 2...）。
     pub reused: bool,
 }
@@ -110,7 +110,7 @@ impl OpenedSnapshot {
 pub struct SnapshotHandle {
     pub doc_id: DocId,
     pub rev: Rev,
-    pub bytes: Arc<[u8]>,
+    pub bytes: Arc<Vec<u8>>,
 }
 
 /// 快照池统计（并入 T4 的 MemoryStats）。
@@ -199,7 +199,7 @@ impl DocSnapshotStore {
         if size > self.limits.max_file_bytes {
             return Err(AppError::file_too_large(size, self.limits.max_file_bytes));
         }
-        let bytes: Arc<[u8]> = Arc::from(bytes.into_boxed_slice());
+        let bytes: Arc<Vec<u8>> = Arc::new(bytes);
         let key = SnapshotKey {
             canonical_path: canonical_path.clone(),
             size,

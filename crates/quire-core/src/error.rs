@@ -189,6 +189,9 @@ impl AppError {
                 "docId": doc_id,
                 "rev": rev,
             })),
+            Self::RenderTimeout { timeout_ms } => Some(serde_json::json!({
+                "timeoutMs": timeout_ms,
+            })),
             _ => None,
         }
     }

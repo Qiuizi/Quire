@@ -274,6 +274,23 @@ pub fn validate_scale(scale: f32) -> Result<f32, crate::AppError> {
 /// `scale × sqrt(max_page_pixels / 目标像素)` 降低；同时保证单边不超过 65535 像素。
 /// `width_pt` / `height_pt` 应为旋转后的页面显示尺寸。
 pub fn fit_scale(width_pt: f32, height_pt: f32, scale: f32, limits: &QuireLimits) -> f32 {
+    fit_scale_budget(
+        width_pt,
+        height_pt,
+        scale,
+        limits.max_page_pixels,
+        MAX_BITMAP_SIDE,
+    )
+}
+
+/// 与 [`fit_scale`] 相同的预算逻辑，但直接接收像素上限与单边上限（供渲染池 / 引擎复用）。
+pub fn fit_scale_budget(
+    width_pt: f32,
+    height_pt: f32,
+    scale: f32,
+    max_page_pixels: u64,
+    max_bitmap_side: u32,
+) -> f32 {
     if !scale.is_finite() || scale <= 0.0 {
         return scale;
     }
@@ -282,16 +299,17 @@ pub fn fit_scale(width_pt: f32, height_pt: f32, scale: f32, limits: &QuireLimits
     if w <= 0.0 || h <= 0.0 {
         return scale;
     }
+    let max_side = max_bitmap_side.max(1) as f64;
     let mut eff = scale as f64;
 
-    // 单边 65535 上限（hayro 内部 u16），留极小余量防止 ceil 进位。
-    let max_side_scale = (MAX_BITMAP_SIDE as f64 / w).min(MAX_BITMAP_SIDE as f64 / h);
+    // 单边上限（hayro 内部 u16，默认 65535），留极小余量防止 ceil 进位。
+    let max_side_scale = (max_side / w).min(max_side / h);
     if eff > max_side_scale {
         eff = max_side_scale * (1.0 - 1e-6);
     }
 
     let pixels = (w * eff).ceil() * (h * eff).ceil();
-    let limit = limits.max_page_pixels.max(1) as f64;
+    let limit = max_page_pixels.max(1) as f64;
     if pixels > limit {
         eff *= (limit / pixels).sqrt();
         // ceil 进位可能让结果略超上限，逐次微调直到严格满足预算。
@@ -303,11 +321,26 @@ pub fn fit_scale(width_pt: f32, height_pt: f32, scale: f32, limits: &QuireLimits
     }
 
     // 降采样后再次检查单边（极端长边页面）。
-    if (w * eff).ceil() > MAX_BITMAP_SIDE as f64 || (h * eff).ceil() > MAX_BITMAP_SIDE as f64 {
-        let side = (MAX_BITMAP_SIDE as f64 / w).min(MAX_BITMAP_SIDE as f64 / h);
+    if (w * eff).ceil() > max_side || (h * eff).ceil() > max_side {
+        let side = (max_side / w).min(max_side / h);
         eff = eff.min(side * (1.0 - 1e-6));
     }
-    eff as f32
+
+    // 以 f32 精度复核：ceil 进位与 f64→f32 舍入都可能让结果略超预算，逐步微调到严格满足。
+    let pixel_limit = max_page_pixels.max(1);
+    let side_limit = max_bitmap_side.max(1) as u64;
+    let mut eff32 = eff as f32;
+    let mut guard = 0u32;
+    while guard < 100_000 {
+        let pw = (w * eff32 as f64).ceil() as u64;
+        let ph = (h * eff32 as f64).ceil() as u64;
+        if pw.saturating_mul(ph) <= pixel_limit && pw <= side_limit && ph <= side_limit {
+            break;
+        }
+        eff32 = (eff32 as f64 * (1.0 - 1e-6)) as f32;
+        guard += 1;
+    }
+    eff32
 }
 
 /// 降低缩放后仍不适合单页位图（需要走瓦片）的极大页面。
