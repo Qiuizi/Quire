@@ -18,7 +18,7 @@ export default function ContextToolbar({
 
   let content;
   if (!tabId) {
-    content = <LibraryToolbar onOpenSettings={onOpenSettings} />;
+    content = <LibraryToolbar />;
   } else if (!rec || rec.status === "opening" || !adapter) {
     content = <span className="wb-tb-title">{rec?.name ?? ""}</span>;
   } else {

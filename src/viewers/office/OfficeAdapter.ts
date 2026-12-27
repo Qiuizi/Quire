@@ -56,7 +56,9 @@ export class OfficeAdapter implements AdapterRuntime {
 
   async open(): Promise<void> {
     if (this.closed) return;
-    this.setStatus({ state: "opening" });
+    // open_document 已完成基础元信息读取（handle.meta 随句柄返回）；立即置为 ready，
+    // 让 CanvasHost 挂载视图，由视图内部自管排版 loading 与 markPresented/markFailed，避免互相死等。
+    this.setStatus({ state: "ready" });
   }
 
   markPresented(): void {

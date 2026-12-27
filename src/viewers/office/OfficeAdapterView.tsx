@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import { useCurrentAdapter } from "../AdapterContext";
 import type { OfficeAdapter } from "./OfficeAdapter";
 import { toLegacyOfficeDoc } from "./legacyDoc";
@@ -19,12 +19,13 @@ export default function OfficeAdapterView({ tabId }: { tabId: string }) {
   }, [adapter]);
 
   const handle = adapter.handle;
-  const legacyDoc = toLegacyOfficeDoc(handle);
+  // 固定 legacyDoc 引用：adapter 内部状态通知触发的重渲染不应重排文档。
+  const legacyDoc = useMemo(() => toLegacyOfficeDoc(handle), [handle]);
   const loadBytes = (signal?: AbortSignal): Promise<ArrayBuffer> =>
     fetchRawBytes(handle.rawUrl, handle.docId, signal);
 
   return (
-    <div className="office-canvas">
+    <div className="office-adapter-wrap">
       {notice ? (
         <div className="flow-notice" role="status">
           <span>{notice}</span>

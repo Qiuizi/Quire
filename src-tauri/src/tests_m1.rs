@@ -175,6 +175,17 @@ fn parse_asset_path_accepts_page_tile_and_raw_urls() {
     assert_eq!(page.rotation, Rotation::R90);
     assert_eq!(page.generation, 12);
     assert_eq!(page.format, BitmapFormat::Rgba);
+    assert_eq!(page.tab_id, None);
+
+    let route = protocol::parse_asset_path(
+        "/pdf/7/3/page/0",
+        Some("scale=1&rot=0&gen=4&fmt=png&tab=tab-abc_123"),
+    )
+    .unwrap();
+    let AssetRoute::Page(page) = route else {
+        panic!("应解析为带 tab 的页面路由");
+    };
+    assert_eq!(page.tab_id.as_deref(), Some("tab-abc_123"));
 
     // macOS / Linux 逻辑形式：quire-asset://localhost/...，缺省 query 用默认值
     let route = protocol::parse_asset_path("/pdf/7/3/page/2", None).unwrap();
@@ -236,6 +247,9 @@ fn parse_asset_path_rejects_invalid_inputs() {
     assert_invalid_path("/pdf/1/1/page/0", Some("fmt=webp"));
     assert_invalid_path("/pdf/1/1/page/0", Some("gen=-1"));
     assert_invalid_path("/pdf/1/1/page/0", Some("gen=abc"));
+    assert_invalid_path("/pdf/1/1/page/0", Some("tab="));
+    assert_invalid_path("/pdf/1/1/page/0", Some("tab=../escape"));
+    assert_invalid_path("/pdf/1/1/page/0", Some("tab=tab%2F1"));
     assert_invalid_path("/pdf/1/1/page/0/tile/0/0", Some("scale=4&rot=0&gen=1&fmt=rgba"));
     assert_invalid_path("/pdf/1/1/page/0/tile/0/0", Some("scale=4&tile=0&rot=0&gen=1&fmt=rgba"));
     assert_invalid_path("/pdf/1/1/page/0/tile/x/0", Some("scale=4&tile=512&rot=0&gen=1&fmt=rgba"));
@@ -379,7 +393,7 @@ fn raw_protocol_range_cors_and_cache_headers() {
         assert_error_body(&resp, ErrorCode::InvalidArgument);
     }
 
-    // CORS：三种允许 Origin 回显 + Vary: Origin；未知 Origin 不回显
+    // CORS：允许 Origin 逐个回显 + Vary: Origin；未知 Origin 不回显
     for origin in ALLOWED_ORIGINS {
         let resp = get_asset(&ctx, &raw_path, None, Some(origin), None);
         assert_eq!(resp.status, 200);
@@ -563,6 +577,83 @@ fn page_protocol_renders_rgba_png_and_tiles() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn page_protocol_tab_key_cors_and_delayed_cancel() {
+    let ctx = default_state();
+    let dir = temp_dir("page-tab");
+    let pdf_path = write_file(&dir, "simple.pdf", &simple_pdf());
+    let doc = open_ok(&ctx, &pdf_path, "tab-real-a");
+    let base = format!("/pdf/{}/{}/page/0", doc.doc_id, doc.rev);
+
+    // 携带真实 tab 参数 + dev server Origin：正常出 PNG 并回显 CORS
+    let resp = get_asset(
+        &ctx,
+        &base,
+        Some("scale=1&rot=0&gen=5&fmt=png&tab=tab-real-a"),
+        Some("http://127.0.0.1:1420"),
+        None,
+    );
+    assert_eq!(resp.status, 200, "错误体：{}", String::from_utf8_lossy(&resp.body));
+    assert!(resp.body.starts_with(&[0x89, b'P', b'N', b'G']));
+    assert_eq!(resp.get_header("X-Quire-Generation"), Some("5"));
+    assert_eq!(
+        resp.get_header("Access-Control-Allow-Origin"),
+        Some("http://127.0.0.1:1420")
+    );
+
+    // 模拟前端先发出 gen=5 请求、随后延迟到达的 cancelRenderGeneration(5)：
+    // gen=5 新请求不被误杀，gen=4 旧请求返回 409 RENDER_CANCELLED。
+    runtime()
+        .block_on(commands_v2::cancel_render_generation_impl(
+            ctx.clone(),
+            "tab-real-a".to_string(),
+            doc.doc_id,
+            5,
+        ))
+        .expect("cancel generation");
+    let after_cancel = get_asset(
+        &ctx,
+        &base,
+        Some("scale=1.3&rot=0&gen=5&fmt=png&tab=tab-real-a"),
+        Some("http://tauri.localhost"),
+        None,
+    );
+    assert_eq!(
+        after_cancel.status, 200,
+        "同代际延迟取消不得杀掉 gen=5 新请求：{}",
+        String::from_utf8_lossy(&after_cancel.body)
+    );
+
+    let stale = get_asset(
+        &ctx,
+        &base,
+        Some("scale=1.7&rot=0&gen=4&fmt=png&tab=tab-real-a"),
+        Some("http://tauri.localhost"),
+        None,
+    );
+    assert_eq!(stale.status, 409);
+    assert_error_body(&stale, ErrorCode::RenderCancelled);
+
+    // 其它标签的取消不会波及本 tab 的视口代际
+    runtime()
+        .block_on(commands_v2::cancel_render_generation_impl(
+            ctx.clone(),
+            "tab-other".to_string(),
+            doc.doc_id,
+            99,
+        ))
+        .expect("cancel other tab");
+    let other_tab_ok = get_asset(
+        &ctx,
+        &base,
+        Some("scale=1.5&rot=0&gen=5&fmt=png&tab=tab-real-a"),
+        Some("http://tauri.localhost"),
+        None,
+    );
+    assert_eq!(other_tab_ok.status, 200, "其它 tab 的取消不得影响本 tab gen=5");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
 // ---------- 6. 取消 / 释放 ----------
 
 #[test]

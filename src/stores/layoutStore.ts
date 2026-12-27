@@ -14,7 +14,7 @@ export interface LayoutState {
 
 const DEFAULTS: LayoutState = {
   leftOpen: true,
-  rightOpen: true,
+  rightOpen: false,
   leftWidth: 240,
   rightWidth: 264,
   drawerSegment: "outline",

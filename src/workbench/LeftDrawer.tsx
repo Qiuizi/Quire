@@ -7,7 +7,8 @@ import { useTabView } from "../stores/viewerStore";
 import OutlinePanel from "./OutlinePanel";
 import ThumbnailPanel from "./ThumbnailPanel";
 import AnnotationPanel from "./AnnotationPanel";
-import { IconBookmark, IconGrid, IconOutline } from "../components/icons";
+import { IconBookmark, IconGrid, IconMoon, IconOutline, IconSettings, IconSun } from "../components/icons";
+import { useTheme } from "../stores/appearanceStore";
 
 const SEGMENTS: Array<{ id: DrawerSegment; label: string; icon: ReactNode }> = [
   { id: "outline", label: "大纲", icon: <IconOutline size={14} /> },
@@ -15,18 +16,54 @@ const SEGMENTS: Array<{ id: DrawerSegment; label: string; icon: ReactNode }> = [
   { id: "annotations", label: "批注", icon: <IconBookmark size={14} /> },
 ];
 
-export default function LeftDrawer({ tabId }: { tabId: string | null }) {
+export default function LeftDrawer({
+  tabId,
+  onOpenSettings,
+}: {
+  tabId: string | null;
+  onOpenSettings?: () => void;
+}) {
   if (tabId === null) {
     return (
       <aside className="wb-left" aria-label="书库导航">
         <LibraryNav />
+        <DrawerFooter onOpenSettings={onOpenSettings} />
       </aside>
     );
   }
-  return <DocLeftDrawer tabId={tabId} />;
+  return <DocLeftDrawer tabId={tabId} onOpenSettings={onOpenSettings} />;
 }
 
-function DocLeftDrawer({ tabId }: { tabId: string }) {
+function DrawerFooter({ onOpenSettings }: { onOpenSettings?: () => void }) {
+  const { resolved, toggle } = useTheme();
+  return (
+    <div className="wb-drawer-footer">
+      <button
+        type="button"
+        className="wb-footer-btn"
+        title={resolved === "dark" ? "切换到浅色主题" : "切换到深色主题"}
+        aria-label="切换主题"
+        onClick={toggle}
+      >
+        {resolved === "dark" ? <IconSun size={15} /> : <IconMoon size={15} />}
+      </button>
+      <span className="wb-drawer-footer-spacer" />
+      {onOpenSettings ? (
+        <button
+          type="button"
+          className="wb-footer-btn"
+          title="设置"
+          aria-label="设置"
+          onClick={onOpenSettings}
+        >
+          <IconSettings size={15} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function DocLeftDrawer({ tabId, onOpenSettings }: { tabId: string; onOpenSettings?: () => void }) {
   const ws = useWorkspace();
   const layout = useLayout();
   const seg = layout.drawerSegment;
@@ -80,6 +117,7 @@ function DocLeftDrawer({ tabId }: { tabId: string }) {
           <div className="wb-drawer-empty">切换上方标签查看大纲、缩略图或批注</div>
         )}
       </div>
+      <DrawerFooter onOpenSettings={onOpenSettings} />
       <ResizeHandle />
     </aside>
   );
@@ -87,11 +125,18 @@ function DocLeftDrawer({ tabId }: { tabId: string }) {
 
 function OutlineTab({ tabId, adapter }: { tabId: string; adapter: AdapterRuntime }) {
   const view = useTabView(tabId);
+  const [statusState, setStatusState] = useState(() => adapter.getStatus().state);
   const [state, setState] = useState<{
     items: OutlineNode[];
     warnings: string[];
     loading: boolean;
   }>({ items: [], warnings: [], loading: true });
+
+  // 订阅适配器状态：Markdown 解析完成切为 ready 后重新拉取大纲，避免首次打开拿到空目录。
+  useEffect(() => {
+    setStatusState(adapter.getStatus().state);
+    return adapter.subscribe(() => setStatusState(adapter.getStatus().state));
+  }, [adapter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -107,13 +152,13 @@ function OutlineTab({ tabId, adapter }: { tabId: string; adapter: AdapterRuntime
     return () => {
       cancelled = true;
     };
-  }, [adapter]);
+  }, [adapter, statusState]);
 
   return (
     <OutlinePanel
       items={state.items}
       warnings={state.warnings}
-      loading={state.loading}
+      loading={state.loading || statusState === "idle" || statusState === "opening"}
       pageNav={adapter.capabilities.pageNavigation}
       activePage={view.page ?? 0}
       onSelect={(node) => adapter.goToOutline(node)}

@@ -79,7 +79,12 @@ export default function CanvasHost({ tabId, visible }: { tabId: string; visible:
     >
       {tab && error ? (
         <CanvasErrorView error={error} actions={actions} />
-      ) : adapter && tab && tab.status === "open" && (status.state === "ready" || status.state === "degraded") ? (
+      ) : adapter &&
+        tab &&
+        tab.status === "open" &&
+        (status.state === "ready" ||
+          status.state === "degraded" ||
+          (status.state === "opening" && ["docx", "pptx", "xlsx"].includes(adapter.kind))) ? (
         <AdapterContext.Provider value={adapter}>
           <adapter.View tabId={tabId} />
         </AdapterContext.Provider>

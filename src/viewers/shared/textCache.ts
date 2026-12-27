@@ -40,11 +40,31 @@ export class PriorityQueue {
 
   constructor(private readonly limit: number) {}
 
-  run<T>(priority: number, task: () => Promise<T>): Promise<T> {
+  /** 排队阶段支持 signal 立即中止：已取消任务不再占用并发槽或发起网络请求。 */
+  run<T>(priority: number, task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     return new Promise<T>((resolve, reject) => {
+      let settled = false;
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        const idx = this.fifo.indexOf(entry);
+        if (idx >= 0) this.fifo.splice(idx, 1);
+        reject(new DOMException("aborted", "AbortError"));
+        this.pump();
+      };
+      const cleanup = () => {
+        signal?.removeEventListener("abort", onAbort);
+      };
       const entry = {
         priority,
         run: () => {
+          if (settled) return;
+          if (signal?.aborted) {
+            onAbort();
+            return;
+          }
+          settled = true;
+          cleanup();
           this.running += 1;
           task()
             .then(resolve, reject)
@@ -54,6 +74,11 @@ export class PriorityQueue {
             });
         },
       };
+      if (signal?.aborted) {
+        onAbort();
+        return;
+      }
+      signal?.addEventListener("abort", onAbort, { once: true });
       this.fifo.push(entry);
       this.fifo.sort((a, b) => a.priority - b.priority);
       this.pump();

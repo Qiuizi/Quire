@@ -673,6 +673,69 @@ fn render_pool_cancels_stale_and_queued_requests() {
 }
 
 #[test]
+fn render_pool_delayed_cancel_preserves_same_generation_jobs() {
+    let rt = runtime();
+    let limits = pool_limits(1);
+    let engine: Arc<dyn PdfEngine> = Arc::new(PureRustPdfEngine::new(limits.clone()));
+    let pool = RenderPool::new(engine, limits);
+    let pages = Arc::new(vec![quire_pdf::engine::PageSize {
+        width_pt: 1000.0,
+        height_pt: 1000.0,
+        rotation: 0,
+    }]);
+    let bytes = Arc::new(heavy_pdf());
+    let make_ctx = |generation: u64| RenderJobContext {
+        tab_id: "tab-delayed-same-gen".into(),
+        generation,
+        bytes: bytes.clone(),
+        pages: pages.clone(),
+        tile_key: None,
+    };
+    let mk_req = |scale: f32| {
+        let mut r = request(0, scale, Rotation::R0);
+        r.generation = 7;
+        r
+    };
+
+    // 任务 A（gen=7, scale=2.0）先占住唯一 Worker。
+    let pool_a = pool.clone();
+    let ctx_a = make_ctx(7);
+    let req_a = mk_req(2.0);
+    let task_a = std::thread::spawn(move || {
+        runtime().block_on(pool_a.render(ctx_a, req_a, Priority::Visible))
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while pool.stats().inflight_render_bytes == 0 {
+        if Instant::now() > deadline {
+            panic!("任务 A 未启动");
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+
+    // 同代际任务 B（gen=7, scale=1.5）随后入队。
+    let pool_b = pool.clone();
+    let ctx_b = make_ctx(7);
+    let req_b = mk_req(1.5);
+    let task_b = std::thread::spawn(move || {
+        runtime().block_on(pool_b.render(ctx_b, req_b, Priority::Visible))
+    });
+    std::thread::sleep(Duration::from_millis(30));
+
+    // 延迟到达的 cancel(N) 不得取消 generation == N 的在途或排队任务。
+    pool.cancel_generation("tab-delayed-same-gen", DocId(1), 7);
+
+    let res_b = task_b.join().expect("task B join");
+    assert!(res_b.is_ok(), "同代际排队任务不应被延迟取消误杀: {res_b:?}");
+    let res_a = task_a.join().expect("task A join");
+    assert!(res_a.is_ok(), "同代际在途任务不应被延迟取消误杀: {res_a:?}");
+
+    // 严格小于 N 的旧代际仍立即拒绝。
+    let stale_err = rt
+        .block_on(pool.render(make_ctx(6), mk_req(1.25), Priority::Visible))
+        .unwrap_err();
+    assert_eq!(stale_err.code(), ErrorCode::RenderCancelled);
+}
+#[test]
 fn render_pool_enforces_inflight_budget() {
     let rt = runtime();
     let mut limits = pool_limits(1);

@@ -2,7 +2,7 @@
 //!
 //! 逻辑路径（Windows 实际为 `http://quire-asset.localhost/...`，其他平台为
 //! `quire-asset://localhost/...`，解析时只看 `path` 与 `query`）：
-//! - 页面位图：`/pdf/{docId}/{rev}/page/{page}?scale=1.5&rot=0&gen=12&fmt=rgba`
+//! - 页面位图：`/pdf/{docId}/{rev}/page/{page}?scale=1.5&rot=0&gen=12&fmt=rgba&tab={tabId}`
 //! - 瓦片：`/pdf/{docId}/{rev}/page/{page}/tile/{col}/{row}?scale=4&tile=512&rot=0&gen=12&fmt=rgba`
 //! - 原始字节：`/doc/{docId}/{rev}/raw`（支持单段 Range）
 //!
@@ -18,13 +18,16 @@ use tauri::Manager;
 use crate::commands_v2::render_bitmap;
 use crate::state::{AppCtx, AppState};
 
-/// `quire-asset` 位图请求统一挂在固定资源视口上（协议 URL 不带 `tabId`）。
+/// 未显式携带 `tab` 查询参数的旧版 URL 使用的回退资源视口键；前端页面/缩略图 URL 均带真实 `tab` 参数。
 pub const ASSET_TAB_ID: &str = "__quire_asset__";
 
-pub const ALLOWED_ORIGINS: [&str; 3] = [
+pub const ALLOWED_ORIGINS: [&str; 5] = [
     "http://tauri.localhost",
     "https://tauri.localhost",
     "tauri://localhost",
+    // `npm run tauri dev` 下 WebView2 页面来源为本地 Vite dev server
+    "http://127.0.0.1:1420",
+    "http://localhost:1420",
 ];
 
 pub const EXPOSE_HEADERS: &str = "X-Quire-Width, X-Quire-Height, X-Quire-Effective-Scale, X-Quire-Pixel-Format, X-Quire-Generation, Content-Range, Accept-Ranges";
@@ -44,6 +47,8 @@ pub struct PageRoute {
     pub rotation: Rotation,
     pub generation: u64,
     pub format: BitmapFormat,
+    /// 发起请求的真实标签页 ID（用于隔离 RenderPool 视口取消账本）。
+    pub tab_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -172,6 +177,7 @@ struct QueryParams {
     generation: Option<String>,
     format: Option<String>,
     tile: Option<String>,
+    tab: Option<String>,
 }
 
 fn parse_query_pairs(query: Option<&str>) -> QueryParams {
@@ -190,10 +196,24 @@ fn parse_query_pairs(query: Option<&str>) -> QueryParams {
             "gen" => out.generation = Some(value.to_string()),
             "fmt" => out.format = Some(value.to_string()),
             "tile" => out.tile = Some(value.to_string()),
+            "tab" => out.tab = Some(value.to_string()),
             _ => {}
         }
     }
     out
+}
+
+fn parse_tab_id(value: Option<&str>) -> Result<Option<String>, AppError> {
+    let Some(raw) = value else {
+        return Ok(None);
+    };
+    if raw.is_empty()
+        || raw.len() > 96
+        || !raw.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err(invalid("tab 参数只接受 1..=96 位字母、数字、- 或 _"));
+    }
+    Ok(Some(raw.to_string()))
 }
 
 fn parse_scale(value: Option<&str>) -> Result<f32, AppError> {
@@ -261,6 +281,7 @@ pub fn parse_asset_path(path: &str, query: Option<&str>) -> Result<AssetRoute, A
             let rotation = parse_rotation(params.rot.as_deref())?;
             let generation = parse_generation(params.generation.as_deref())?;
             let format = parse_format(params.format.as_deref())?;
+            let tab_id = parse_tab_id(params.tab.as_deref())?;
             let tile = if segs.len() == 8 {
                 let col = parse_digits_u16(segs[6]).ok_or_else(|| invalid("tile col 必须是数字"))?;
                 let row = parse_digits_u16(segs[7]).ok_or_else(|| invalid("tile row 必须是数字"))?;
@@ -283,6 +304,7 @@ pub fn parse_asset_path(path: &str, query: Option<&str>) -> Result<AssetRoute, A
                 rotation,
                 generation,
                 format,
+                tab_id,
             }))
         }
         _ => Err(invalid("无法识别的资源路径")),
@@ -463,10 +485,11 @@ async fn handle_page(ctx: &AppCtx, route: PageRoute) -> Result<AssetResponse, Ap
         format: route.format,
         generation: route.generation,
     };
+    let view_tab = route.tab_id.as_deref().unwrap_or(ASSET_TAB_ID);
     let bitmap = render_bitmap(
         ctx,
         &snap,
-        ASSET_TAB_ID,
+        view_tab,
         request,
         route.generation,
         route.tile,
@@ -525,7 +548,7 @@ pub async fn handle_asset(ctx: AppCtx, req: AssetRequest) -> AssetResponse {
     if req.method.eq_ignore_ascii_case("OPTIONS") {
         let mut resp = AssetResponse::new(204)
             .header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
-            .header("Access-Control-Allow-Headers", "Range")
+            .header("Access-Control-Allow-Headers", "Range, Content-Type, Accept")
             .header("Access-Control-Max-Age", "600")
             .header("Cache-Control", NO_STORE_CACHE);
         apply_cors(&mut resp, origin);

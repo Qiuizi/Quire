@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   useTheme,
   useAppearance,
@@ -45,11 +45,12 @@ const THEME_OPTIONS: Array<{
 export default function Settings({ onClose }: Props) {
   const { pref, resolved, setPref } = useTheme();
   const prefs = useAppearance();
+  const [wizardOpen, setWizardOpen] = useState(false);
 
-  // Esc 关闭设置页；组合期间（IME）不拦截
+  // Esc 关闭设置页；组合期间（IME）不拦截；初始引导浮层打开时 Esc 仅退出引导，不连带关闭设置页
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
+      if (e.isComposing || wizardOpen) return;
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
@@ -57,7 +58,7 @@ export default function Settings({ onClose }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, wizardOpen]);
 
   const changeFontSize = (delta: number) => {
     const next = Math.min(
@@ -186,11 +187,25 @@ export default function Settings({ onClose }: Props) {
           默认打开方式
         </h2>
         <p className="settings-sub">
-          首次引导不再自动弹出；需要把常用类型登记或设为默认打开方式时，在这里完成。Quire
-          只读、不改原件，登记操作只在你明确点击时发生。
+          需要把常用类型设为 Windows 默认打开方式时，可重新运行初始引导。Quire
+          只读、不改原件，只有在你确认时才会写入系统登记。
         </p>
-        <Onboarding embedded onFinish={() => onClose()} onSkip={() => onClose()} />
+        <div className="settings-ob-actions">
+          <button type="button" className="btn btn-primary" onClick={() => setWizardOpen(true)}>
+            重新运行初始引导
+          </button>
+        </div>
       </section>
+
+      {wizardOpen ? (
+        <Onboarding
+          onFinish={() => {
+            setWizardOpen(false);
+            onClose();
+          }}
+          onSkip={() => setWizardOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

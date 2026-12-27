@@ -93,6 +93,11 @@ export class PdfAdapter implements AdapterRuntime {
     this._handle = handle;
     this.pdf = pdfMetaOf(handle.meta);
     this.annStore = new LocalAnnotationStore(handle.path);
+    // 初始 generation 与全局计数器/标签视图对齐，且保持单调递增，绝不回退到小于后端视口账本的值。
+    this.currentGen = Math.max(generations.current(handle.tabId), getTab(handle.tabId).generation || 0);
+    if (getTab(handle.tabId).generation !== this.currentGen) {
+      viewerStore.patch(handle.tabId, { generation: this.currentGen });
+    }
   }
 
   get handle(): DocumentHandle {
@@ -101,6 +106,10 @@ export class PdfAdapter implements AdapterRuntime {
 
   getVersion(): number {
     return this.version;
+  }
+
+  getGeneration(): number {
+    return this.currentGen;
   }
 
   get isPreview(): boolean {
@@ -214,6 +223,8 @@ export class PdfAdapter implements AdapterRuntime {
     const h = this._handle;
     this.currentGen = generations.bump(h.tabId, h.docId, immediate);
     this.abortControllers();
+    // 旧代际的 in-flight 条目不再对新代际可见（键含 gen），同时立即清空避免误复用。
+    this.inflight.clear();
     viewerStore.patch(h.tabId, { generation: this.currentGen });
     this.notify();
     return this.currentGen;
@@ -234,23 +245,32 @@ export class PdfAdapter implements AdapterRuntime {
     rot: 0 | 90 | 180 | 270,
     gen: number,
     visible: boolean,
+    signal?: AbortSignal,
   ): Promise<LoadedBitmap> {
     const count = this.pageCount();
     if (!Number.isInteger(page) || page < 0 || page >= count) throw makeError("INVALID_ARGUMENT", "页码越界");
     if (!Number.isFinite(scale) || scale <= 0) throw makeError("INVALID_ARGUMENT", "scale 非法");
     if (![0, 90, 180, 270].includes(rot)) throw makeError("INVALID_ARGUMENT", "旋转角非法");
+    if (signal?.aborted || this.closed || gen < this.currentGen) {
+      throw makeError("RENDER_CANCELLED", "stale generation");
+    }
     const key = this.pageKey(page, scale, rot);
     const hit = bitmapCache.get(key);
     if (hit) return { image: hit.image, width: hit.width, height: hit.height };
-    if (gen < this.currentGen) throw makeError("RENDER_CANCELLED", "stale generation");
-    const existing = this.inflight.get(key);
+    // in-flight 按 gen 隔离：新代际绝不复用将被旧取消杀掉的 Promise。
+    const flightKey = `${key}@${gen}`;
+    const existing = this.inflight.get(flightKey);
     if (existing) return existing;
     const p = this.pageQueue
-      .run(visible ? 0 : 1, () => this.fetchPageBitmap(key, page, scale, rot, gen))
+      .run(visible ? 0 : 1, () => {
+        // 出队真正发起 fetch 前再检查一次 generation，排队期间过期的任务直接取消、不占用网络。
+        if (this.closed || gen < this.currentGen) throw makeError("RENDER_CANCELLED", "stale before fetch");
+        return this.fetchPageBitmap(key, page, scale, rot, gen);
+      })
       .finally(() => {
-        if (this.inflight.get(key) === p) this.inflight.delete(key);
+        if (this.inflight.get(flightKey) === p) this.inflight.delete(flightKey);
       });
-    this.inflight.set(key, p);
+    this.inflight.set(flightKey, p);
     return p;
   }
 
@@ -264,7 +284,7 @@ export class PdfAdapter implements AdapterRuntime {
     const ctrl = new AbortController();
     this.ctrls.add(ctrl);
     const h = this._handle;
-    const url = pdfPageUrl({ docId: h.docId, rev: h.rev, page, scale, rot, gen, fmt: "png" });
+    const url = pdfPageUrl({ docId: h.docId, rev: h.rev, page, scale, rot, gen, fmt: "png", tab: h.tabId });
     try {
       if (this.isPreview) throw makeError("UNSUPPORTED_FORMAT", "浏览器预览不渲染 PDF 位图");
       const res: BitmapFetchResult = await fetchPageBitmap(url, ctrl.signal, "png");
@@ -347,14 +367,10 @@ export class PdfAdapter implements AdapterRuntime {
   async thumbnail(req: ThumbnailRequest): Promise<ThumbnailResult> {
     const page = clampPage(req.index, this.pageCount());
     const size = this.pageSize(page);
-    const key = `thumb:${this._handle.docId}:${this._handle.rev}:${page}:${round2(req.cssWidth)}:${round2(req.dpr)}`;
-    const releaseFor = (keyName: string, image: ImageBitmap) => () => {
-      const cur = bitmapCache.peek(keyName);
-      if (cur && cur.image === image) bitmapCache.release(keyName);
-      else {
-        try { image.close(); } catch { /* ignore */ }
-      }
-    };
+    const h0 = this._handle;
+    const key = `thumb:${h0.tabId}:${h0.docId}:${h0.rev}:${page}:${round2(req.cssWidth)}:${round2(req.dpr)}`;
+    // ImageBitmap 的生命周期由 bitmapCache LRU / releaseTab 统一管理；单个 ThumbItem 卸载不应关闭仍被缓存的位图。
+    const releaseFor = (_keyName: string, _image: ImageBitmap) => () => undefined;
     const cached = bitmapCache.get(key);
     if (cached) {
       return {
@@ -370,11 +386,13 @@ export class PdfAdapter implements AdapterRuntime {
     const h = this._handle;
     const gen = req.generation;
     const res = await this.pageQueue.run(2, async () => {
-      if (req.signal?.aborted) throw makeError("RENDER_CANCELLED", "aborted");
-      const url = pdfPageUrl({ docId: h.docId, rev: h.rev, page, scale, rot: 0, gen, fmt: "png" });
+      if (req.signal?.aborted || this.closed || gen < this.currentGen) {
+        throw makeError("RENDER_CANCELLED", "aborted");
+      }
+      const url = pdfPageUrl({ docId: h.docId, rev: h.rev, page, scale, rot: 0, gen, fmt: "png", tab: h.tabId });
       try {
         const out = await fetchPageBitmap(url, req.signal, "png");
-        if (req.signal?.aborted || gen < this.currentGen) {
+        if (req.signal?.aborted || this.closed || gen < this.currentGen) {
           try { out.image.close(); } catch { /* ignore */ }
           throw makeError("RENDER_CANCELLED", "aborted");
         }
@@ -382,7 +400,7 @@ export class PdfAdapter implements AdapterRuntime {
       } catch (e) {
         throw toAppError(e);
       }
-    });
+    }, req.signal);
     bitmapCache.put(key, res.image, res.width, res.height, gen, {
       tabId: h.tabId,
       docId: h.docId,

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { AppErrorPayload, PageTextLayer } from "../../services/contract";
-import { toAppError } from "../../services/errors";
+import { makeError, toAppError } from "../../services/errors";
 import { IconAlert } from "../../components/icons";
 import type { Annotation } from "../adapter";
-import { useTabView } from "../../stores/viewerStore";
+import { getTab, patchTab, useTabView } from "../../stores/viewerStore";
 import type { PdfAdapter } from "./PdfAdapter";
 import PdfTextLayer, { PdfCopyPageButton } from "./PdfTextLayer";
 import { hitsOnPage } from "./pdfSearch";
@@ -66,33 +66,59 @@ export default function PdfPage({
   useEffect(() => {
     if (adapter.isPreview) return;
     let cancelled = false;
+    let retryTimer = 0;
     const ctrl = new AbortController();
+    const scheduleRetry = (delayMs: number) => {
+      window.clearTimeout(retryTimer);
+      retryTimer = window.setTimeout(() => {
+        if (!cancelled && !ctrl.signal.aborted) setRetryTick((n) => n + 1);
+      }, delayMs);
+    };
     setState((prev) => (prev === "error" ? "loading" : prev));
     adapter
-      .loadPageBitmap(page, bitmapScale, rotation, generation, visibleRef.current)
+      .loadPageBitmap(page, bitmapScale, rotation, generation, visibleRef.current, ctrl.signal)
       .then((res) => {
         if (cancelled || ctrl.signal.aborted) return;
         const canvas = canvasRef.current;
         if (!canvas) return;
-        if (canvas.width !== res.width || canvas.height !== res.height) {
-          canvas.width = res.width;
-          canvas.height = res.height;
+        try {
+          if (canvas.width !== res.width || canvas.height !== res.height) {
+            canvas.width = res.width;
+            canvas.height = res.height;
+          }
+          const ctx = canvas.getContext("2d");
+          if (ctx) ctx.drawImage(res.image, 0, 0);
+        } catch {
+          throw makeError("IO_ERROR", "页面位图绘制失败，请点击重试");
         }
-        const ctx = canvas.getContext("2d");
-        if (ctx) ctx.drawImage(res.image, 0, 0);
         setError(null);
         setState("ready");
         autoRetryRef.current = 0;
       })
       .catch((e) => {
-        if (cancelled) return;
+        // 只有当前 effect 自己已作废（依赖变化或卸载）才忽略；否则绝不静默停在 spinner。
+        if (cancelled || ctrl.signal.aborted) return;
         const err = toAppError(e);
-        if (err.code === "RENDER_CANCELLED") return;
+        if (err.code === "RENDER_CANCELLED") {
+          // 取消后若存在更新 generation 必须重新发起渲染。
+          if (adapter.getGeneration() > generation) {
+            const targetGen = adapter.getGeneration();
+            if (getTab(tabId).generation !== targetGen) patchTab(tabId, { generation: targetGen });
+            scheduleRetry(60);
+            return;
+          }
+          if (autoRetryRef.current < 3) {
+            autoRetryRef.current += 1;
+            scheduleRetry(120 * autoRetryRef.current);
+            return;
+          }
+          setError(makeError("RENDER_CANCELLED", "渲染请求多次被中断，请点击重试恢复显示"));
+          setState("error");
+          return;
+        }
         if (err.code === "RENDER_TIMEOUT" && visibleRef.current && autoRetryRef.current < 1) {
           autoRetryRef.current += 1;
-          window.setTimeout(() => {
-            if (!cancelled) setRetryTick((n) => n + 1);
-          }, 250);
+          scheduleRetry(250);
           return;
         }
         if (err.code === "SNAPSHOT_GONE") {
@@ -112,6 +138,7 @@ export default function PdfPage({
       });
     return () => {
       cancelled = true;
+      window.clearTimeout(retryTimer);
       ctrl.abort();
     };
   }, [adapter, page, bitmapScale, rotation, generation, retryTick, tabId]);
@@ -222,7 +249,15 @@ function PageError({
     desc = "内存紧张，请关闭部分标签后重试。";
   } else if (error.code === "INVALID_ARGUMENT") {
     title = "请求参数有误，请重试";
-    desc = "";
+    desc = error.message || "";
+  } else if (error.code === "IO_ERROR") {
+    title = "页面位图加载失败";
+    desc = error.message || "无法通过 quire-asset 协议读取页面图像，请重试。";
+  } else if (error.code === "RENDER_CANCELLED") {
+    title = "页面渲染被中断";
+    desc = error.message || "渲染请求被取消，请点击重试恢复显示。";
+  } else if (error.message) {
+    desc = error.message;
   }
   return (
     <div className="pdf-page-error" role="alert">

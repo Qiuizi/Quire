@@ -1,14 +1,12 @@
+import { useEffect, useRef } from "react";
 import {
+  IconChevronDown,
   IconClose,
   IconGrid,
   IconList,
-  IconOpenFile,
   IconSearch,
-  IconSettings,
-  IconSidebar,
 } from "../../components/icons";
 import { pickFiles } from "../../services/system";
-import { toggleLeft, useLayout } from "../../stores/layoutStore";
 import {
   setLibraryQuery,
   setLibrarySort,
@@ -17,11 +15,23 @@ import {
   type LibrarySort,
 } from "../../stores/libraryStore";
 import { openPath } from "../../stores/workspaceStore";
-import { ToolbarBtn, ToolbarSep } from "./ToolbarBits";
 
-export default function LibraryToolbar({ onOpenSettings }: { onOpenSettings: () => void }) {
-  const layout = useLayout();
+export default function LibraryToolbar() {
   const lib = useLibrary();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const openFiles = async () => {
     const paths = await pickFiles();
@@ -30,17 +40,10 @@ export default function LibraryToolbar({ onOpenSettings }: { onOpenSettings: () 
 
   return (
     <>
-      <ToolbarBtn
-        active={layout.leftOpen}
-        title={layout.leftOpen ? "收起导航" : "展开导航"}
-        onClick={toggleLeft}
-      >
-        <IconSidebar size={15} />
-      </ToolbarBtn>
-      <span className="wb-tb-title">书库</span>
       <div className="wb-lib-search">
         <IconSearch size={14} />
         <input
+          ref={inputRef}
           className="wb-lib-search-input"
           placeholder="搜索文档名称或文件夹…"
           value={lib.query}
@@ -50,42 +53,53 @@ export default function LibraryToolbar({ onOpenSettings }: { onOpenSettings: () 
           <button type="button" className="wb-lib-search-clear" aria-label="清除搜索" onClick={() => setLibraryQuery("")}>
             <IconClose size={11} />
           </button>
-        ) : null}
+        ) : (
+          <kbd className="wb-lib-kbd" aria-hidden="true">Ctrl K</kbd>
+        )}
       </div>
+
+      <span className="wb-lib-sort-wrap">
+        <select
+          className="wb-lib-sort"
+          aria-label="排序方式"
+          value={lib.sort}
+          onChange={(e) => setLibrarySort(e.target.value as LibrarySort)}
+        >
+          <option value="recent">按最近打开</option>
+          <option value="name">按名称</option>
+          <option value="kind">按格式</option>
+        </select>
+        <span className="wb-lib-sort-caret" aria-hidden="true"><IconChevronDown size={13} /></span>
+      </span>
+
+      <div className="wb-seg-pill" role="group" aria-label="书库视图切换">
+        <button
+          type="button"
+          className={lib.viewMode === "grid" ? "is-active" : ""}
+          aria-pressed={lib.viewMode === "grid"}
+          title="网格视图"
+          onClick={() => setLibraryViewMode("grid")}
+        >
+          <IconGrid size={13} />
+          <span>网格</span>
+        </button>
+        <button
+          type="button"
+          className={lib.viewMode === "list" ? "is-active" : ""}
+          aria-pressed={lib.viewMode === "list"}
+          title="列表视图"
+          onClick={() => setLibraryViewMode("list")}
+        >
+          <IconList size={13} />
+          <span>列表</span>
+        </button>
+      </div>
+
       <div className="wb-tb-spacer" />
-      <ToolbarBtn
-        active={lib.viewMode === "grid"}
-        title="网格视图"
-        onClick={() => setLibraryViewMode("grid")}
-      >
-        <IconGrid size={15} />
-      </ToolbarBtn>
-      <ToolbarBtn
-        active={lib.viewMode === "list"}
-        title="列表视图"
-        onClick={() => setLibraryViewMode("list")}
-      >
-        <IconList size={15} />
-      </ToolbarBtn>
-      <ToolbarSep />
-      <select
-        className="wb-lib-sort"
-        aria-label="排序方式"
-        value={lib.sort}
-        onChange={(e) => setLibrarySort(e.target.value as LibrarySort)}
-      >
-        <option value="recent">按最近打开</option>
-        <option value="name">按名称</option>
-        <option value="kind">按格式</option>
-      </select>
-      <ToolbarSep />
-      <button type="button" className="wb-tb-primary" title="打开文件" onClick={() => void openFiles()}>
-        <IconOpenFile size={15} />
-        <span>打开</span>
+
+      <button type="button" className="wb-tb-primary wb-lib-open-btn" title="打开文件" onClick={() => void openFiles()}>
+        <span>+ 打开文件</span>
       </button>
-      <ToolbarBtn title="设置" onClick={onOpenSettings}>
-        <IconSettings size={15} />
-      </ToolbarBtn>
     </>
   );
 }

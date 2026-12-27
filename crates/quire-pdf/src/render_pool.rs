@@ -359,14 +359,15 @@ impl PoolInner {
         found
     }
 
-    /// 取消某视图所有仍在排队的任务（立即丢弃，不等待 Worker）。
-    fn remove_queued_for_viewport(&self, viewport: &Arc<ViewportState>) -> Vec<QueuedJob> {
+    /// 取消某视图 generation < min_generation 的排队任务（立即丢弃，不等待 Worker）；
+    /// `>= min_generation` 的新代际任务必须保留，避免延迟到达的取消误杀刚发出的请求。
+    fn remove_queued_for_viewport(&self, viewport: &Arc<ViewportState>, min_generation: u64) -> Vec<QueuedJob> {
         let mut heap = self.queue.lock().unwrap_or_else(|e| e.into_inner());
         let vec = std::mem::take(&mut *heap).into_vec();
         let mut removed = Vec::new();
         let mut kept = Vec::with_capacity(vec.len());
         for job in vec {
-            if Arc::ptr_eq(&job.viewport, viewport) {
+            if Arc::ptr_eq(&job.viewport, viewport) && job.generation < min_generation {
                 removed.push(job);
             } else {
                 kept.push(job);
@@ -548,19 +549,17 @@ impl RenderPool {
             .unwrap_or(0)
     }
 
-    /// 提升 generation 到 `max(current, generation)`，并取消旧令牌（排队任务丢弃、在途任务在帧边界终止）。
+    /// 提升最小有效 generation 到 `max(current, generation)`，只取消 `generation` 严格更小的任务。
+    /// 不取消共享 token：帧边界与出队处的 `viewport.generation > job.generation` 已能精确淘汰旧代际；
+    /// 若一刀切取消共享 token 并清空全部队列，会把前端刚发出的 `gen == N` 新请求一并杀掉（409 后永久转圈）。
     pub fn cancel_generation(&self, tab_id: &str, doc_id: DocId, generation: u64) {
         let vp = self.inner.viewport(&ViewportKey::new(tab_id, doc_id));
-        let mut token = vp.cancel.lock().unwrap_or_else(|e| e.into_inner());
         let cur = vp.generation.load(Ordering::SeqCst);
         if generation > cur {
             vp.generation.store(generation, Ordering::SeqCst);
         }
-        let old = std::mem::replace(&mut *token, CancellationToken::new());
-        drop(token);
-        old.cancel();
-        // 正在排队的任务立即丢弃。
-        for job in self.inner.remove_queued_for_viewport(&vp) {
+        let min_valid = vp.generation.load(Ordering::SeqCst);
+        for job in self.inner.remove_queued_for_viewport(&vp, min_valid) {
             job.fail(AppError::render_cancelled());
         }
         self.inner.cond.notify_all();

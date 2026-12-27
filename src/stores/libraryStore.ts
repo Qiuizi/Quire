@@ -28,6 +28,7 @@ function normalize(raw: unknown): LibraryState {
   if (r.sort === "recent" || r.sort === "name" || r.sort === "kind") out.sort = r.sort;
   if (r.viewMode === "grid" || r.viewMode === "list") out.viewMode = r.viewMode;
   if (typeof r.category === "string" && r.category) out.category = r.category as LibraryCategory;
+  if (typeof r.selectedPath === "string" || r.selectedPath === null) out.selectedPath = r.selectedPath;
   return out;
 }
 

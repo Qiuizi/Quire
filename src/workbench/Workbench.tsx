@@ -13,6 +13,7 @@ import LibraryView from "../library/LibraryView";
 import Settings from "../settings/Settings";
 import { useLayout, setLeftOpen, setRightOpen } from "../stores/layoutStore";
 import { useWorkspace } from "../stores/workspaceStore";
+import { useLibrary } from "../stores/libraryStore";
 import { useTabView } from "../stores/viewerStore";
 import { useTheme } from "../stores/appearanceStore";
 import { useViewportWidth } from "./useViewportWidth";
@@ -21,6 +22,7 @@ import { useViewportWidth } from "./useViewportWidth";
 export default function Workbench() {
   const ws = useWorkspace();
   const layout = useLayout();
+  const lib = useLibrary();
   useTheme();
   const width = useViewportWidth();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -44,7 +46,8 @@ export default function Workbench() {
   const adapter = activeTab?.adapter ?? null;
   const searchOpen = !showLib && !!adapter?.capabilities.search && view.searchOpen;
   const overlayLeft = width < 1024 && layout.leftOpen;
-  const overlayRight = width < 1280 && layout.rightOpen;
+  const rightVisible = layout.rightOpen && (!showLib || Boolean(lib.selectedPath));
+  const overlayRight = width < 1280 && rightVisible;
 
   const closeOverlays = () => {
     if (overlayRight) setRightOpen(false);
@@ -61,13 +64,13 @@ export default function Workbench() {
       className="wb"
       data-view={showLib ? "library" : "reader"}
       data-left-open={layout.leftOpen ? "true" : "false"}
-      data-right-open={layout.rightOpen ? "true" : "false"}
+      data-right-open={rightVisible ? "true" : "false"}
       style={vars}
     >
       <TitleTabBar />
       <ContextToolbar tabId={activeId} onOpenSettings={() => setSettingsOpen(true)} />
       <div className="wb-body">
-        {layout.leftOpen ? <LeftDrawer tabId={showLib ? null : activeTab!.id} /> : null}
+        {layout.leftOpen ? <LeftDrawer tabId={showLib ? null : activeTab!.id} onOpenSettings={() => setSettingsOpen(true)} /> : null}
         <div className="wb-canvas">
           {showLib ? (
             <LibraryView />
@@ -79,7 +82,7 @@ export default function Workbench() {
             </div>
           )}
         </div>
-        {layout.rightOpen ? <Inspector tabId={showLib ? null : activeTab!.id} /> : null}
+        {rightVisible ? <Inspector tabId={showLib ? null : activeTab!.id} /> : null}
         {overlayLeft || overlayRight ? (
           <button type="button" className="wb-backdrop" aria-label="关闭侧栏" onClick={closeOverlays} />
         ) : null}

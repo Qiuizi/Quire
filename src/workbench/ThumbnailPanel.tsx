@@ -134,11 +134,20 @@ function ThumbItem({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [url, setUrl] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
+  const autoRetryRef = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
+    let retryTimer = 0;
     const ctrl = new AbortController();
     let releaseFn: (() => void) | null = null;
+    const scheduleRetry = (delayMs: number) => {
+      window.clearTimeout(retryTimer);
+      retryTimer = window.setTimeout(() => {
+        if (!cancelled && !ctrl.signal.aborted) setRetryTick((n) => n + 1);
+      }, delayMs);
+    };
     setState("loading");
     setUrl(null);
     limiter(() => {
@@ -173,36 +182,61 @@ function ThumbItem({
         canvas.height = ch;
         const ctx = canvas.getContext("2d");
         if (ctx) {
-          ctx.clearRect(0, 0, cw, ch);
-          const s = Math.min(cw / res.width, ch / res.height);
-          const dw = res.width * s;
-          const dh = res.height * s;
-          ctx.drawImage(res.source, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+          try {
+            ctx.clearRect(0, 0, cw, ch);
+            const s = Math.min(cw / res.width, ch / res.height);
+            const dw = res.width * s;
+            const dh = res.height * s;
+            ctx.drawImage(res.source, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+          } catch {
+            throw new Error("thumbnail draw failed");
+          }
         }
         releaseFn = res.release;
+        autoRetryRef.current = 0;
         setState("ready");
       })
       .catch((e: unknown) => {
-        if (cancelled) return;
+        if (cancelled || ctrl.signal.aborted) return;
         const code = (e as { code?: string } | null)?.code;
-        if (code === "RENDER_CANCELLED") return;
+        const name = (e as { name?: string } | null)?.name;
+        if (code === "RENDER_CANCELLED" || name === "AbortError") {
+          // 非自身卸载导致的取消：有界自动重试；仍失败则退出 loading 并给出重试入口。
+          if (autoRetryRef.current < 3) {
+            autoRetryRef.current += 1;
+            scheduleRetry(120 * autoRetryRef.current);
+            return;
+          }
+        }
         setState("error");
       });
     return () => {
       cancelled = true;
+      window.clearTimeout(retryTimer);
       ctrl.abort();
       if (releaseFn) {
         releaseFn();
         releaseFn = null;
       }
     };
-  }, [adapter, index, dpr, generation, limiter]);
+  }, [adapter, index, dpr, generation, limiter, retryTick]);
+
+  const onRetryClick = (e: { stopPropagation: () => void; preventDefault: () => void }) => {
+    e.preventDefault();
+    e.stopPropagation();
+    autoRetryRef.current = 0;
+    setRetryTick((n) => n + 1);
+  };
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       className={`thumb-item${active ? " is-active" : ""}`}
       onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && e.target === e.currentTarget) onOpen();
+      }}
       title={`第 ${index + 1} 页`}
     >
       <span className="thumb-frame">
@@ -216,9 +250,16 @@ function ThumbItem({
           />
         )}
         {state === "loading" ? <span className="thumb-loading" aria-hidden="true" /> : null}
-        {state === "error" ? <span className="thumb-error">加载失败</span> : null}
+        {state === "error" ? (
+          <span className="thumb-error" role="alert">
+            <span className="thumb-error-text">加载失败</span>
+            <button type="button" className="thumb-retry-btn" onClick={onRetryClick}>
+              重试
+            </button>
+          </span>
+        ) : null}
       </span>
       <span className="thumb-label">{index + 1}</span>
-    </button>
+    </div>
   );
 }

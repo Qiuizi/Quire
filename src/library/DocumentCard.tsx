@@ -43,7 +43,7 @@ export default function DocumentCard({
         }
       }}
     >
-      <div className="doc-card-cover">
+      <div className={`doc-card-cover${item.open ? " has-open-badge" : ""}`}>
         <Cover item={item} />
         <button
           type="button"

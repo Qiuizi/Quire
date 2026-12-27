@@ -5,9 +5,7 @@ import {
   setLibraryCategory,
   useLibrary,
 } from "../stores/libraryStore";
-import { isTauri } from "../services/system";
-import { registerPreviewText } from "../services/preview";
-import { SAMPLE_MD, SAMPLE_NAME } from "../reader/sample";
+import { pickFiles } from "../services/system";
 import { categoryLabel, useFilteredLibraryItems } from "./model";
 import LibraryGrid from "./LibraryGrid";
 import LibraryList from "./LibraryList";
@@ -23,9 +21,9 @@ export default function LibraryView() {
     selectLibraryPath(path);
     void openPath(path);
   };
-  const openDemo = () => {
-    const path = registerPreviewText(SAMPLE_NAME, SAMPLE_MD);
-    void openPath(path);
+  const openLocalFiles = async () => {
+    const paths = await pickFiles();
+    for (const p of paths) await openPath(p);
   };
 
   const isEmptyAll = items.length === 0 && lib.query.trim() === "" && lib.category !== "favorites" && lib.category !== "open";
@@ -44,18 +42,14 @@ export default function LibraryView() {
 
       {items.length === 0 ? (
         <div className="lib-empty">
-          {isEmptyAll && isTauri ? (
+          {isEmptyAll ? (
             <>
-              <IconOpenFile size={22} />
-              <div className="lib-empty-title">还没有文档</div>
-              <div className="lib-empty-desc">点击工具栏的「打开」选择本地文件，或把文件拖进窗口。Quire 只读、离线、不改原件。</div>
-            </>
-          ) : isEmptyAll ? (
-            <>
-              <IconOpenFile size={22} />
+              <div className="lib-empty-icon" aria-hidden="true"><IconOpenFile size={28} /></div>
               <div className="lib-empty-title">书库还是空的</div>
-              <div className="lib-empty-desc">浏览器预览可以直接打开示例 Markdown，检查排版、纸感与大纲。</div>
-              <button type="button" className="btn btn-primary" onClick={openDemo}>打开示例文档</button>
+              <div className="lib-empty-desc">选择本地文件，或直接拖进窗口</div>
+              <button type="button" className="btn btn-primary lib-empty-open" onClick={() => void openLocalFiles()}>
+                + 打开本地文件
+              </button>
             </>
           ) : lib.category === "favorites" ? (
             <>
