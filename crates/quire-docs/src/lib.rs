@@ -17,6 +17,11 @@ use quire_core::{DocumentInfo, DocumentKind};
 use quire_pdf::PdfDoc;
 use serde::{Deserialize, Serialize};
 
+pub mod pool;
+pub use pool::{
+    DocSnapshotStore, OpenedSnapshot, SnapshotHandle, SnapshotKey, SnapshotStats,
+};
+
 /// 同时保留的快照上限（超过后淘汰最早打开且未被释放的快照）。
 pub const DEFAULT_CAPACITY: usize = 12;
 

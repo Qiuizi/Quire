@@ -11,3 +11,4 @@ serde.workspace = true
 serde_json.workspace = true
 quire-core = { path = "../quire-core" }
 quire-pdf = { path = "../quire-pdf" }
+blake3 = "1"

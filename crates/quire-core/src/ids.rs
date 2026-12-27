@@ -3,12 +3,12 @@
 use serde::{Deserialize, Serialize};
 
 /// 进程内递增的文档快照 id。
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct DocId(pub u64);
 
 /// 同一文档 id 下的内容版本号：同一路径内容变化时递增，旧版本仍可被旧标签持有。
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Rev(pub u32);
 
