@@ -1,0 +1,152 @@
+import { useEffect, useRef, useState } from "react";
+import ErrorBoundary from "./ErrorBoundary";
+import Workbench from "../workbench/Workbench";
+import { useTheme } from "../stores/appearanceStore";
+import {
+  api,
+  isTauri,
+  onDragDropFiles,
+  onOpenFiles,
+  pickFiles,
+  registerDroppedFiles,
+} from "../services/system";
+import { activateTab, closeTab, getWorkspace, openPath } from "../stores/workspaceStore";
+import { setSearch } from "../stores/viewerStore";
+
+const ACCEPT = ".pdf,.docx,.pptx,.xlsx,.md,.markdown,.mdown,.mkd,.txt";
+
+export default function App() {
+  useTheme();
+  const [booted, setBooted] = useState(() => !isTauri);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
+
+  /* Startup: pending open queue, second-instance wake, Tauri drag-drop. */
+  useEffect(() => {
+    let disposed = false;
+    const unsubs: Array<() => void> = [];
+    if (!isTauri) return;
+    const drain = async (): Promise<void> => {
+      try {
+        const files = await api.takePendingFiles();
+        if (disposed) return;
+        if (files.length > 0) {
+          setBooted(true);
+          for (const p of files) await openPath(p);
+        }
+      } catch (e) {
+        console.warn("[quire] take pending files failed", e);
+      }
+    };
+    void (async () => {
+      unsubs.push(onOpenFiles(() => void drain()));
+      unsubs.push(
+        onDragDropFiles((paths) => {
+          dragDepth.current = 0;
+          setDragging(false);
+          for (const p of paths) void openPath(p);
+        }),
+      );
+      await drain();
+      if (!disposed) setBooted(true);
+    })();
+    return () => {
+      disposed = true;
+      unsubs.forEach((u) => u());
+    };
+  }, []);
+
+  /* Browser preview: HTML5 multi-file drag & drop. */
+  useEffect(() => {
+    if (isTauri) return;
+    const onEnter = (e: DragEvent) => {
+      e.preventDefault();
+      dragDepth.current += 1;
+      setDragging(true);
+    };
+    const onOver = (e: DragEvent) => e.preventDefault();
+    const onLeave = () => {
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (dragDepth.current === 0) setDragging(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      e.preventDefault();
+      dragDepth.current = 0;
+      setDragging(false);
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      if (files.length === 0) return;
+      const paths = registerDroppedFiles(files);
+      for (const p of paths) void openPath(p);
+    };
+    window.addEventListener("dragenter", onEnter);
+    window.addEventListener("dragover", onOver);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onEnter);
+      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, []);
+
+  /* Global shortcuts: Ctrl+O, Ctrl+W, Ctrl+Tab, Ctrl+F. */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "o") {
+        e.preventDefault();
+        void pickFiles().then(async (paths) => {
+          for (const p of paths) await openPath(p);
+        });
+      } else if (k === "w" && !e.shiftKey) {
+        e.preventDefault();
+        const ws = getWorkspace();
+        if (!ws.showLibrary && ws.activeTabId) void closeTab(ws.activeTabId);
+      } else if (k === "tab") {
+        const ws = getWorkspace();
+        if (ws.tabs.length === 0) return;
+        e.preventDefault();
+        const dir = e.shiftKey ? -1 : 1;
+        const idx = Math.max(0, ws.tabs.findIndex((t) => t.id === ws.activeTabId));
+        const next = ws.tabs[(idx + dir + ws.tabs.length) % ws.tabs.length];
+        if (next) activateTab(next.id);
+      } else if (k === "f") {
+        const ws = getWorkspace();
+        const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
+        if (tab?.adapter?.capabilities.search && !ws.showLibrary) {
+          e.preventDefault();
+          setSearch(tab.id, { searchOpen: true });
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  if (!booted) {
+    return (
+      <div className="boot-screen" role="status">
+        <span className="spinner" />
+        <span>Quire</span>
+      </div>
+    );
+  }
+
+  return (
+    <ErrorBoundary>
+      <Workbench />
+      {dragging ? (
+        <div className="drop-overlay" role="status" aria-live="polite">
+          <span>松开鼠标，用 Quire 打开这些文件</span>
+          <small>只读 · 离线 · 不改原件</small>
+        </div>
+      ) : null}
+    </ErrorBoundary>
+  );
+}
+
+export { ACCEPT };

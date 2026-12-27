@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Quire</title>
     <script>
-      // 首帧前确定有效主题：跟随系统（默认）/ 显式浅色 / 显式深色。避免浅色启动黑闪或深色启动白闪。
+      // 首帧前确定有效主题（默认浅色冷雾纸白，可显式深色或跟随系统）。避免浅色启动黑闪或深色启动白闪。
       (function () {
         try {
           var raw = localStorage.getItem("quire.preferences.v1");
-          var pref = raw ? JSON.parse(raw).theme : "system";
+          var pref = raw ? JSON.parse(raw).theme : "light";
           var dark =
             pref === "dark" ||
             (pref !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);

@@ -1,13 +1,12 @@
 import { useEffect } from "react";
-import { useTheme, type ThemePref } from "../lib/theme";
 import {
-  usePrefs,
-  updatePrefs,
+  useTheme,
+  useAppearance,
+  setAppearance,
   FONT_SIZE_MIN,
   FONT_SIZE_MAX,
-  LINE_HEIGHT_MIN,
-  LINE_HEIGHT_MAX,
-} from "../lib/prefs";
+  type ThemePref,
+} from "../stores/appearanceStore";
 import Onboarding from "../onboarding/Onboarding";
 import { IconCheck, IconMinus, IconPlus } from "../components/icons";
 
@@ -17,7 +16,7 @@ type Props = {
 
 const LINE_HEIGHTS = [
   { value: 1.5, label: "紧凑" },
-  { value: 1.8, label: "标准" },
+  { value: 1.85, label: "标准" },
   { value: 2.1, label: "宽松" },
 ] as const;
 
@@ -45,7 +44,7 @@ const THEME_OPTIONS: Array<{
  */
 export default function Settings({ onClose }: Props) {
   const { pref, resolved, setPref } = useTheme();
-  const prefs = usePrefs();
+  const prefs = useAppearance();
 
   // Esc 关闭设置页；组合期间（IME）不拦截
   useEffect(() => {
@@ -65,12 +64,11 @@ export default function Settings({ onClose }: Props) {
       FONT_SIZE_MAX,
       Math.max(FONT_SIZE_MIN, prefs.fontSize + delta),
     );
-    updatePrefs({ fontSize: next });
+    setAppearance({ fontSize: next });
   };
 
-  const lineHeightOptions = LINE_HEIGHTS.filter(
-    (l) => l.value >= LINE_HEIGHT_MIN && l.value <= LINE_HEIGHT_MAX,
-  );
+  const preferredLineHeights = LINE_HEIGHTS.filter((l) => l.value >= 1.4 && l.value <= 2.2);
+  const lineHeightOptions = preferredLineHeights;
 
   return (
     <div className="settings-view" role="dialog" aria-modal="false" aria-labelledby="settings-title">
@@ -154,7 +152,7 @@ export default function Settings({ onClose }: Props) {
                 key={l.value}
                 type="button"
                 className={prefs.lineHeight === l.value ? "active" : ""}
-                onClick={() => updatePrefs({ lineHeight: l.value })}
+                onClick={() => setAppearance({ lineHeight: l.value })}
               >
                 {l.label}
               </button>
@@ -168,14 +166,14 @@ export default function Settings({ onClose }: Props) {
             <button
               type="button"
               className={prefs.homeView === "list" ? "active" : ""}
-              onClick={() => updatePrefs({ homeView: "list" })}
+              onClick={() => setAppearance({ homeView: "list" })}
             >
               列表
             </button>
             <button
               type="button"
               className={prefs.homeView === "grid" ? "active" : ""}
-              onClick={() => updatePrefs({ homeView: "grid" })}
+              onClick={() => setAppearance({ homeView: "grid" })}
             >
               网格
             </button>

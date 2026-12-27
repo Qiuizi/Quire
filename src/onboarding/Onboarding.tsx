@@ -9,7 +9,7 @@ import {
   kindMeta,
   onDemoStatusChange,
   preview,
-} from "../platform";
+} from "../services/system";
 import TypeBadge from "../components/TypeBadge";
 import {
   IconArrowLeft,
