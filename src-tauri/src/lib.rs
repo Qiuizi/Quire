@@ -8,11 +8,18 @@
 
 mod associations;
 mod commands;
+mod commands_v2;
+mod protocol;
+mod state;
+
+#[cfg(test)]
+mod tests_m1;
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
-use quire_docs::DocumentStore;
+use quire_core::QuireLimits;
+use state::AppState;
 use tauri::{Emitter, Manager};
 
 /// 启动参数 / 二次启动传进来的待打开文件（前端取走后清空，按绝对路径去重）。
@@ -93,9 +100,9 @@ fn push_pending(app: &tauri::AppHandle, files: &[String]) -> bool {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(PendingFiles::default())
-        .manage(DocumentStore::new())
+        .manage(AppState::new(QuireLimits::load()))
         // 单实例插件必须第一个注册：第二次双击文件时把参数转给已开的窗口
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             let files = files_from_args(&argv, Some(Path::new(&cwd)));
@@ -127,12 +134,20 @@ pub fn run() {
             commands::markdown_html,
             commands::render_pdf_page,
             commands::pdf_page_text,
+            commands_v2::get_document_meta,
+            commands_v2::get_pdf_outline,
+            commands_v2::get_pdf_page_text,
+            commands_v2::cancel_render_generation,
+            commands_v2::decode_text_document,
+            commands_v2::get_memory_stats,
             commands::defaults_status,
             commands::register_associations,
             commands::open_default_apps_settings,
             commands::open_external,
             commands::take_pending_files,
-        ])
+        ]);
+    // M1-T4：注册异步二进制协议 quire-asset（页面 / 瓦片位图与 raw 原始字节）。
+    protocol::register(builder)
         .run(tauri::generate_context!())
         .expect("启动 Quire 失败");
 }

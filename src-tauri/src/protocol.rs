@@ -1,0 +1,571 @@
+//! `quire-asset` 自定义异步协议（M1-T4）。
+//!
+//! 逻辑路径（Windows 实际为 `http://quire-asset.localhost/...`，其他平台为
+//! `quire-asset://localhost/...`，解析时只看 `path` 与 `query`）：
+//! - 页面位图：`/pdf/{docId}/{rev}/page/{page}?scale=1.5&rot=0&gen=12&fmt=rgba`
+//! - 瓦片：`/pdf/{docId}/{rev}/page/{page}/tile/{col}/{row}?scale=4&tile=512&rot=0&gen=12&fmt=rgba`
+//! - 原始字节：`/doc/{docId}/{rev}/raw`（支持单段 Range）
+//!
+//! 这里把「解析 + 响应构造」做成不依赖 Tauri 运行时的纯函数/异步函数，便于离线单测；
+//! 只有 [`register`] 依赖 Tauri 的协议回调。
+
+use quire_core::{AppError, DocId, ErrorCode, Rev};
+use quire_pdf::engine::{
+    BitmapFormat, PageSize, RectPt, RenderRequest, Rotation, rotated_page_size,
+};
+use tauri::Manager;
+
+use crate::commands_v2::render_bitmap;
+use crate::state::{AppCtx, AppState};
+
+/// `quire-asset` 位图请求统一挂在固定资源视口上（协议 URL 不带 `tabId`）。
+pub const ASSET_TAB_ID: &str = "__quire_asset__";
+
+pub const ALLOWED_ORIGINS: [&str; 3] = [
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+    "tauri://localhost",
+];
+
+pub const EXPOSE_HEADERS: &str = "X-Quire-Width, X-Quire-Height, X-Quire-Effective-Scale, X-Quire-Pixel-Format, X-Quire-Generation, Content-Range, Accept-Ranges";
+
+pub const IMMUTABLE_CACHE: &str = "private, max-age=3600, immutable";
+pub const NO_STORE_CACHE: &str = "no-store";
+
+/// 解析后的页面 / 瓦片请求。
+#[derive(Debug, Clone, PartialEq)]
+pub struct PageRoute {
+    pub doc_id: u64,
+    pub rev: u32,
+    pub page: u32,
+    /// `Some((col, row, tile))` 表示瓦片。
+    pub tile: Option<(u16, u16, u16)>,
+    pub scale: f32,
+    pub rotation: Rotation,
+    pub generation: u64,
+    pub format: BitmapFormat,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum AssetRoute {
+    Page(PageRoute),
+    Raw { doc_id: u64, rev: u32 },
+}
+
+/// 协议层的请求快照（与 Tauri / http crate 解耦，方便单测）。
+#[derive(Debug, Clone)]
+pub struct AssetRequest {
+    pub method: String,
+    pub path: String,
+    pub query: Option<String>,
+    pub origin: Option<String>,
+    pub range: Option<String>,
+}
+
+impl AssetRequest {
+    #[cfg(test)]
+    pub fn new(method: &str, path: &str, query: Option<&str>, origin: Option<&str>, range: Option<&str>) -> Self {
+        Self {
+            method: method.to_string(),
+            path: path.to_string(),
+            query: query.map(str::to_string),
+            origin: origin.map(str::to_string),
+            range: range.map(str::to_string),
+        }
+    }
+
+    pub fn from_http(req: &tauri::http::Request<Vec<u8>>) -> Self {
+        let uri = req.uri();
+        let header = |name: &str| -> Option<String> {
+            req.headers()
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string)
+        };
+        Self {
+            method: req.method().as_str().to_string(),
+            path: uri.path().to_string(),
+            query: uri.query().map(str::to_string),
+            origin: header("origin"),
+            range: header("range"),
+        }
+    }
+}
+
+/// 协议响应（纯数据）。
+#[derive(Debug, Clone)]
+pub struct AssetResponse {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+impl AssetResponse {
+    pub fn new(status: u16) -> Self {
+        Self {
+            status,
+            headers: Vec::new(),
+            body: Vec::new(),
+        }
+    }
+
+    pub fn header(mut self, name: &str, value: impl Into<String>) -> Self {
+        self.headers.push((name.to_string(), value.into()));
+        self
+    }
+
+    pub fn body(mut self, body: impl Into<Vec<u8>>) -> Self {
+        self.body = body.into();
+        self
+    }
+
+    pub fn get_header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+
+    /// 转成 Tauri 实际回写的 HTTP 响应。
+    pub fn into_http(self) -> tauri::http::Response<Vec<u8>> {
+        let mut builder = tauri::http::Response::builder().status(self.status);
+        for (name, value) in self.headers {
+            builder = builder.header(name.as_str(), value.as_str());
+        }
+        builder
+            .body(self.body)
+            .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+    }
+}
+
+/* ------------------------------ 路径与查询解析 ------------------------------ */
+
+fn invalid(message: impl Into<String>) -> AppError {
+    AppError::invalid_argument(message)
+}
+
+fn parse_digits_u64(seg: &str) -> Option<u64> {
+    if seg.is_empty() || !seg.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    seg.parse::<u64>().ok()
+}
+
+fn parse_digits_u32(seg: &str) -> Option<u32> {
+    parse_digits_u64(seg).and_then(|v| u32::try_from(v).ok())
+}
+
+fn parse_digits_u16(seg: &str) -> Option<u16> {
+    parse_digits_u64(seg).and_then(|v| u16::try_from(v).ok())
+}
+
+fn parse_doc_rev(doc: &str, rev: &str) -> Result<(u64, u32), AppError> {
+    let doc_id = parse_digits_u64(doc).ok_or_else(|| invalid("docId 必须是数字"))?;
+    let rev = parse_digits_u32(rev).ok_or_else(|| invalid("rev 必须是数字"))?;
+    Ok((doc_id, rev))
+}
+
+#[derive(Default)]
+struct QueryParams {
+    scale: Option<String>,
+    rot: Option<String>,
+    generation: Option<String>,
+    format: Option<String>,
+    tile: Option<String>,
+}
+
+fn parse_query_pairs(query: Option<&str>) -> QueryParams {
+    let mut out = QueryParams::default();
+    let Some(query) = query else {
+        return out;
+    };
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        match key {
+            "scale" => out.scale = Some(value.to_string()),
+            "rot" => out.rot = Some(value.to_string()),
+            "gen" => out.generation = Some(value.to_string()),
+            "fmt" => out.format = Some(value.to_string()),
+            "tile" => out.tile = Some(value.to_string()),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn parse_scale(value: Option<&str>) -> Result<f32, AppError> {
+    let Some(raw) = value else {
+        return Ok(1.0);
+    };
+    let scale: f32 = raw
+        .parse()
+        .map_err(|_| invalid(format!("scale 不是合法数字：{raw}")))?;
+    if !scale.is_finite() || scale <= 0.0 {
+        return Err(invalid("scale 必须为正的有限数值"));
+    }
+    Ok(scale)
+}
+
+fn parse_rotation(value: Option<&str>) -> Result<Rotation, AppError> {
+    let Some(raw) = value else {
+        return Ok(Rotation::R0);
+    };
+    match raw {
+        "0" => Ok(Rotation::R0),
+        "90" => Ok(Rotation::R90),
+        "180" => Ok(Rotation::R180),
+        "270" => Ok(Rotation::R270),
+        _ => Err(invalid(format!("rot 只能是 0 / 90 / 180 / 270：{raw}"))),
+    }
+}
+
+fn parse_format(value: Option<&str>) -> Result<BitmapFormat, AppError> {
+    match value.unwrap_or("rgba") {
+        "rgba" => Ok(BitmapFormat::Rgba),
+        "png" => Ok(BitmapFormat::Png),
+        other => Err(invalid(format!("fmt 只能是 rgba 或 png：{other}"))),
+    }
+}
+
+fn parse_generation(value: Option<&str>) -> Result<u64, AppError> {
+    match value {
+        None => Ok(0),
+        Some(raw) => parse_digits_u64(raw).ok_or_else(|| invalid(format!("gen 必须是非负整数：{raw}"))),
+    }
+}
+
+/// 解析逻辑路径 + 查询串。路径只接受纯数字的 docId / rev / page / col / row，
+/// 任何非数字、`..` 或文件路径一律返回 `INVALID_ARGUMENT`（HTTP 400）。
+pub fn parse_asset_path(path: &str, query: Option<&str>) -> Result<AssetRoute, AppError> {
+    if path.contains("..") || path.contains('\\') || path.contains(':') {
+        return Err(invalid("资源路径包含非法字符"));
+    }
+    let trimmed = path.trim_start_matches('/');
+    if trimmed.is_empty() {
+        return Err(invalid("资源路径为空"));
+    }
+    let segs: Vec<&str> = trimmed.split('/').collect();
+    match segs.as_slice() {
+        ["doc", doc, rev, "raw"] => {
+            let (doc_id, rev) = parse_doc_rev(doc, rev)?;
+            Ok(AssetRoute::Raw { doc_id, rev })
+        }
+        ["pdf", doc, rev, "page", page] | ["pdf", doc, rev, "page", page, "tile", _, _] => {
+            let (doc_id, rev) = parse_doc_rev(doc, rev)?;
+            let page = parse_digits_u32(page).ok_or_else(|| invalid("page 必须是数字"))?;
+            let params = parse_query_pairs(query);
+            let scale = parse_scale(params.scale.as_deref())?;
+            let rotation = parse_rotation(params.rot.as_deref())?;
+            let generation = parse_generation(params.generation.as_deref())?;
+            let format = parse_format(params.format.as_deref())?;
+            let tile = if segs.len() == 8 {
+                let col = parse_digits_u16(segs[6]).ok_or_else(|| invalid("tile col 必须是数字"))?;
+                let row = parse_digits_u16(segs[7]).ok_or_else(|| invalid("tile row 必须是数字"))?;
+                let tile_size = params
+                    .tile
+                    .as_deref()
+                    .and_then(parse_digits_u16)
+                    .filter(|&t| t > 0)
+                    .ok_or_else(|| invalid("tile 参数必须是 1..=65535 的整数"))?;
+                Some((col, row, tile_size))
+            } else {
+                None
+            };
+            Ok(AssetRoute::Page(PageRoute {
+                doc_id,
+                rev,
+                page,
+                tile,
+                scale,
+                rotation,
+                generation,
+                format,
+            }))
+        }
+        _ => Err(invalid("无法识别的资源路径")),
+    }
+}
+
+/// 错误码 → HTTP 状态码。
+pub fn status_for_code(code: ErrorCode) -> u16 {
+    match code {
+        ErrorCode::FileTooLarge => 413,
+        ErrorCode::UnsupportedFormat | ErrorCode::ParseFailed => 422,
+        ErrorCode::RenderTimeout => 504,
+        ErrorCode::BudgetExceeded => 507,
+        ErrorCode::SnapshotGone => 404,
+        ErrorCode::RenderCancelled => 409,
+        ErrorCode::InvalidArgument | ErrorCode::EncodingError => 400,
+        ErrorCode::IoError => 500,
+    }
+}
+
+/// 协议错误响应：HTTP 状态码 + `application/problem+json` 风格的 AppError JSON。
+/// 错误响应一律 `Cache-Control: no-store`。
+pub fn error_response(err: &AppError, origin: Option<&str>) -> AssetResponse {
+    let payload = err.to_payload();
+    let body = serde_json::to_vec(&payload).unwrap_or_default();
+    let mut resp = AssetResponse::new(status_for_code(err.code()))
+        .header("Content-Type", "application/problem+json")
+        .header("Cache-Control", NO_STORE_CACHE)
+        .header("Content-Length", body.len().to_string())
+        .body(body);
+    apply_cors(&mut resp, origin);
+    resp
+}
+
+fn apply_cors(resp: &mut AssetResponse, origin: Option<&str>) {
+    if let Some(origin) = origin {
+        if ALLOWED_ORIGINS.iter().any(|allowed| *allowed == origin) {
+            resp.headers
+                .push(("Access-Control-Allow-Origin".into(), origin.into()));
+            resp.headers.push(("Vary".into(), "Origin".into()));
+        }
+    }
+    resp.headers
+        .push(("Access-Control-Expose-Headers".into(), EXPOSE_HEADERS.into()));
+}
+
+/* ------------------------------ Range 解析 ------------------------------ */
+
+/// 解析单段 `Range: bytes=...`，返回闭区间 `(start, end)`；非法/多段/越界返回 `None`。
+pub fn parse_range(header: &str, total: u64) -> Option<(u64, u64)> {
+    let raw = header.trim();
+    if raw.is_empty() || raw.contains(',') || total == 0 {
+        return None;
+    }
+    let (unit, spec) = raw.split_once('=')?;
+    if !unit.trim().eq_ignore_ascii_case("bytes") {
+        return None;
+    }
+    let spec = spec.trim();
+    let (start_part, end_part) = spec.split_once('-')?;
+    let start_part = start_part.trim();
+    let end_part = end_part.trim();
+    if start_part.is_empty() {
+        // 后缀形式 bytes=-n
+        let suffix = parse_digits_u64(end_part)?;
+        if suffix == 0 {
+            return None;
+        }
+        let start = total.saturating_sub(suffix);
+        Some((start, total - 1))
+    } else {
+        let start = parse_digits_u64(start_part)?;
+        if start >= total {
+            return None;
+        }
+        if end_part.is_empty() {
+            Some((start, total - 1))
+        } else {
+            let end = parse_digits_u64(end_part)?;
+            if end < start || end >= total {
+                return None;
+            }
+            Some((start, end))
+        }
+    }
+}
+
+fn range_not_satisfiable(total: u64) -> AssetResponse {
+    let err = AppError::invalid_argument("Range 请求不合法或超出文件范围");
+    let body = serde_json::to_vec(&err.to_payload()).unwrap_or_default();
+    AssetResponse::new(416)
+        .header("Content-Type", "application/problem+json")
+        .header("Content-Range", format!("bytes */{total}"))
+        .header("Accept-Ranges", "bytes")
+        .header("Cache-Control", NO_STORE_CACHE)
+        .header("Content-Length", body.len().to_string())
+        .body(body)
+}
+
+/* ------------------------------ 请求处理 ------------------------------ */
+
+fn format_scale(scale: f32) -> String {
+    let text = format!("{scale:.4}");
+    let trimmed = text.trim_end_matches('0').trim_end_matches('.');
+    if trimmed.is_empty() {
+        "0".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// 计算瓦片在「用户旋转后的页面坐标（pt，原点左上）」中的裁剪矩形。
+pub fn tile_clip_rect(
+    page: &PageSize,
+    rotation: Rotation,
+    col: u16,
+    row: u16,
+    tile: u16,
+    scale: f32,
+) -> Option<RectPt> {
+    if tile == 0 || !scale.is_finite() || scale <= 0.0 {
+        return None;
+    }
+    let (w_pt, h_pt) = rotated_page_size(page, rotation);
+    if !(w_pt.is_finite() && h_pt.is_finite()) || w_pt <= 0.0 || h_pt <= 0.0 {
+        return None;
+    }
+    let total_w = (w_pt as f64 * scale as f64).ceil();
+    let total_h = (h_pt as f64 * scale as f64).ceil();
+    let x0 = col as f64 * tile as f64;
+    let y0 = row as f64 * tile as f64;
+    if x0 >= total_w || y0 >= total_h {
+        return None;
+    }
+    let x1 = (x0 + tile as f64).min(total_w);
+    let y1 = (y0 + tile as f64).min(total_h);
+    let s = scale as f64;
+    // 向内收 1e-4 pt，避免 f32 向上取整把瓦片多画出 1 像素。
+    const EPS: f32 = 1e-4;
+    let w = (((x1 - x0) / s) as f32 - EPS).max(1e-5);
+    let h = (((y1 - y0) / s) as f32 - EPS).max(1e-5);
+    Some(RectPt {
+        x: (x0 / s) as f32,
+        y: (y0 / s) as f32,
+        w,
+        h,
+    })
+}
+
+async fn handle_page(ctx: &AppCtx, route: PageRoute) -> Result<AssetResponse, AppError> {
+    let snap = ctx.snapshot(route.doc_id, route.rev)?;
+    let handle = ctx.pdf_handle_for_snapshot(&snap)?;
+    if route.page >= handle.info.page_count {
+        return Err(invalid(format!(
+            "页码超出范围：{}（共 {} 页）",
+            route.page, handle.info.page_count
+        )));
+    }
+    let page_size = handle
+        .pages
+        .get(route.page as usize)
+        .copied()
+        .ok_or_else(|| invalid("页码超出范围"))?;
+    let clip = match route.tile {
+        Some((col, row, tile)) => Some(
+            tile_clip_rect(&page_size, route.rotation, col, row, tile, route.scale)
+                .ok_or_else(|| invalid("瓦片范围超出页面"))?,
+        ),
+        None => None,
+    };
+    let request = RenderRequest {
+        doc_id: DocId(route.doc_id),
+        rev: Rev(route.rev),
+        page: route.page,
+        scale: route.scale,
+        rotation: route.rotation,
+        clip_rect: clip,
+        format: route.format,
+        generation: route.generation,
+    };
+    let bitmap = render_bitmap(
+        ctx,
+        &snap,
+        ASSET_TAB_ID,
+        request,
+        route.generation,
+        route.tile,
+    )
+    .await?;
+    let content_type = match route.format {
+        BitmapFormat::Rgba => "application/octet-stream",
+        BitmapFormat::Png => "image/png",
+    };
+    let mut resp = AssetResponse::new(200)
+        .header("Content-Type", content_type)
+        .header("X-Quire-Width", bitmap.width.to_string())
+        .header("X-Quire-Height", bitmap.height.to_string())
+        .header("X-Quire-Effective-Scale", format_scale(bitmap.effective_scale))
+        .header("X-Quire-Generation", route.generation.to_string())
+        .header("Cache-Control", IMMUTABLE_CACHE)
+        .header("Content-Length", bitmap.bytes.len().to_string())
+        .body(bitmap.bytes);
+    if route.format == BitmapFormat::Rgba {
+        resp = resp.header("X-Quire-Pixel-Format", "rgba8");
+    }
+    Ok(resp)
+}
+
+fn handle_raw(ctx: &AppCtx, doc_id: u64, rev: u32, range: Option<&str>) -> Result<AssetResponse, AppError> {
+    let snap = ctx.snapshot(doc_id, rev)?;
+    let bytes: &[u8] = &snap.bytes;
+    let total = bytes.len() as u64;
+    let base = || {
+        AssetResponse::new(200)
+            .header("Content-Type", "application/octet-stream")
+            .header("Accept-Ranges", "bytes")
+    };
+    let Some(range_header) = range else {
+        return Ok(base()
+            .header("Cache-Control", IMMUTABLE_CACHE)
+            .header("Content-Length", total.to_string())
+            .body(bytes.to_vec()));
+    };
+    let Some((start, end)) = parse_range(range_header, total) else {
+        return Ok(range_not_satisfiable(total));
+    };
+    let len = end - start + 1;
+    Ok(AssetResponse::new(206)
+        .header("Content-Type", "application/octet-stream")
+        .header("Accept-Ranges", "bytes")
+        .header("Content-Range", format!("bytes {start}-{end}/{total}"))
+        .header("Content-Length", len.to_string())
+        .header("Cache-Control", IMMUTABLE_CACHE)
+        .body(bytes[start as usize..=end as usize].to_vec()))
+}
+
+/// 处理一个 `quire-asset` 请求（不依赖 Tauri 运行时）。
+pub async fn handle_asset(ctx: AppCtx, req: AssetRequest) -> AssetResponse {
+    let origin = req.origin.as_deref();
+    if req.method.eq_ignore_ascii_case("OPTIONS") {
+        let mut resp = AssetResponse::new(204)
+            .header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+            .header("Access-Control-Allow-Headers", "Range")
+            .header("Access-Control-Max-Age", "600")
+            .header("Cache-Control", NO_STORE_CACHE);
+        apply_cors(&mut resp, origin);
+        return resp;
+    }
+    let result = async {
+        if !req.method.eq_ignore_ascii_case("GET") {
+            return Err(invalid(format!("不支持的请求方法：{}", req.method)));
+        }
+        match parse_asset_path(&req.path, req.query.as_deref())? {
+            AssetRoute::Page(route) => handle_page(&ctx, route).await,
+            AssetRoute::Raw { doc_id, rev } => handle_raw(&ctx, doc_id, rev, req.range.as_deref()),
+        }
+    }
+    .await;
+    match result {
+        Ok(mut resp) => {
+            if resp.get_header("Cache-Control").is_none() {
+                let cache = if resp.status == 200 || resp.status == 206 {
+                    IMMUTABLE_CACHE
+                } else {
+                    NO_STORE_CACHE
+                };
+                resp = resp.header("Cache-Control", cache);
+            }
+            apply_cors(&mut resp, origin);
+            resp
+        }
+        Err(err) => error_response(&err, origin),
+    }
+}
+
+/// 把 `quire-asset` 异步协议挂到 Tauri Builder 上。
+pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder.register_asynchronous_uri_scheme_protocol("quire-asset", |ctx, request, responder| {
+        let app_ctx = ctx.app_handle().state::<AppState>().ctx();
+        let asset_req = AssetRequest::from_http(&request);
+        tauri::async_runtime::spawn(async move {
+            let response = handle_asset(app_ctx, asset_req).await;
+            responder.respond(response.into_http());
+        });
+    })
+}
