@@ -15,8 +15,8 @@ html[data-theme="light"] {
   --bg-strip: #edf3fe;
   --bg-elev: #ffffff;
   --bg-input: #ffffff;
-  --bg-hover: rgba(23, 75, 221, 0.06);
-  --bg-hover-strong: rgba(23, 75, 221, 0.11);
+  --bg-hover: rgba(43, 76, 126, 0.06);
+  --bg-hover-strong: rgba(43, 76, 126, 0.11);
   --bg-active: #d6e5ff;
   --bg-scrim: rgba(18, 28, 48, 0.38);
 
@@ -27,12 +27,12 @@ html[data-theme="light"] {
   --selected-text: #103bb7;
 
   /* 强调与状态 */
-  --accent: #174bdd;
-  --accent-hover: #2d5ee8;
+  --accent: var(--accent-primary);
+  --accent-hover: var(--accent-hover);
   --accent-ink: #ffffff;
-  --accent-soft: rgba(23, 75, 221, 0.09);
-  --accent-soft-2: rgba(23, 75, 221, 0.15);
-  --accent-line: rgba(23, 75, 221, 0.42);
+  --accent-soft: rgba(43, 76, 126, 0.09);
+  --accent-soft-2: rgba(43, 76, 126, 0.15);
+  --accent-line: rgba(43, 76, 126, 0.42);
   --selected: #d6e5ff;
   --danger: #c62828;
   --danger-bg: rgba(198, 40, 40, 0.09);
@@ -109,8 +109,8 @@ html[data-theme="dark"] {
   --bg-strip: #282439;
   --bg-elev: #1e1e2a;
   --bg-input: #1b1b26;
-  --bg-hover: rgba(195, 163, 255, 0.08);
-  --bg-hover-strong: rgba(195, 163, 255, 0.14);
+  --bg-hover: rgba(123, 164, 224, 0.08);
+  --bg-hover-strong: rgba(123, 164, 224, 0.14);
   --bg-active: #39304f;
   --bg-scrim: rgba(5, 5, 10, 0.55);
 
@@ -119,12 +119,12 @@ html[data-theme="dark"] {
   --text-3: #8e8ca3;
   --selected-text: #dcc8ff;
 
-  --accent: #c3a3ff;
-  --accent-hover: #d2b8ff;
+  --accent: var(--accent-primary);
+  --accent-hover: var(--accent-hover);
   --accent-ink: #201333;
-  --accent-soft: rgba(195, 163, 255, 0.1);
-  --accent-soft-2: rgba(195, 163, 255, 0.18);
-  --accent-line: rgba(195, 163, 255, 0.46);
+  --accent-soft: rgba(123, 164, 224, 0.1);
+  --accent-soft-2: rgba(123, 164, 224, 0.18);
+  --accent-line: rgba(123, 164, 224, 0.46);
   --selected: #39304f;
   --danger: #ff8a8a;
   --danger-bg: rgba(255, 122, 122, 0.12);
@@ -156,7 +156,7 @@ html[data-theme="dark"] {
   --table-line: #3a3847;
   --quote-bg: #1b1a27;
   --quote-line: #4a4263;
-  --mark-bg: rgba(195, 163, 255, 0.2);
+  --mark-bg: rgba(123, 164, 224, 0.2);
   --mark-text: inherit;
 
   --kind-md: #7ea6ff;
@@ -735,37 +735,6 @@ img {
 .side-collapse:hover {
   background: var(--bg-hover);
   color: var(--text);
-}
-
-/* 侧栏底部山湖：固定在底部，向上渐隐到透明，不拦截鼠标 */
-.sidebar-lake {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 45%;
-  min-height: 280px;
-  pointer-events: none;
-  z-index: 0;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.2) 8%, rgba(0, 0, 0, 0.62) 22%, #000 44%);
-  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.2) 8%, rgba(0, 0, 0, 0.62) 22%, #000 44%);
-}
-.sidebar-lake .lake {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center bottom;
-  display: none;
-  pointer-events: none;
-  user-select: none;
-}
-html[data-theme="light"] .sidebar-lake .lake-day {
-  display: block;
-}
-html[data-theme="dark"] .sidebar-lake .lake-night {
-  display: block;
 }
 
 .side-nav {

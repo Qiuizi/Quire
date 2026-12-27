@@ -1,7 +1,5 @@
 import Logo from "./Logo";
 import { IconChevronsLeft, IconChevronsRight } from "./icons";
-import lakeDay from "../assets/lake-day.svg";
-import lakeNight from "../assets/lake-night.svg";
 
 /**
  * 侧栏顶部品牌行：折页标志 + Quire（点按回首页）+ 折叠按钮。
@@ -44,12 +42,3 @@ export function SidebarBrand({
   );
 }
 
-/** 侧栏底部山湖背景：日间蓝湖 / 夜间紫湖（两张同构图独立本地矢量素材）。不拦截鼠标。 */
-export function LakeScene() {
-  return (
-    <div className="sidebar-lake" aria-hidden="true">
-      <img className="lake lake-day" src={lakeDay} alt="" draggable={false} />
-      <img className="lake lake-night" src={lakeNight} alt="" draggable={false} />
-    </div>
-  );
-}

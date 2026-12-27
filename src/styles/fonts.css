@@ -1,0 +1,13 @@
+/* Local font declarations live here.
+   M1 ships no full CJK font binaries (license + package size); the font stacks in tokens.css
+   fall back to locally installed Noto Sans/Serif CJK, Source Han, Microsoft YaHei UI and SimSun.
+   No online CDN is referenced, satisfying CSP font-src 'self' data:. */
+
+/* Reserved for future subset @font-face declarations, e.g.
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("../assets/fonts/SourceSerif4-subset.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+*/

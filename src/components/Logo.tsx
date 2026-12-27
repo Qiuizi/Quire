@@ -20,11 +20,11 @@ export default function Logo({
       aria-hidden="true"
     >
       {/* 左翼 / 左页 */}
-      <path fill="var(--logo-face-1, #5B8DF7)" d="M3 5.5 L14.6 9 L14.6 20.5 L3 17 Z" />
+      <path fill="var(--logo-face-1, var(--accent-primary))" d="M3 5.5 L14.6 9 L14.6 20.5 L3 17 Z" />
       {/* 中脊折面 */}
-      <path fill="var(--logo-face-2, #2563EB)" d="M14.6 9 L17.4 9 L16 23.5 L14.6 20.5 Z" />
+      <path fill="var(--logo-face-2, var(--accent-hover))" d="M14.6 9 L17.4 9 L16 23.5 L14.6 20.5 Z" />
       {/* 右翼 / 右页 */}
-      <path fill="var(--logo-face-3, #1746B8)" d="M17.4 9 L29 5.5 L29 17 L16 23.5 Z" />
+      <path fill="var(--logo-face-3, var(--accent-pressed))" d="M17.4 9 L29 5.5 L29 17 L16 23.5 Z" />
     </svg>
   );
 }

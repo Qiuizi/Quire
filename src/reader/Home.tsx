@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { LakeScene, SidebarBrand } from "../components/Sidebar";
+import { SidebarBrand } from "../components/Sidebar";
 import { HomeTitlebar } from "../components/Titlebar";
 import FileIcon from "../components/FileIcon";
 import {
@@ -506,8 +506,7 @@ export default function Home({
           </button>
         </div>
 
-        <LakeScene />
-      </aside>
+              </aside>
 
       <div className="home-main">
         <HomeTitlebar

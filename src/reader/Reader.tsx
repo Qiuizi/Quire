@@ -40,7 +40,7 @@ import {
   type OfficeLocation,
 } from "../lib/officePosition";
 import { ReaderTitlebar } from "../components/Titlebar";
-import { SidebarBrand, LakeScene } from "../components/Sidebar";
+import { SidebarBrand } from "../components/Sidebar";
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -1926,8 +1926,7 @@ export default function Reader({
               </>
             )}
           </div>
-          <LakeScene />
-        </aside>
+                  </aside>
       ) : null}
 
       <div className="main-col">
