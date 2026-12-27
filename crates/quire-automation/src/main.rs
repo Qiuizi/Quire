@@ -141,5 +141,6 @@ fn document_info(path: &Path) -> Result<DocumentInfo, String> {
         kind,
         size: meta.len(),
         pages,
+        fingerprint: None,
     })
 }

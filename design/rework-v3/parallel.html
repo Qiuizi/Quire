@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1320">
+<title>方案 C · 对照 — Quire 视觉返工 v3</title>
+<style>
+/* Quire 视觉返工 v3 · 共享基础
+   参照 Readest 阅读界面：界面退到中性灰白与细线，圆角方形图标按钮，
+   正文是唯一有分量的东西；顶栏/侧栏/底栏都只放"此刻需要的一个信息"。 */
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+[hidden]{display:none !important}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer}
+a{color:inherit}
+
+:root{
+  --surface:#FFFFFF;
+  --side:#F6F6F5;
+  --side-hover:#EFEFEE;
+  --fill:#E8E8E6;
+  --hover:#F2F2F1;
+  --ink:#1B1B1A;
+  --ink-2:#2F2F2C;
+  --muted:#6B6B68;      /* 5.3:1 on white, 4.9:1 on --side */
+  --hair:#E5E5E2;
+  --hair-2:#EFEFEC;
+  --icon:#474744;
+  --bar:#1B1B1A;
+  --tick:#B4B4B0;
+  --ui:"Segoe UI Variable Text","Segoe UI","Noto Sans SC","Microsoft YaHei UI",sans-serif;
+  --serif:"Noto Serif SC","Source Han Serif SC",serif;
+  --mono:"Cascadia Mono","Consolas",monospace;
+  --read-size:17px;
+  --read-lh:1.82;
+  --col:680px;
+}
+
+/* ── 评审外壳（截图时隐藏） ───────────────────────────── */
+body{background:#E9E9E7}
+.review-bar{max-width:1320px;margin:18px auto 11px;padding:0 4px;display:flex;align-items:center;justify-content:space-between;gap:18px;font-family:var(--ui);font-size:12.5px;line-height:1.5;color:#5C5C59}
+.review-bar strong{font-weight:650;color:#1B1B1A}
+.review-bar .review-kind{margin-left:8px;color:#6B6B68}
+.review-bar .review-note{font-size:12px;color:#6B6B68;text-align:right}
+.stage{width:1320px;height:860px;margin:0 auto 28px;position:relative;overflow:hidden;background:var(--surface);box-shadow:0 18px 60px rgba(20,20,18,.14);isolation:isolate;font-family:var(--ui);color:var(--ink);-webkit-font-smoothing:antialiased}
+.stage :focus{outline:none}
+.stage :focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:8px}
+body.shot{background:#000;overflow:hidden}
+body.shot .review-bar{display:none}
+body.shot .stage{margin:0;box-shadow:none}
+@media(max-width:1370px){body:not(.shot) .review-bar{padding:0 20px}}
+
+.app{position:absolute;inset:0;display:flex;background:var(--surface)}
+
+/* ── 图标按钮与窗口控制 ─────────────────────────────── */
+.ibtn{width:34px;height:34px;flex:none;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;color:var(--icon);transition:background .12s}
+.ibtn:hover{background:var(--hover)}
+.ibtn[aria-pressed="true"],.ibtn.on{background:var(--fill);color:var(--ink)}
+.ibtn.sm{width:30px;height:30px;border-radius:8px}
+.win-controls{display:flex;align-items:stretch;flex:none}
+.win-btn{width:44px;height:34px;display:inline-flex;align-items:center;justify-content:center;color:var(--icon)}
+.win-btn:hover{background:var(--hover)}
+
+/* ── 阅读面板：页眉 / 正文 / 页脚 / 进度条 ───────────── */
+.pane{position:relative;display:flex;flex-direction:column;min-width:0;background:var(--surface)}
+.pane-head{flex:none;height:44px;display:flex;align-items:center;gap:10px;padding:0 26px;font-size:12.5px;line-height:1.4;color:var(--muted);letter-spacing:.02em}
+.pane-head .pane-sec{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pane-head .pane-tools{margin-left:auto;display:flex;align-items:center;gap:2px}
+.pane-head .src-label{color:var(--muted)}
+.content{flex:1;min-height:0;overflow:auto;scrollbar-width:none}
+.content::-webkit-scrollbar{display:none}
+.page{width:var(--col);max-width:calc(100% - 80px);margin:0 auto;padding:32px 0 420px;font-family:var(--serif);font-size:var(--read-size);line-height:var(--read-lh);color:var(--ink);text-align:justify;text-justify:inter-ideograph}
+.pane-foot{flex:none;height:34px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 26px;font-size:12.5px;line-height:1.4;color:var(--muted)}
+.pane-foot .foot-sec{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pane-foot .foot-pos{flex:none;margin-left:auto;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.head-flush{padding-right:0}
+[data-theme="gray"]{--surface:#F2F2F1}
+[data-theme="sepia"]{--surface:#F6F1E7}
+[data-theme="grass"]{--surface:#EEF3EC}
+.pbar{position:relative;flex:none;height:3px;background:var(--hair)}
+.pbar .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--bar)}
+.pbar .tick{position:absolute;top:-4px;width:1px;height:7px;background:var(--tick)}
+
+/* ── 正文排版 ─────────────────────────────────────── */
+.page p{margin:0 0 18px}
+.doc-meta{display:flex;justify-content:center;align-items:center;gap:10px;margin:0 0 12px;font-family:var(--ui);font-size:12.5px;line-height:1.5;letter-spacing:.14em;color:var(--muted)}
+.doc-meta .meta-sep{font-style:normal;letter-spacing:0;color:#A8A8A3}
+.page h1{margin:0 0 16px;font-size:30px;line-height:1.35;font-weight:700;text-align:center;letter-spacing:.03em}
+.page .lead{margin:0 0 32px;color:var(--ink-2)}
+.sec + .sec{margin-top:46px}
+.sec-title{margin:0 0 14px;font-weight:700}
+.sec-num{display:block;margin-bottom:7px;font-family:var(--ui);font-size:12.5px;font-weight:600;letter-spacing:.16em;color:var(--muted)}
+.sec-name{display:block;font-size:22px;line-height:1.4;letter-spacing:.02em}
+.subhead{margin:30px 0 12px;font-size:18px;line-height:1.45;font-weight:700;letter-spacing:.02em}
+.figure{margin:22px 0 24px}
+.figure svg.graph{display:block;width:560px;max-width:100%;height:auto;margin:0 auto}
+.graph .g-edges path{fill:none;stroke:#8C8C88;stroke-width:1.3}
+.graph .g-node circle{fill:var(--surface);stroke:var(--ink);stroke-width:1.4}
+.graph .g-node text{font-family:var(--ui);font-size:13px;font-weight:600;fill:var(--ink);text-anchor:middle}
+.graph .g-labels text{font-family:var(--ui);font-size:13px;fill:var(--muted)}
+.table-block{margin:22px 0 26px}
+.data-table{width:100%;border-collapse:collapse;font-family:var(--ui);font-size:14px;line-height:1.6;text-align:left}
+.data-table th{padding:0 14px 8px 0;font-size:12.5px;font-weight:600;color:var(--muted);border-bottom:1px solid var(--hair);white-space:nowrap}
+.data-table td{padding:9px 14px 9px 0;border-bottom:1px solid var(--hair-2);vertical-align:top}
+.data-table tbody tr:last-child td{border-bottom:0}
+.code-block{margin:22px 0 26px;padding:16px 18px;background:#F8F8F7;border:1px solid var(--hair-2);border-radius:10px;overflow:auto;text-align:left}
+.code-block code{font-family:var(--mono);font-size:13.5px;line-height:1.7;color:var(--ink);white-space:pre}
+.tok-kw{color:#24557A;font-weight:600}
+.tok-str{color:#2E6249}
+.tok-num{color:#7A5328}
+.tok-com{color:var(--muted);font-style:italic}
+blockquote{margin:22px 0;padding:2px 0 2px 18px;border-left:2px solid #D8D8D5;color:var(--ink-2)}
+.page ol{margin:18px 0;padding-left:22px}
+.page li{margin:0 0 6px}
+
+/* ── 目录列表（侧栏与浮层共用） ─────────────────────── */
+.toc{display:flex;flex-direction:column;gap:1px}
+.toc a{display:flex;align-items:center;gap:10px;min-height:36px;padding:6px 12px;border-radius:9px;font-size:14px;line-height:1.4;color:var(--ink-2);text-decoration:none}
+.toc a:hover{background:var(--side-hover)}
+.toc a.active{background:var(--fill);color:var(--ink);font-weight:600}
+.toc .toc-num{flex:none;width:20px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.toc a.active .toc-num{color:var(--ink-2)}
+.toc .toc-root{font-weight:600;color:var(--ink)}
+.toc .toc-sub{min-height:32px;padding-left:42px;font-size:13.5px;color:var(--muted)}
+.toc .toc-sub.active{background:none;color:var(--ink);font-weight:600}
+.toc-pop .toc-head{padding:4px 12px 8px;font-size:12px;line-height:1.4;letter-spacing:.08em;color:var(--muted)}
+
+/* ── 浮层：文档菜单 / 目录 / 阅读设置 ─────────────────── */
+.pop-anchor{position:relative;display:inline-flex}
+.menu-card,.toc-pop,.set-pop{position:absolute;top:calc(100% + 8px);z-index:30;background:#fff;border:1px solid var(--hair);border-radius:12px;box-shadow:0 14px 34px rgba(20,20,18,.13),0 2px 6px rgba(20,20,18,.05)}
+.menu-card{min-width:292px;padding:6px}
+.menu-item{display:flex;align-items:center;gap:10px;width:100%;height:38px;padding:0 10px;border-radius:8px;font-size:14px;color:var(--ink);text-align:left}
+.menu-item:hover{background:var(--hover)}
+.menu-item .mi-check{flex:none;width:18px;height:18px;color:var(--ink)}
+.menu-item .mi-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu-item .mi-kbd{margin-left:auto;flex:none;font-size:12px;color:var(--muted);background:var(--side);border:1px solid var(--hair);border-radius:5px;padding:1px 6px}
+.menu-sep{height:1px;background:var(--hair);margin:6px 4px}
+.toc-pop{width:300px;padding:8px 8px 10px}
+.set-pop{width:248px;padding:14px 16px 16px}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.set-row + .set-row{margin-top:14px}
+.set-label{font-size:13px;color:var(--ink-2)}
+.stepper{display:flex;align-items:center;gap:2px}
+.stepper button{width:32px;height:30px;border-radius:8px;font-size:13px;color:var(--ink-2)}
+.stepper button:hover{background:var(--hover)}
+.stepper .val{min-width:34px;text-align:center;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.swatches{display:flex;align-items:center;gap:10px}
+.sw{width:22px;height:22px;border-radius:50%;border:1px solid rgba(20,20,18,.16)}
+.sw.on{box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--ink)}
+.sw-def{background:#FFFFFF}
+.sw-gray{background:#F2F2F1}
+.sw-sepia{background:#F6F1E7}
+.sw-grass{background:#EEF3EC}
+
+/* 方案 C · 对照
+   Readest Parallel Read：两栏是各自独立的阅读器（各自页眉、目录、设置、进度），
+   中缝分隔条可拖拽（20%–80%），也可用方向键调整。 */
+
+.app.par{flex-direction:row;--split:56%}
+.par .pane.left{flex:0 0 calc(var(--split) - 1px);--col:620px}
+.par .pane.right{flex:1;min-width:0;--col:500px}
+.par .divider{flex:none;width:1px;background:var(--hair);position:relative;cursor:col-resize;touch-action:none}
+.par .divider::before{content:"";position:absolute;left:-7px;right:-7px;top:0;bottom:0}
+.par .divider .grip{position:absolute;left:50%;top:50%;width:4px;height:36px;margin:-18px 0 0 -2px;border-radius:2px;background:#C6C6C2;transition:background .12s}
+.par .divider:hover .grip,.par .divider:focus-visible .grip{background:#8E8E8A}
+
+.par .pane-head .src-anchor{min-width:0}
+.par .pane-head .src-btn{display:inline-flex;align-items:center;gap:5px;min-width:0;height:28px;padding:0 8px;margin-left:-8px;border-radius:8px;font-size:12.5px;font-weight:500;color:var(--ink-2)}
+.par .pane-head .src-btn:hover{background:var(--hover)}
+.par .pane-head .src-btn .src-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.par .pane-head .src-btn svg.ic{flex:none;width:13px;height:13px;color:var(--muted)}
+.par .pane-head .src-tag{flex:none;color:var(--muted)}
+.par .pane-head .menu-card{left:0}
+.par .pane-head .toc-pop,.par .pane-head .set-pop{right:0}
+
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+svg.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block}
+.ibtn.sm svg.ic{width:17px;height:17px}
+.win-btn svg.ic{width:14px;height:14px;stroke-width:1.3}
+</style>
+</head>
+<body>
+<script>if(new URLSearchParams(location.search).get("shot")==="1")document.body.classList.add("shot");</script>
+<svg class="sprite" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-brand" viewBox="0 0 24 24"><path d="M12 5.4C10 3.9 7.1 3.3 4 4.1v13.4c3.1-.8 6-.2 8 1.3 2-1.5 4.9-2.1 8-1.3V4.1c-3.1-.8-6-.2-8-1.3Z"/><path d="M12 5.4v13.4"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.6 6.5h.1M4.6 12h.1M4.6 17.5h.1"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.4"/><path d="M15.6 15.6 20 20"/></symbol>
+<symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6.5 4.5h11a1 1 0 0 1 1 1V20l-6.5-4-6.5 4V5.5a1 1 0 0 1 1-1Z"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h7M15 7h5M4 12h3M11 12h9M4 17h9M17 17h3"/><circle cx="13" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="17" r="2"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4.5 19.5h4L19 9a2.1 2.1 0 0 0-3-3L5.5 16.5v3Z"/><path d="M14.5 6.5l3 3"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 16.5V21"/><path d="M8.5 3.5h7l-1 6 2.5 2.5v2h-10v-2L9.5 9.5l-1-6Z"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11.2v5.3M12 7.9v.2"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></symbol>
+<symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6.5 9.5 12 15l5.5-5.5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5.5 12h13"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"/></symbol>
+<symbol id="i-max" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.7"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M6.8 3.6h6.8L18 8v12.4H6.8Z"/><path d="M13.4 3.6V8H18"/></symbol>
+<symbol id="i-docs" viewBox="0 0 24 24"><rect x="7.6" y="3.8" width="12.2" height="14.4" rx="2"/><path d="M16.2 18.6v.6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8.6a2 2 0 0 1 2-2h1.4"/></symbol>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M3.8 8V6.6a2 2 0 0 1 2-2h4.1l1.8 2h6.5a2 2 0 0 1 2 2V9"/><path d="M4 9.5h16.2l-1.7 8.8a1.6 1.6 0 0 1-1.6 1.3H6.1a1.6 1.6 0 0 1-1.6-1.3L3 9.5Z"/></symbol>
+<symbol id="i-panel-close" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.6"/><path d="M9.5 4.5v15"/><path d="M13.5 12h4M15.5 9.8 13.2 12l2.3 2.2"/></symbol>
+<symbol id="i-panel-open" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.6"/><path d="M9.5 4.5v15"/><path d="M17.5 12h-4M15.7 9.8 13.5 12l2.2 2.2"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5 9.5 17 19 7.5"/></symbol>
+</defs></svg>
+<div class="review-bar">
+  <div><strong>方案 C · 对照</strong><span class="review-kind">高保真可打开样稿 · 1320×860 · 非真实程序</span></div>
+  <div class="review-note">可试：拖动中缝分隔条（20%–80%）、两栏各自目录与阅读设置；切换文档为真实程序行为</div>
+</div>
+<div class="stage" id="stage">
+<div class="app par" id="app">
+  <section class="pane left" id="paneL">
+    <div class="pane-head">
+      <span class="pop-anchor src-anchor">
+        <button class="src-btn" id="srcBtn" type="button" aria-haspopup="true" aria-expanded="false" title="切换文档">
+          <span class="src-name">数据结构 · 06 图的遍历.md</span><svg class="ic"><use href="#i-chevron"/></svg>
+        </button>
+        <div class="menu-card" id="docMenu" hidden>
+  <button class="menu-item" type="button"><svg class="ic mi-check"><use href="#i-check"/></svg><span class="mi-name">数据结构 · 06 图的遍历.md</span></button>
+  <button class="menu-item" type="button"><span class="mi-check"></span><span class="mi-name">期末复习提纲.pdf</span></button>
+  <button class="menu-item" type="button"><span class="mi-check"></span><span class="mi-name">实验报告.docx</span></button>
+  <div class="menu-sep"></div>
+  <button class="menu-item" type="button"><span class="mi-check"></span><span class="mi-name">打开文件…</span><span class="mi-kbd">Ctrl+O</span></button>
+</div>
+      </span>
+      <span class="pane-sec" id="paneSecL">01 沿着距离向外找</span>
+      <span class="pane-tools">
+        <span class="pop-anchor">
+          <button class="ibtn sm" id="tocBtnL" type="button" aria-label="目录" aria-haspopup="true" aria-expanded="false" title="目录"><svg class="ic"><use href="#i-list"/></svg></button>
+          <div class="toc-pop" id="tocPopL" hidden>
+  <div class="toc-head">目录</div>
+  <nav class="toc" aria-label="章节列表">
+<a class="toc-root" href="#doc-title" data-target="doc-title">图的遍历</a>
+<a class="toc-link active" href="#s01" data-target="s01"><span class="toc-num">01</span> <span class="toc-text">沿着距离向外找</span></a>
+<a class="toc-sub" href="#s01-sub-1" data-target="s01-sub-1">为什么在入队时标记</a>
+<a class="toc-sub" href="#s01-sub-2" data-target="s01-sub-2">小结</a>
+<a class="toc-link" href="#s02" data-target="s02"><span class="toc-num">02</span> <span class="toc-text">沿着一条路走到底</span></a>
+<a class="toc-sub" href="#s02-sub-1" data-target="s02-sub-1">小结</a>
+<a class="toc-link" href="#s03" data-target="s03"><span class="toc-num">03</span> <span class="toc-text">换一个条件再想一遍</span></a>
+  </nav>
+</div>
+        </span>
+        <span class="pop-anchor">
+          <button class="ibtn sm" id="setBtnL" type="button" aria-label="阅读设置" aria-haspopup="true" aria-expanded="false" title="阅读设置"><svg class="ic"><use href="#i-sliders"/></svg></button>
+          <div class="set-pop" id="setPopL" hidden>
+  <div class="set-row"><span class="set-label">字号</span>
+    <div class="stepper"><button class="dec" type="button" aria-label="减小字号">A−</button><span class="val">17</span><button class="inc" type="button" aria-label="增大字号">A+</button></div>
+  </div>
+  <div class="set-row"><span class="set-label">主题</span>
+    <div class="swatches">
+      <button class="sw sw-def on" type="button" data-theme="default" title="默认" aria-label="默认主题"></button>
+      <button class="sw sw-gray" type="button" data-theme="gray" title="灰" aria-label="灰色主题"></button>
+      <button class="sw sw-sepia" type="button" data-theme="sepia" title="暖" aria-label="暖色主题"></button>
+      <button class="sw sw-grass" type="button" data-theme="grass" title="草" aria-label="草色主题"></button>
+    </div>
+  </div>
+</div>
+        </span>
+      </span>
+    </div>
+    <div class="content" id="contentL">
+      <article class="page">
+<header class="doc-head">
+  <div class="doc-meta"><span>数据结构</span><i class="meta-sep" aria-hidden="true">/</i><span>第六章</span><i class="meta-sep" aria-hidden="true">/</i><span>课堂笔记</span></div>
+  <h1 id="doc-title">图的遍历</h1>
+  <p class="lead">从北门出发，走到湖边最少要经过几个路口？假设每一段路都一样长。先在纸上圈出一步能到的地方，再圈出两步能到的地方。第一次圈到湖边时，就知道了答案。</p>
+</header>
+<section class="sec" id="s01">
+  <h2 class="sec-title"><span class="sec-num">01</span><span class="sec-name">沿着距离向外找</span></h2>
+  <p>把北门记为 A，图书馆为 B，操场为 C，食堂为 D，湖边为 E。校道可以双向通行。图书馆和操场都有一条路通到食堂，只有食堂能直达湖边。</p>
+<figure class="figure" aria-label="图：校道示意图与五个地点"><svg class="graph" viewBox="0 0 560 126" role="img" aria-label="校道示意图：北门 A 连接图书馆 B 与操场 C，B 和 C 都连接食堂 D，D 连接湖边 E">
+  <g class="g-edges">
+    <path d="M80 66 L212 32"/><path d="M80 66 L212 100"/><path d="M212 32 L344 66"/><path d="M212 100 L344 66"/><path d="M344 66 L476 66"/>
+  </g>
+  <g class="g-nodes">
+    <g class="g-node"><circle cx="80" cy="66" r="15"/><text x="80" y="70.6">A</text></g><g class="g-node"><circle cx="212" cy="32" r="15"/><text x="212" y="36.6">B</text></g><g class="g-node"><circle cx="212" cy="100" r="15"/><text x="212" y="104.6">C</text></g><g class="g-node"><circle cx="344" cy="66" r="15"/><text x="344" y="70.6">D</text></g><g class="g-node"><circle cx="476" cy="66" r="15"/><text x="476" y="70.6">E</text></g>
+  </g>
+  <g class="g-labels">
+    <text x="80" y="100" text-anchor="middle">北门</text>
+    <text x="236" y="28">图书馆</text>
+    <text x="236" y="112">操场</text>
+    <text x="344" y="100" text-anchor="middle">食堂</text>
+    <text x="476" y="100" text-anchor="middle">湖边</text>
+  </g>
+</svg></figure>
+<p>如果沿着 A → B → D 走，我们很快就会看见湖边。可旁边还有没走过的路。怎样确定没有更短的走法？</p>
+<p><strong>广度优先搜索</strong>（BFS）把距离相同的地点放在同一层。每次从队首取出一个地点，把还未发现的邻居加到队尾。这里按字母顺序检查邻居。</p>
+<div class="table-block">
+  <table class="data-table">
+    <thead><tr><th>取出的地点</th><th>新发现</th><th>处理后的队列</th><th>距北门的边数（新地点）</th></tr></thead>
+    <tbody><tr><td>A　北门</td><td>B、C</td><td>B，C</td><td>1</td></tr><tr><td>B　图书馆</td><td>D</td><td>C，D</td><td>2</td></tr><tr><td>C　操场</td><td>无</td><td>D</td><td>—</td></tr><tr><td>D　食堂</td><td>E</td><td>E</td><td>3</td></tr><tr><td>E　湖边</td><td>无</td><td>空</td><td>—</td></tr></tbody>
+  </table>
+</div>
+<p>从北门到湖边至少要走 <strong>3 段路</strong>，途经两个中间地点。两条最短路线都经过食堂，其中一条走图书馆，另一条走操场。</p>
+<h3 id="s01-sub-1" class="subhead">为什么在入队时标记</h3>
+<p>处理完 B，D 已经排在队里。轮到 C 时，队首还没有取出 D。如果等到出队才标记，C 可能把同一个 D 再放进队列。</p>
+<blockquote>在这张图上，第二次遇见食堂时，第一次到达它的距离已经确定。</blockquote>
+<h3 id="s01-sub-2" class="subhead">小结</h3>
+<p>把起点放进队列时，记下距离 0。第一次发现新地点，就把它的距离记为当前地点的距离加 1。</p>
+</section>
+<section class="sec" id="s02">
+  <h2 class="sec-title"><span class="sec-num">02</span><span class="sec-name">沿着一条路走到底</span></h2>
+  <p>如果目的是把校园里所有能到达的地方都走一遍，也可以使用深度优先搜索（DFS）。从一个地点出发，先沿着一个还没有走过的方向继续前进。走不通时，再回到上一个分叉口。</p>
+<p>在同一张图上，仍按字母顺序选邻居。第一次到达各个地点的顺序为 <strong>A → B → D → C → E</strong>。从 C 返回 D 属于回溯，D 已经访问过，所以记录中只出现一次。</p>
+<pre class="code-block" aria-label="深度优先搜索 Python 代码"><code><span class="tok-kw">def</span> visit(point, graph, seen):
+    seen.add(point)
+    <span class="tok-kw">print</span>(point)
+    <span class="tok-kw">for</span> neighbor <span class="tok-kw">in</span> <span class="tok-kw">sorted</span>(graph[point]):
+        <span class="tok-kw">if</span> neighbor <span class="tok-kw">not</span> <span class="tok-kw">in</span> seen:
+            visit(neighbor, graph, seen)</code></pre>
+<h3 id="s02-sub-1" class="subhead">小结</h3>
+<p>这一回先到食堂，再到操场。对照第一张表会发现，操场虽然离起点更近，却更晚被访问。按这个顺序就无法直接读出各地点的最短距离。</p>
+</section>
+<section class="sec" id="s03">
+  <h2 class="sec-title"><span class="sec-num">03</span><span class="sec-name">换一个条件再想一遍</span></h2>
+  <p>假设北门到图书馆需要 8 分钟，图书馆到食堂需要 4 分钟。北门到操场、操场到食堂各需要 2 分钟。食堂到湖边需要 3 分钟。</p>
+<ol><li>两条路线各经过几段路？</li><li>哪条路线用时更短？</li><li>如果依旧按字母顺序找邻居，先发现的路线能保证用时最短吗？</li></ol>
+<p>经图书馆需要 15 分钟，经操场只要 7 分钟。两条路线都有三段路。要回答新的问题，必须把每一段路的时间也考虑进去。</p>
+</section>
+      </article>
+    </div>
+    <div class="pane-foot"><span class="foot-pos" id="footPosL">1 / 3</span></div>
+    <div class="pbar" id="pbarL"><i class="fill" id="pfillL"></i><i class="tick" data-target="s02"></i><i class="tick" data-target="s03"></i></div>
+  </section>
+  <div class="divider" id="divider" role="separator" aria-orientation="vertical" aria-label="调整两栏宽度" aria-valuemin="20" aria-valuemax="80" aria-valuenow="56" tabindex="0"><i class="grip"></i></div>
+  <section class="pane right" id="paneR">
+    <div class="pane-head head-flush">
+      <span class="src-tag">对照</span>
+      <span class="pane-sec" id="paneSecR">02 沿着一条路走到底</span>
+      <span class="pane-tools">
+        <span class="pop-anchor">
+          <button class="ibtn sm" id="tocBtnR" type="button" aria-label="目录" aria-haspopup="true" aria-expanded="false" title="目录"><svg class="ic"><use href="#i-list"/></svg></button>
+          <div class="toc-pop" id="tocPopR" hidden>
+  <div class="toc-head">目录</div>
+  <nav class="toc" aria-label="章节列表">
+<a class="toc-link active" href="#r-s02" data-target="r-s02"><span class="toc-num">02</span> <span class="toc-text">沿着一条路走到底</span></a>
+<a class="toc-sub" href="#r-s02-sub-1" data-target="r-s02-sub-1">小结</a>
+  </nav>
+</div>
+        </span>
+        <span class="pop-anchor">
+          <button class="ibtn sm" id="setBtnR" type="button" aria-label="阅读设置" aria-haspopup="true" aria-expanded="false" title="阅读设置"><svg class="ic"><use href="#i-sliders"/></svg></button>
+          <div class="set-pop" id="setPopR" hidden>
+  <div class="set-row"><span class="set-label">字号</span>
+    <div class="stepper"><button class="dec" type="button" aria-label="减小字号">A−</button><span class="val">17</span><button class="inc" type="button" aria-label="增大字号">A+</button></div>
+  </div>
+  <div class="set-row"><span class="set-label">主题</span>
+    <div class="swatches">
+      <button class="sw sw-def on" type="button" data-theme="default" title="默认" aria-label="默认主题"></button>
+      <button class="sw sw-gray" type="button" data-theme="gray" title="灰" aria-label="灰色主题"></button>
+      <button class="sw sw-sepia" type="button" data-theme="sepia" title="暖" aria-label="暖色主题"></button>
+      <button class="sw sw-grass" type="button" data-theme="grass" title="草" aria-label="草色主题"></button>
+    </div>
+  </div>
+</div>
+        </span>
+        <div class="win-controls" role="group" aria-label="窗口控制">
+  <button class="win-btn" type="button" aria-label="最小化" title="最小化"><svg class="ic"><use href="#i-minus"/></svg></button>
+  <button class="win-btn" type="button" aria-label="最大化" title="最大化"><svg class="ic"><use href="#i-max"/></svg></button>
+  <button class="win-btn" type="button" aria-label="关闭" title="关闭"><svg class="ic"><use href="#i-close"/></svg></button>
+</div>
+      </span>
+    </div>
+    <div class="content" id="contentR">
+      <article class="page">
+<section class="sec" id="r-s02">
+  <h2 class="sec-title"><span class="sec-num">02</span><span class="sec-name">沿着一条路走到底</span></h2>
+  <p>如果目的是把校园里所有能到达的地方都走一遍，也可以使用深度优先搜索（DFS）。从一个地点出发，先沿着一个还没有走过的方向继续前进。走不通时，再回到上一个分叉口。</p>
+<p>在同一张图上，仍按字母顺序选邻居。第一次到达各个地点的顺序为 <strong>A → B → D → C → E</strong>。从 C 返回 D 属于回溯，D 已经访问过，所以记录中只出现一次。</p>
+<pre class="code-block" aria-label="深度优先搜索 Python 代码"><code><span class="tok-kw">def</span> visit(point, graph, seen):
+    seen.add(point)
+    <span class="tok-kw">print</span>(point)
+    <span class="tok-kw">for</span> neighbor <span class="tok-kw">in</span> <span class="tok-kw">sorted</span>(graph[point]):
+        <span class="tok-kw">if</span> neighbor <span class="tok-kw">not</span> <span class="tok-kw">in</span> seen:
+            visit(neighbor, graph, seen)</code></pre>
+<h3 id="r-s02-sub-1" class="subhead">小结</h3>
+<p>这一回先到食堂，再到操场。对照第一张表会发现，操场虽然离起点更近，却更晚被访问。按这个顺序就无法直接读出各地点的最短距离。</p>
+</section>
+      </article>
+    </div>
+    <div class="pane-foot"><span class="foot-pos" id="footPosR">2 / 3</span></div>
+    <div class="pbar" id="pbarR"><i class="fill" id="pfillR"></i></div>
+  </section>
+</div>
+</div>
+<script>
+(function(){
+
+  const $=(s,r=document)=>r.querySelector(s);
+  const $$=(s,r=document)=>[...r.querySelectorAll(s)];
+  const pops=[];
+  function closeAll(){pops.forEach(p=>p.close());}
+  function wirePop(btn,pop){
+    const close=()=>{pop.hidden=true;btn.setAttribute("aria-expanded","false");};
+    const open=()=>{closeAll();pop.hidden=false;btn.setAttribute("aria-expanded","true");};
+    btn.addEventListener("click",e=>{e.stopPropagation();pop.hidden?open():close();});
+    pop.addEventListener("click",e=>e.stopPropagation());
+    pops.push({close,open});
+    return {close,open};
+  }
+  document.addEventListener("click",closeAll);
+  document.addEventListener("keydown",e=>{if(e.key==="Escape")closeAll();});
+  function wireSettings(scope,pop){
+    let size=17;
+    const apply=()=>{scope.style.setProperty("--read-size",size+"px");pop.querySelector(".val").textContent=String(size);};
+    pop.querySelector(".dec").addEventListener("click",()=>{size=Math.max(15,size-1);apply();});
+    pop.querySelector(".inc").addEventListener("click",()=>{size=Math.min(19,size+1);apply();});
+    pop.querySelectorAll(".sw").forEach(b=>b.addEventListener("click",()=>{
+      pop.querySelectorAll(".sw").forEach(x=>x.classList.remove("on"));
+      b.classList.add("on"); scope.dataset.theme=b.dataset.theme;
+    }));
+  }
+  function makePane(o){
+    const content=o.content;
+    const heads=$$(".sec-title,.subhead",content);
+    const secs=$$(".sec",content);
+    const links=o.links;
+    const total=o.total||secs.length;
+    const offset=o.offset||0;
+    const hasRoot=links.some(a=>a.dataset.target==="doc-title");
+    const at=(el)=>el.getBoundingClientRect().top-content.getBoundingClientRect().top+content.scrollTop;
+    const go=(id)=>{
+      if(id==="doc-title"){content.scrollTo({top:0,behavior:"smooth"});return;}
+      const el=document.getElementById(id); if(!el)return;
+      content.scrollTo({top:Math.max(0,at(el)-28),behavior:"smooth"});
+    };
+    const setActive=(id)=>links.forEach(a=>a.classList.toggle("active",a.dataset.target===id));
+    const setMeter=()=>{
+      const top=content.scrollTop+120;
+      let cur=secs[0];
+      for(const s of secs){ if(at(s)<=top) cur=s; }
+      const idx=secs.indexOf(cur);
+      const label=cur.querySelector(".sec-num").textContent+" "+cur.querySelector(".sec-name").textContent;
+      if(o.footSec) o.footSec.textContent=label;
+      if(o.paneHead) o.paneHead.textContent=label;
+      if(o.footPos) o.footPos.textContent=(offset+idx+1)+" / "+total;
+      const max=content.scrollHeight-content.clientHeight;
+      if(o.fill) o.fill.style.width=(max>0?Math.min(100,content.scrollTop/max*100):0)+"%";
+    };
+    const placeTicks=()=>{
+      const max=content.scrollHeight-content.clientHeight;
+      if(max<=0)return;
+      (o.ticks||[]).forEach(t=>{
+        const el=document.getElementById(t.dataset.target);
+        if(el) t.style.left=Math.min(100,Math.max(0,(at(el)-28)/max*100))+"%";
+      });
+    };
+    const spy=()=>{
+      const limit=content.scrollTop+120;
+      let cur=null;
+      for(const h of heads){ if(at(h)<=limit) cur=h; }
+      if(!cur){ setActive(hasRoot?"doc-title":secs[0].id); return; }
+      setActive(cur.classList.contains("sec-title")?cur.closest(".sec").id:cur.id);
+    };
+    let ticking=false;
+    content.addEventListener("scroll",()=>{if(ticking)return;ticking=true;requestAnimationFrame(()=>{ticking=false;setMeter();spy();});});
+    links.forEach(a=>a.addEventListener("click",e=>{e.preventDefault();go(a.dataset.target);}));
+    placeTicks(); setMeter(); spy();
+    if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{placeTicks();setMeter();spy();});
+    return {go,setActive,setMeter,placeTicks,spy,content};
+  }
+
+
+  const app=$("#app");
+  makePane({content:$("#contentL"),links:$$("#tocPopL a[data-target]"),paneHead:$("#paneSecL"),footPos:$("#footPosL"),fill:$("#pfillL"),ticks:$$("#pbarL .tick")});
+  makePane({content:$("#contentR"),links:$$("#tocPopR a[data-target]"),paneHead:$("#paneSecR"),footPos:$("#footPosR"),fill:$("#pfillR"),total:3,offset:1});
+  const tocL=wirePop($("#tocBtnL"),$("#tocPopL")), tocR=wirePop($("#tocBtnR"),$("#tocPopR"));
+  $$("#tocPopL a[data-target]").forEach(a=>a.addEventListener("click",()=>tocL.close()));
+  $$("#tocPopR a[data-target]").forEach(a=>a.addEventListener("click",()=>tocR.close()));
+  wirePop($("#srcBtn"),$("#docMenu"));
+  wirePop($("#setBtnL"),$("#setPopL")); wireSettings($("#paneL"),$("#setPopL"));
+  wirePop($("#setBtnR"),$("#setPopR")); wireSettings($("#paneR"),$("#setPopR"));
+  $$("#docMenu .menu-item").forEach(b=>b.addEventListener("click",closeAll));
+  const divider=$("#divider");
+  const setSplit=(p)=>{
+    const v=Math.min(80,Math.max(20,p));
+    app.style.setProperty("--split",v+"%");
+    divider.setAttribute("aria-valuenow",String(Math.round(v)));
+  };
+  let dragging=false;
+  divider.addEventListener("pointerdown",e=>{dragging=true;try{divider.setPointerCapture(e.pointerId);}catch(_){}document.body.style.userSelect="none";});
+  divider.addEventListener("pointermove",e=>{
+    if(!dragging)return;
+    const r=app.getBoundingClientRect();
+    setSplit((e.clientX-r.left)/r.width*100);
+  });
+  const endDrag=()=>{dragging=false;document.body.style.userSelect="";};
+  divider.addEventListener("pointerup",endDrag);
+  divider.addEventListener("pointercancel",endDrag);
+  divider.addEventListener("keydown",e=>{
+    const cur=parseFloat(app.style.getPropertyValue("--split"))||56;
+    if(e.key==="ArrowLeft"){setSplit(cur-2);e.preventDefault();}
+    if(e.key==="ArrowRight"){setSplit(cur+2);e.preventDefault();}
+  });
+
+})();
+</script>
+</body>
+</html>

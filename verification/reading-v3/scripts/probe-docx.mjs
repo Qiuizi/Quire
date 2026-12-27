@@ -1,0 +1,14 @@
+import { launchQuire, sleep, ensureDirs } from "../../daynight-v2/scripts/harness.mjs";
+import path from "node:path"; import fs from "node:fs";
+const exe=path.resolve("builds/0.2.0-reading-v3/quire.exe"); const outDir=path.resolve("verification/reading-v3/evidence/probe");
+const prof=path.join(outDir,"profiles","docx-probe1"); fs.rmSync(prof,{recursive:true,force:true});
+const q=await launchQuire({exe,outDir,profile:prof,files:[path.resolve("verification/reading-v3/samples/pages.docx")],tag:"docx1"});
+await q.metrics(1320,860,1);
+await q.waitFor(`document.querySelector('.reader.is-active .crumb-second')?.textContent.includes('页')`,{timeout:30000});
+await sleep(1500);
+console.log("crumb", await q.evalJS(`document.querySelector('.reader.is-active .crumb-second')?.textContent`));
+console.log("toast/notice", await q.evalJS(`document.querySelector('.reader.is-active .position-notice')?.textContent || ''`));
+console.log("progress", await q.evalJS(`localStorage.getItem('quire.progress.v1')`));
+await q.screenshot(path.join(outDir,"docx-initial.png"));
+console.log("host html", await q.evalJS(`document.querySelector('.reader.is-active .office-host')?.innerHTML.slice(0,400)`));
+await q.close();

@@ -127,6 +127,21 @@ pub fn render_pdf_page(
     Ok(Response::new(png))
 }
 
+/// 提取快照里 PDF 第 `page` 页（0 起）的文字与位置；扫描页返回空 `items`。
+#[tauri::command]
+pub fn pdf_page_text(
+    doc_id: u64,
+    page: usize,
+    store: State<'_, DocumentStore>,
+) -> Result<quire_pdf::PageText, String> {
+    let snap = snapshot(&store, doc_id)?;
+    let pdf = snap
+        .pdf
+        .as_ref()
+        .ok_or_else(|| "这份文档不是 PDF，无法提取文字".to_string())?;
+    pdf.page_text(page).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn defaults_status(exts: Vec<String>) -> Vec<ExtensionStatus> {
     associations::status(&exts)

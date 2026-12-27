@@ -1,0 +1,18 @@
+import { launchQuire, sleep, ensureDirs } from "../../daynight-v2/scripts/harness.mjs";
+import path from "node:path"; import fs from "node:fs";
+const exe=path.resolve("builds/0.2.0-reading-v3/quire.exe"); const outDir=path.resolve("verification/reading-v3/evidence/probe");
+const samples=path.resolve("verification/reading-v3/samples"); const file=path.join(samples,"pages.docx");
+const key=file.replace(/\\/g,"\\").toLowerCase();
+const fnv=(f)=>{const b=fs.readFileSync(f);let h=14695981039346656037n;for(const x of b){h^=BigInt(x);h=(h*1099511628211n)&0xffffffffffffffffn;}return h.toString(16).padStart(16,"0");};
+const fp=fnv(file);
+const prof=path.join(outDir,"profiles","docx-restore5"); fs.rmSync(prof,{recursive:true,force:true});
+let q=await launchQuire({exe,outDir,profile:prof,files:[],tag:"d5seed"}); await q.waitFor(`!!document.querySelector('.home')`,{timeout:20000});
+await q.evalJS(`localStorage.setItem('quire.progress.v1', ${JSON.stringify(JSON.stringify({[key]:{page:4,fingerprint:fp,at:Date.now()}}))})`); await q.close();
+q=await launchQuire({exe,outDir,profile:prof,files:[file],tag:"d5run"}); await q.metrics(1320,860,1); await sleep(3500);
+console.log("crumb", await q.evalJS(`document.querySelector('.reader.is-active .crumb-second')?.textContent`));
+console.log("scroll", await q.evalJS(`(() => { const host=document.querySelector('.reader.is-active .office-host'); const sc=[...host.querySelectorAll('div')].find(d=>d.scrollHeight>d.clientHeight+50); return JSON.stringify({st:sc.scrollTop,sh:sc.scrollHeight,ch:sc.clientHeight, rects:[...host.querySelectorAll('div')].filter(d=>d.querySelector('canvas')).map(d=>({top:Math.round(d.getBoundingClientRect().top),h:Math.round(d.getBoundingClientRect().height)})).slice(-2)}); })()`));
+await q.screenshot(path.join(outDir,"docx-restore5.png"));
+await sleep(1500);
+console.log("scroll2", await q.evalJS(`(() => { const host=document.querySelector('.reader.is-active .office-host'); const sc=[...host.querySelectorAll('div')].find(d=>d.scrollHeight>d.clientHeight+50); return JSON.stringify({st:sc.scrollTop, rects:[...host.querySelectorAll('div')].filter(d=>d.querySelector('canvas')).map(d=>({top:Math.round(d.getBoundingClientRect().top),h:Math.round(d.getBoundingClientRect().height)})).slice(-2)}); })()`));
+await q.screenshot(path.join(outDir,"docx-restore5b.png"));
+await q.close();

@@ -110,10 +110,14 @@
 .side-outline {
   display: flex;
   align-items: center;
+  flex-shrink: 0; /* 长目录必须保持条目高度并让 .side-body 真正溢出滚动，不能被 flex 压缩 */
   gap: 8px;
   width: 100%;
   border: none;
-  background: transparent;
+  /* 局部遮衬：长目录滚到湖景区域时每项仍有半透明毛玻璃底，数字不会被插画淹没 */
+  background: color-mix(in srgb, var(--bg-sidebar) 78%, transparent);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   text-align: left;
   border-radius: 10px;
   color: var(--text);
@@ -179,7 +183,9 @@
   padding: 0 12px;
   border: none;
   border-radius: 10px;
-  background: transparent;
+  background: color-mix(in srgb, var(--bg-sidebar) 78%, transparent);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   color: var(--text-2);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -486,9 +492,11 @@
 /* ---------------- Markdown 排版 ---------------- */
 
 .prose {
+  /* 内容盒模型：max-width 828 就是正文有效列宽（此前 border-box 下 40px 内边距把内容压到 748 宽） */
+  box-sizing: content-box;
   max-width: 828px;
   margin: 0 auto;
-  padding: 30px 40px 96px;
+  padding: 30px 0 96px;
   color: var(--text);
   font-size: var(--prose-size, 18px);
   line-height: var(--prose-lh, 1.8);
@@ -527,6 +535,12 @@
   font-size: 15px;
   font-weight: 600;
   color: var(--text-2);
+}
+/* 原文章节号：只给数字加主题强调，文字内容保持原样 */
+.prose .h-num {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
 }
 .prose p {
   margin: 0.9em 0;
@@ -648,9 +662,10 @@ mark.find-hit.current {
 /* ---------------- 纯文本 ---------------- */
 
 .plain-text {
+  box-sizing: content-box;
   max-width: 828px;
   margin: 0 auto;
-  padding: 30px 40px 96px;
+  padding: 30px 0 96px;
   white-space: pre-wrap;
   word-break: break-word;
   font-family: var(--font-mono);
@@ -889,6 +904,68 @@ mark.find-hit.current {
 @media (max-width: 760px) {
   .prose,
   .plain-text {
+    box-sizing: border-box;
+    max-width: none;
     padding: 24px 20px 80px;
   }
+}
+
+/* ---------------- PDF 文本层 / 查找高亮 ---------------- */
+.pdf-text-layer {
+  z-index: 3;
+  font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-weight: 400;
+  font-style: normal;
+  letter-spacing: 0;
+  line-height: 1;
+}
+.pdf-text-item {
+  cursor: text;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+  background: transparent;
+}
+.pdf-text-item::selection {
+  background: rgba(59, 130, 246, 0.38);
+  color: transparent;
+}
+.pdf-text-item.pdf-text-hit {
+  background: rgba(250, 204, 21, 0.28);
+  border-radius: 2px;
+}
+.pdf-text-item.pdf-text-hit-active {
+  background: rgba(245, 158, 11, 0.56);
+  box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.9);
+  border-radius: 2px;
+}
+html[data-theme="dark"] .pdf-text-item::selection {
+  background: rgba(96, 165, 250, 0.45);
+}
+html[data-theme="dark"] .pdf-text-item.pdf-text-hit {
+  background: rgba(250, 204, 21, 0.32);
+}
+html[data-theme="dark"] .pdf-text-item.pdf-text-hit-active {
+  background: rgba(251, 146, 60, 0.62);
+  box-shadow: 0 0 0 1.5px rgba(251, 146, 60, 0.95);
+}
+.find-count {
+  min-width: 92px;
+  white-space: nowrap;
+}
+
+/* ---------------- Office 局部加载失败提示 ---------------- */
+.office-partial-notice {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 10px;
+  z-index: 8;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, #f59e0b 55%, transparent);
+  background: color-mix(in srgb, var(--bg-strip) 92%, #f59e0b 8%);
+  color: var(--text);
+  font-size: 12.5px;
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
 }

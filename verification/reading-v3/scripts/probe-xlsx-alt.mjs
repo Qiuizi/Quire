@@ -1,0 +1,33 @@
+import { launchQuire, sleep, ensureDirs } from "../../daynight-v2/scripts/harness.mjs";
+import path from "node:path"; import fs from "node:fs";
+const exe=path.resolve("builds/0.2.0-reading-v3/quire.exe"); const outDir=path.resolve("verification/reading-v3/evidence/probe"); ensureDirs(outDir);
+const work=path.join(outDir,"work"); fs.rmSync(work,{recursive:true,force:true}); ensureDirs(work);
+const target=path.join(work,"budget.xlsx"); fs.copyFileSync(path.resolve("verification/reading-v3/samples/budget.xlsx"),target);
+const prof=path.join(outDir,"profiles","xlsx-alt"); fs.rmSync(prof,{recursive:true,force:true});
+let q=await launchQuire({exe,outDir,profile:prof,files:[target],tag:"xlsxalt"});
+await q.metrics(1320,860,1); await sleep(1800);
+async function clickAt(x,y,ms=250){ await q.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y}); await q.send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1}); await q.send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1}); await sleep(ms); }
+const tab = await q.evalJS(`(() => { const b=[...document.querySelectorAll('.reader.is-active button')].find(x=>x.textContent.trim()==='预算'); const r=b.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2}; })()`);
+await clickAt(tab.x,tab.y); await sleep(300); await q.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:500,y:400});
+for(let i=0;i<2;i++){ await q.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:500,y:400,deltaX:0,deltaY:220}); await sleep(150); } await sleep(300);
+await clickAt(171,160,250); let crumb=await q.evalJS(`document.querySelector('.reader.is-active .crumb-second')?.textContent`); let refRow=parseInt((crumb||'').match(/B(\d+)/)?.[1]||'0',10); let y=160+(42-refRow)*21.7; let got='';
+for(let k=0;k<5;k++){ await clickAt(171,y,250); got=await q.evalJS(`document.querySelector('.reader.is-active .crumb-second')?.textContent`); if(got==='预算 · B42') break; const m=(got||'').match(/B(\d+)/); if(!m) break; y+=(42-parseInt(m[1],10))*21.7; }
+console.log("before replace", got);
+await q.click('[data-testid="bookmark-toggle"]'); await sleep(800);
+console.log("progress before", await q.evalJS(`localStorage.getItem('quire.progress.v1')`));
+console.log("bookmarks before", await q.evalJS(`localStorage.getItem('quire.bookmarks.v1')`));
+await q.close();
+fs.copyFileSync(path.resolve("verification/reading-v3/samples/budget-alt.xlsx"), target);
+q=await launchQuire({exe,outDir,profile:prof,files:[target],tag:"xlsxaltr"});
+await q.metrics(1320,860,1); await sleep(2800);
+console.log("after restart crumb", await q.evalJS(`document.querySelector('.reader.is-active .crumb-second')?.textContent`));
+console.log("notice", await q.evalJS(`document.querySelector('[data-testid="position-notice"]')?.textContent || document.querySelector('.reader.is-active')?.innerText.slice(0,600)`));
+console.log("tabs", await q.evalJS(`[...document.querySelectorAll('.reader.is-active button')].map(b=>b.textContent.trim()).filter(t=>['目录','预算','备注'].includes(t)).join(',')`));
+await q.screenshot(path.join(outDir,"xlsx-alt-restart.png"));
+await q.click('[data-testid="sidebar-toggle"]'); await sleep(200); await q.click('[data-testid="side-tab-bookmarks"]'); await sleep(400);
+console.log("sidebar", await q.evalJS(`document.querySelector('.side-body')?.innerText`));
+await q.screenshot(path.join(outDir,"xlsx-alt-bookmarks.png"));
+await q.click('[data-testid="bookmark-item"] .bm-main',0,300); await sleep(400);
+console.log("after click invalid crumb", await q.evalJS(`document.querySelector('.reader.is-active .crumb-second')?.textContent`));
+console.log("notice2", await q.evalJS(`document.querySelector('[data-testid="position-notice"]')?.textContent`));
+await q.close();

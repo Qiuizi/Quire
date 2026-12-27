@@ -27,8 +27,18 @@ import {
   roundScale,
 } from "../lib/pdfMath";
 import { pdfRender } from "../pdf/pdfRender";
-import PdfView from "./PdfView";
-import OfficeView from "./OfficeView";
+import PdfView, { type PdfSearchHighlight } from "./PdfView";
+import { clearPdfTextCache, loadPdfPageText } from "../pdf/pdfTextCache";
+import { searchPages, type SearchHit } from "../pdf/pdfTextSearch";
+import OfficeView, { type OfficeJumpRequest } from "./OfficeView";
+import {
+  anchorFromLocation,
+  describeLocation as describeOfficeLocation,
+  validateAnchor,
+  type OfficeContext,
+  type OfficeDocKind,
+  type OfficeLocation,
+} from "../lib/officePosition";
 import { ReaderTitlebar } from "../components/Titlebar";
 import { SidebarBrand, LakeScene } from "../components/Sidebar";
 import {
@@ -67,12 +77,20 @@ import { FONT_SIZE_MAX, FONT_SIZE_MIN, updatePrefs, usePrefs } from "../lib/pref
 import { useTheme } from "../lib/theme";
 import { isFavorite, toggleFavorite, useFavorites } from "../lib/favorites";
 import {
+  beginImageThumbTask,
   buildTextThumbFromMarkdown,
   buildTextThumbFromPlain,
-  downscaleImageUrl,
+  cancelImageThumbTasks,
+  downscaleImage,
+  isImageThumbTaskCurrent,
   registerImageThumb,
   registerTextThumb,
 } from "../lib/thumbnails";
+import {
+  getProgress as loadProgress,
+  saveProgress,
+  type ProgressRecord as StoredProgress,
+} from "../lib/progress";
 import { PopupShell } from "./Popup";
 
 type Props = {
@@ -98,55 +116,7 @@ type Props = {
   canForward: boolean;
 };
 
-/* ------------------------------------------------------------------ */
-/* 阅读进度本地持久化（按路径）                                          */
-/* ------------------------------------------------------------------ */
-
-const PROGRESS_KEY = "quire.progress.v1";
-
-interface StoredProgress {
-  page?: number;
-  scale?: number;
-  fit?: FitMode;
-  scrollFrac?: number;
-  at?: number;
-}
-
-function readProgressMap(): Record<string, StoredProgress> {
-  try {
-    const raw = localStorage.getItem(PROGRESS_KEY);
-    if (!raw) return {};
-    const obj = JSON.parse(raw);
-    return obj && typeof obj === "object" ? (obj as Record<string, StoredProgress>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function progressKey(path: string): string {
-  return path.toLowerCase();
-}
-
-function loadProgress(path: string): StoredProgress | null {
-  return readProgressMap()[progressKey(path)] ?? null;
-}
-
-function saveProgress(path: string, patch: StoredProgress): void {
-  try {
-    const map = readProgressMap();
-    const key = progressKey(path);
-    map[key] = { ...(map[key] ?? {}), ...patch };
-    // 防止 Map 无限增长：超过 120 条时丢掉最旧的
-    const entries = Object.entries(map);
-    if (entries.length > 120) {
-      entries.sort((a, b) => (a[1].at ?? 0) - (b[1].at ?? 0));
-      for (const [k] of entries.slice(0, entries.length - 120)) delete map[k];
-    }
-    localStorage.setItem(PROGRESS_KEY, JSON.stringify(map));
-  } catch {
-    /* 本地存储不可用时静默忽略 */
-  }
-}
+/* 阅读进度持久化统一在 lib/progress.ts（独立 quire.progress.v1，带未保存/读取受阻/损坏状态）。 */
 
 /* ------------------------------------------------------------------ */
 /* 文档内查找（Markdown / TXT）：在文本节点上包 <mark>，关闭时还原         */
@@ -215,6 +185,29 @@ function stripHeadingNumber(title: string): string {
   return stripped || title;
 }
 
+/** 同名标题的书签展示标题加上所属二级章节限定，保证两份「小结」可独立识别。 */
+function bookmarkTitleForHeading(
+  outline: { id?: string; title: string; level: number }[],
+  id: string | null | undefined,
+): string {
+  if (!id) return "";
+  const idx = outline.findIndex((n) => n.id === id);
+  if (idx < 0) return "";
+  const base = stripHeadingNumber(outline[idx].title);
+  const dup = outline.filter((n) => stripHeadingNumber(n.title) === base).length > 1;
+  if (!dup) return base;
+  let n2 = 0;
+  let parent = "";
+  for (let i = 0; i <= idx; i++) {
+    const n = outline[i];
+    if (n.level === 2) {
+      n2 += 1;
+      if (i < idx) parent = `${String(n2).padStart(2, "0")} ${stripHeadingNumber(n.title)}`;
+    }
+  }
+  return parent ? `${base} · ${parent}` : base;
+}
+
 /* ------------------------------------------------------------------ */
 /* Reader                                                              */
 /* ------------------------------------------------------------------ */
@@ -251,6 +244,7 @@ export default function Reader({
   const isMd = kind === "md";
   const isTxt = kind === "txt";
   const isOffice = kind === "docx" || kind === "pptx" || kind === "xlsx";
+  const officeKind: OfficeDocKind | null = isOffice ? (kind as OfficeDocKind) : null;
   const supported = isPdf || isMd || isTxt || isOffice;
   const preview = !isTauri;
 
@@ -265,6 +259,8 @@ export default function Reader({
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const aaTriggerRef = useRef<HTMLButtonElement>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
+  const sideBodyRef = useRef<HTMLDivElement>(null);
+  const sideUserActiveUntilRef = useRef(0);
 
   /* ---------------- 主题 / 偏好 ---------------- */
   const { pref, resolved, setPref, toggle } = useTheme();
@@ -291,15 +287,24 @@ export default function Reader({
   });
 
   /* ---------------- PDF 状态 ---------------- */
-  const initialSaved = useMemo(() => loadProgress(info.path), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const initialSavedRaw = useMemo(() => loadProgress(info.path), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const initialChanged = !!(initialSavedRaw?.fingerprint && info.fingerprint && initialSavedRaw.fingerprint !== info.fingerprint);
+  const initialSaved = useMemo(
+    () => (initialChanged ? { fit: initialSavedRaw?.fit, scale: initialSavedRaw?.scale } : initialSavedRaw),
+    [initialSavedRaw, initialChanged],
+  );
+  const [positionNotice, setPositionNotice] = useState<string | null>(() =>
+    initialChanged ? "原文件内容已变化，上次的阅读位置可能已失效，已从开头打开。" : null,
+  );
   const [fit, setFit] = useState<FitMode>(() => initialSaved?.fit ?? "width");
   const [scale, setScale] = useState<number>(() =>
     initialSaved && initialSaved.fit === "custom" && initialSaved.scale ? clampScale(initialSaved.scale) : 1,
   );
   const [page, setPage] = useState(0);
+  const [pageFrac, setPageFrac] = useState(0);
   const [pageInput, setPageInput] = useState("1");
   const [initialPage, setInitialPage] = useState(() => initialSaved?.page ?? 0);
-  const [jumpSignal, setJumpSignal] = useState<{ page: number; nonce: number } | null>(null);
+  const [jumpSignal, setJumpSignal] = useState<{ page: number; nonce: number; frac?: number } | null>(null);
   const [vp, setVp] = useState({ width: 0, height: 0 });
   const vpRef = useRef(vp);
   vpRef.current = vp;
@@ -318,6 +323,7 @@ export default function Reader({
     offY: number;
   } | null>(null);
   const pageInputFocusedRef = useRef(false);
+  const anchorRafRef = useRef<number | null>(null);
 
   /* ---------------- Markdown / TXT 状态 ---------------- */
   const [md, setMd] = useState<MarkdownHtml | null>(null);
@@ -326,6 +332,9 @@ export default function Reader({
   const [encoding, setEncoding] = useState<string | null>(null); // null = 自动识别
   const [loading, setLoading] = useState(false);
   const [activeHeading, setActiveHeading] = useState<string | null>(null);
+  const activeHeadingRef = useRef<string | null>(null);
+  /** 显式导航（点目录/书签/文内链接）后锁定目标：scrollTop 未被真正改动前不被 72px 基线覆盖。 */
+  const pinnedHeadingRef = useRef<{ id: string; scrollTop: number } | null>(null);
   const [linkPrompt, setLinkPrompt] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<{ images: number; links: number } | null>(null);
   const restoredScrollForRef = useRef<string>("");
@@ -335,12 +344,39 @@ export default function Reader({
   const currentPageFracRef = useRef(0);
   const [pct, setPct] = useState(0);
 
+  /* ---------------- Office 状态 ---------------- */
+  const [officeLoc, setOfficeLoc] = useState<OfficeLocation | null>(null);
+  const [officeCtx, setOfficeCtx] = useState<OfficeContext | null>(null);
+  const [officeJump, setOfficeJump] = useState<OfficeJumpRequest | null>(null);
+  const officeJumpNonceRef = useRef(0);
+
   /* ---------------- 查找状态 ---------------- */
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [findIndex, setFindIndex] = useState(0);
   const [findCount, setFindCount] = useState(0);
   const findMarksRef = useRef<HTMLElement[]>([]);
+  const [findComposing, setFindComposing] = useState(false);
+  const findComposingRef = useRef(false);
+
+  /* ---------------- PDF 查找状态 ---------------- */
+  type PdfFindStatus = "idle" | "loading" | "ready" | "no-results" | "no-text" | "error";
+  interface PdfFindState {
+    status: PdfFindStatus;
+    hits: SearchHit[];
+    active: number;
+    query: string;
+    runId: number;
+    scanned: number;
+    textPages: number;
+    failed: number;
+  }
+  const PDF_FIND_IDLE: PdfFindState = { status: "idle", hits: [], active: -1, query: "", runId: 0, scanned: 0, textPages: 0, failed: 0 };
+  const [pdfFind, setPdfFind] = useState<PdfFindState>(PDF_FIND_IDLE);
+  const pdfFindRunRef = useRef(0);
+  const pdfFindActiveKeyRef = useRef<string | null>(null);
+  const pdfTextHeightsRef = useRef<Map<number, number>>(new Map());
+  const pdfHitKey = (h: { page: number; lineIndex: number; start: number }) => `${h.page}:${h.lineIndex}:${h.start}`;
 
   /* ---------------- 浮层状态 ---------------- */
   const [aaOpen, setAaOpen] = useState(false);
@@ -360,25 +396,60 @@ export default function Reader({
     setFindQuery("");
     setFindCount(0);
     setFindIndex(0);
+    pdfFindRunRef.current += 1;
+    pdfFindActiveKeyRef.current = null;
+    pdfTextHeightsRef.current = new Map();
+    setPdfFind(PDF_FIND_IDLE);
+    setFindComposing(false);
+    findComposingRef.current = false;
     setActiveHeading(null);
+    activeHeadingRef.current = null;
+    pinnedHeadingRef.current = null;
     setInitialPage(0);
     setJumpSignal(null);
+    setOfficeLoc(null);
+    setOfficeCtx(null);
+    setOfficeJump(null);
+    setPositionNotice(null);
     setAaOpen(false);
     setMoreOpen(false);
     pdfReadyReset();
   }, [doc.docId, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function pdfReadyReset() {
-    const saved = loadProgress(info.path);
+    const rawSaved = loadProgress(info.path);
+    const changed = !!(rawSaved?.fingerprint && info.fingerprint && rawSaved.fingerprint !== info.fingerprint);
+    const saved = changed ? { fit: rawSaved?.fit, scale: rawSaved?.scale } : rawSaved;
     restoreDoneRef.current = false;
     savedPageRef.current = saved?.page ?? 0;
+    if (isPdf) {
+      setPositionNotice(
+        changed
+          ? `原文件内容已变化，上次的第 ${(rawSaved?.page ?? 0) + 1} 页可能已失效，已从第 1 页打开。`
+          : null,
+      );
+    }
     pendingAnchorRef.current = null;
-    setFit(saved?.fit ?? "width");
-    const initScale = saved && saved.fit === "custom" && saved.scale ? clampScale(saved.scale) : 1;
+    if (anchorRafRef.current != null) {
+      cancelAnimationFrame(anchorRafRef.current);
+      anchorRafRef.current = null;
+    }
+    const mode: FitMode = saved?.fit ?? "width";
+    setFit(mode);
+    fitRef.current = mode;
+    let initScale = saved && saved.fit === "custom" && saved.scale ? clampScale(saved.scale) : 1;
+    // 同一路径重新打开（首页续读卡、二启同文件）会换新快照：重置状态时直接按当前视口和
+    // 新快照页尺寸算好适配缩放，避免退回 100% 后因依赖未变而停在错误倍率（宽/整页模式）。
+    if (mode !== "custom" && sizes.length > 0 && vpRef.current.width > 0 && vpRef.current.height > 0) {
+      const savedPage = Math.min(Math.max(saved?.page ?? 0, 0), Math.max(0, sizes.length - 1));
+      initScale = computeFitScale(mode, sizes, mode === "page" ? savedPage : 0, vpRef.current);
+    }
     scaleRef.current = initScale;
     setScale(initScale);
     pageRef.current = 0;
+    currentPageFracRef.current = 0;
     setPage(0);
+    setPageFrac(0);
     setPageInput("1");
     setInitialPage(saved?.page ?? 0);
     lastPctRef.current = -1;
@@ -412,7 +483,12 @@ export default function Reader({
     const rr = root.getBoundingClientRect();
     const ax = clientX ?? rr.left + rr.width / 2;
     const ay = clientY ?? rr.top + rr.height / 2;
-    const els = Array.from(root.querySelectorAll<HTMLElement>(".pdf-page"));
+    let els = Array.from(root.querySelectorAll<HTMLElement>(".pdf-sheet[data-sheet-page]"));
+    let attr: "sheetPage" | "page" = "sheetPage";
+    if (els.length === 0) {
+      els = Array.from(root.querySelectorAll<HTMLElement>(".pdf-page"));
+      attr = "page";
+    }
     if (els.length === 0) {
       pendingAnchorRef.current = null;
       return;
@@ -442,7 +518,7 @@ export default function Reader({
     }
     const r = target.getBoundingClientRect();
     pendingAnchorRef.current = {
-      page: Number(target.dataset.page ?? 0),
+      page: Number(target.dataset[attr] ?? 0),
       fracX: Math.min(1, Math.max(0, (ax - r.left) / Math.max(1, r.width))),
       fracY: Math.min(1, Math.max(0, (ay - r.top) / Math.max(1, r.height))),
       offX: ax - rr.left,
@@ -452,13 +528,18 @@ export default function Reader({
 
   /** 应用新缩放：记录锚点 → 作废旧渲染任务 → 更新缩放。 */
   const applyScale = useCallback(
-    (nextRaw: number, opts?: { anchorX?: number; anchorY?: number; keepFit?: boolean }) => {
+    (nextRaw: number, opts?: { anchorX?: number; anchorY?: number; keepFit?: boolean; noAnchor?: boolean }) => {
       const next = clampScale(roundScale(nextRaw));
+      if (opts?.noAnchor) {
+        pendingAnchorRef.current = null;
+        if (anchorRafRef.current != null) cancelAnimationFrame(anchorRafRef.current);
+        anchorRafRef.current = null;
+      }
       if (Math.abs(next - scaleRef.current) < 0.004) {
         if (!opts?.keepFit) setFit("custom");
         return;
       }
-      captureAnchor(opts?.anchorX, opts?.anchorY);
+      if (!opts?.noAnchor) captureAnchor(opts?.anchorX, opts?.anchorY);
       pdfRender.invalidate(doc.docId);
       scaleRef.current = next;
       setScale(next);
@@ -473,9 +554,17 @@ export default function Reader({
       setFit(mode);
       fitRef.current = mode;
       const target = computeFitScale(mode, sizes, mode === "page" ? pageRef.current : 0, vpRef.current);
-      applyScale(target, { keepFit: true });
+      if (mode === "page") {
+        // 整页：不保留任意锚点偏移，直接让当前页顶边对齐并保证四边可见
+        const cur = Math.min(Math.max(pageRef.current, 0), total - 1);
+        applyScale(target, { keepFit: true, noAnchor: true });
+        pageRef.current = cur;
+        setJumpSignal({ page: cur, nonce: Date.now() });
+      } else {
+        applyScale(target, { keepFit: true });
+      }
     },
-    [applyScale, isPdf, sizes],
+    [applyScale, isPdf, sizes, total],
   );
 
   const zoomBy = useCallback(
@@ -500,31 +589,14 @@ export default function Reader({
     }
   }, [isPdf, vp.width, vp.height, sizes, fit, page, doc.docId, captureAnchor]);
 
-  // 缩放后的锚点补偿：让锚点所在的那一点停在原来的屏幕位置
-  useLayoutEffect(() => {
-    if (!isPdf) return;
-    const a = pendingAnchorRef.current;
-    pendingAnchorRef.current = null;
-    if (!a) return;
+  /** 以最终可见布局为准同步 PDF 当前页、页内相对点与所有依赖它们的 UI 状态。 */
+  const syncPdfPosition = useCallback(() => {
     const root = scrollRef.current;
     if (!root) return;
-    const el = root.querySelector<HTMLElement>(`.pdf-page[data-page="${a.page}"]`);
-    if (!el) return;
-    const rr = root.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
-    const deltaY = r.top + a.fracY * r.height - (rr.top + a.offY);
-    const deltaX = r.left + a.fracX * r.width - (rr.left + a.offX);
-    root.scrollTop += deltaY;
-    root.scrollLeft += deltaX;
-  }, [scale, isPdf]);
-
-  const detectPdfPage = useCallback(() => {
-    const root = scrollRef.current;
-    if (!root) return;
-    const els = root.querySelectorAll<HTMLElement>(".pdf-page");
+    const els = Array.from(root.querySelectorAll<HTMLElement>(".pdf-page"));
     if (els.length === 0) return;
     const rr = root.getBoundingClientRect();
-    const rects = Array.from(els, (el) => {
+    const rects = els.map((el) => {
       const r = el.getBoundingClientRect();
       return { top: r.top, bottom: r.bottom };
     });
@@ -533,14 +605,85 @@ export default function Reader({
       { top: rr.top, bottom: rr.bottom },
       { top: root.scrollTop, clientHeight: root.clientHeight, scrollHeight: root.scrollHeight },
     );
-    if (next !== pageRef.current) {
-      pageRef.current = next;
-      setPage(next);
+    const clamped = Math.min(Math.max(next, 0), els.length - 1);
+    const sheet = els[clamped].querySelector<HTMLElement>(".pdf-sheet") ?? els[clamped];
+    const sr = sheet.getBoundingClientRect();
+    const frac = clamp01((rr.top + rr.height / 2 - sr.top) / Math.max(1, sr.height));
+    if (clamped !== pageRef.current) {
+      pageRef.current = clamped;
+      setPage(clamped);
     }
+    currentPageFracRef.current = frac;
+    setPageFrac((prev) => (Math.abs(prev - frac) < 0.002 ? prev : frac));
   }, []);
 
+  const onPdfJumpApplied = useCallback(() => {
+    syncPdfPosition();
+    requestAnimationFrame(() => syncPdfPosition());
+  }, [syncPdfPosition]);
+
+  // 缩放后的锚点补偿：等目标页的宽高真正变成新倍率对应尺寸后再恢复屏幕上的同一点。
+  // 不依赖固定延时；最多等待 16 帧，超时才用当前已生效的布局做最后补偿。
+  useLayoutEffect(() => {
+    if (!isPdf) return;
+    const a = pendingAnchorRef.current;
+    if (!a) return;
+    const root = scrollRef.current;
+    if (!root) {
+      pendingAnchorRef.current = null;
+      return;
+    }
+    if (anchorRafRef.current != null) cancelAnimationFrame(anchorRafRef.current);
+    anchorRafRef.current = null;
+    let cancelled = false;
+    let attempts = 0;
+    let settleRaf = 0;
+    const expectedDims = () => {
+      const dims = sizes[a.page] ?? sizes[0];
+      if (!dims) return null;
+      const s = scaleRef.current;
+      return { w: Math.max(1, Math.round(dims.width * s)), h: Math.max(1, Math.round(dims.height * s)) };
+    };
+    const apply = () => {
+      anchorRafRef.current = null;
+      if (cancelled || pendingAnchorRef.current !== a) return;
+      const sheet = root.querySelector<HTMLElement>(`.pdf-sheet[data-sheet-page="${a.page}"]`);
+      if (!sheet) {
+        pendingAnchorRef.current = null;
+        return;
+      }
+      const r = sheet.getBoundingClientRect();
+      const exp = expectedDims();
+      const sizeReady = !exp || (Math.abs(r.width - exp.w) <= 1.5 && Math.abs(r.height - exp.h) <= 1.5);
+      if (!sizeReady && attempts < 16) {
+        attempts += 1;
+        anchorRafRef.current = requestAnimationFrame(apply);
+        return;
+      }
+      const rr = root.getBoundingClientRect();
+      const deltaY = r.top + a.fracY * r.height - (rr.top + a.offY);
+      const deltaX = r.left + a.fracX * r.width - (rr.left + a.offX);
+      root.scrollTop += deltaY;
+      root.scrollLeft += deltaX;
+      pendingAnchorRef.current = null;
+      syncPdfPosition();
+      settleRaf = requestAnimationFrame(() => {
+        if (!cancelled) syncPdfPosition();
+      });
+    };
+    apply();
+    return () => {
+      cancelled = true;
+      if (anchorRafRef.current != null) {
+        cancelAnimationFrame(anchorRafRef.current);
+        anchorRafRef.current = null;
+      }
+      if (settleRaf) cancelAnimationFrame(settleRaf);
+    };
+  }, [scale, isPdf, sizes, syncPdfPosition]);
+
   const goToPage = useCallback(
-    (target: number) => {
+    (target: number, frac?: number) => {
       if (!isPdf || total <= 0) return;
       const t = Math.min(Math.max(Math.round(target), 0), total - 1);
       if (fitRef.current === "page" && sizes.length > 0 && vpRef.current.width > 0) {
@@ -554,51 +697,48 @@ export default function Reader({
       pageRef.current = t;
       setPage(t);
       setPageInput(String(t + 1));
-      setJumpSignal({ page: t, nonce: Date.now() });
+      setJumpSignal(frac != null ? { page: t, nonce: Date.now() + Math.random(), frac } : { page: t, nonce: Date.now() + Math.random() });
     },
     [doc.docId, isPdf, sizes, total],
   );
 
-  // 恢复上次进度：等首次适配缩放算好后再跳页
+  // 恢复上次进度：先按保存的页码算好首次适配缩放，再跳页
   useEffect(() => {
     if (!isPdf || restoreDoneRef.current || total <= 0 || vp.width <= 0) return;
+    const saved = Math.min(Math.max(savedPageRef.current, 0), total - 1);
     if (fit !== "custom" && sizes.length > 0) {
-      const target = computeFitScale(fit, sizes, 0, vp);
-      if (Math.abs(target - scale) > 0.004) return; // 还在等适配缩放生效
+      const target = computeFitScale(fit, sizes, fit === "page" ? saved : 0, vp);
+      if (Math.abs(target - scale) > 0.004) {
+        pageRef.current = saved;
+        scaleRef.current = target;
+        pdfRender.invalidate(doc.docId);
+        setScale(target);
+        return; // 等适配缩放生效后再恢复跳页
+      }
     }
     restoreDoneRef.current = true;
-    const saved = Math.min(Math.max(savedPageRef.current, 0), total - 1);
+    pageRef.current = saved;
     setInitialPage(saved);
-    if (saved > 0) {
-      pageRef.current = saved;
-      setPage(saved);
-      setPageInput(String(saved + 1));
-      setJumpSignal({ page: saved, nonce: Date.now() });
-    }
+    setPage(saved);
+    setPageInput(String(saved + 1));
+    setJumpSignal({ page: saved, nonce: Date.now() + Math.random() });
     requestAnimationFrame(() => {
       onProgress(`第 ${saved + 1} / ${total} 页`);
     });
-  }, [isPdf, vp, scale, fit, sizes, total]);
+  }, [isPdf, vp, scale, fit, sizes, total, doc.docId]);
 
   // 页码输入框跟随当前页（聚焦编辑时不覆盖）
   useEffect(() => {
     if (isPdf && !pageInputFocusedRef.current) setPageInput(String(page + 1));
   }, [page, isPdf]);
 
-  // 缩放 / 重排后重新判定当前页
-  useEffect(() => {
-    if (!isPdf) return;
-    const id = requestAnimationFrame(() => detectPdfPage());
-    return () => cancelAnimationFrame(id);
-  }, [scale, total, doc.docId, detectPdfPage]);
-
   // 进度持久化（只在恢复完成后写）
   useEffect(() => {
     if (!isPdf || total <= 0 || !restoreDoneRef.current) return;
     if (page !== pageRef.current) return; // 等待恢复跳页的状态同步，避免把旧页码写回去
-    saveProgress(info.path, { page, scale, fit, at: Date.now() });
+    saveProgress(info.path, { page, pageFrac, scale, fit, fingerprint: info.fingerprint, at: Date.now() });
     onProgress(`第 ${page + 1} / ${total} 页`);
-  }, [isPdf, page, scale, fit, total, info.path, onProgress]);
+  }, [isPdf, page, pageFrac, scale, fit, total, info.path, info.fingerprint, onProgress]);
 
   const focusPageInput = useCallback(() => {
     const input = pageInputRef.current;
@@ -689,6 +829,36 @@ export default function Reader({
     });
   }, [md, isMd, doc.docId]);
 
+  // 原文标题自带章节号时，只给开头数字套主题强调色（不改写任何文字、不新增章节）
+  useEffect(() => {
+    if (!isMd || !md) return;
+    const root = articleRef.current;
+    if (!root) return;
+    root.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6").forEach((h) => {
+      if (h.dataset.numStyled === "1") return;
+      const walker = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
+      let first = walker.nextNode() as Text | null;
+      while (first && !first.data.trim()) first = walker.nextNode() as Text | null;
+      if (!first) return;
+      const m = /^(\s*\d+(?:\.\d+)*)/.exec(first.data);
+      if (!m) return;
+      const digits = m[1].trim();
+      if (!digits) return;
+      const idx = first.data.indexOf(digits);
+      const before = first.data.slice(0, idx);
+      const after = first.data.slice(idx + digits.length);
+      const parent = first.parentNode;
+      if (!parent) return;
+      const span = document.createElement("span");
+      span.className = "h-num";
+      span.textContent = digits;
+      first.data = before;
+      parent.insertBefore(span, first.nextSibling);
+      if (after) parent.insertBefore(document.createTextNode(after), span.nextSibling);
+      h.dataset.numStyled = "1";
+    });
+  }, [md, isMd, doc.docId, nonce]);
+
   const scrollToAnchor = useCallback((id: string) => {
     const root = scrollRef.current;
     const article = articleRef.current;
@@ -697,13 +867,27 @@ export default function Reader({
     if (!el) return;
     const rr = root.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    root.scrollTop = Math.max(0, root.scrollTop + (r.top - rr.top) - 20);
+    const max = Math.max(0, root.scrollHeight - root.clientHeight);
+    const target = Math.min(max, Math.max(0, root.scrollTop + (r.top - rr.top) - 20));
+    // 显式导航：先锁定目标与期望滚动位置，再滚动；后续 compute 不得用 72px 基线覆盖它
+    pinnedHeadingRef.current = { id, scrollTop: target };
+    root.scrollTop = target;
+    pinnedHeadingRef.current = { id, scrollTop: root.scrollTop };
+    activeHeadingRef.current = id;
     setActiveHeading(id);
-  }, []);
+    const frac = Math.min(1, Math.max(0, root.scrollTop / Math.max(1, max)));
+    currentFracRef.current = frac;
+    const p = Math.round(frac * 100);
+    setPct(p);
+    lastPctRef.current = p;
+    onProgress(`已读 ${p}%`);
+    saveProgress(info.path, { scrollFrac: frac, headingId: id, fingerprint: info.fingerprint, at: Date.now() });
+  }, [info.path, info.fingerprint, onProgress]);
 
   const scrollToFrac = useCallback((frac: number) => {
     const root = scrollRef.current;
     if (!root) return;
+    pinnedHeadingRef.current = null;
     const f = clamp01(frac);
     root.scrollTop = f * Math.max(1, root.scrollHeight - root.clientHeight);
   }, []);
@@ -718,13 +902,33 @@ export default function Reader({
     if (restoredScrollForRef.current === key) return;
     restoredScrollForRef.current = key;
     // 首次呈现时先高亮第一个标题，避免顶部无选中项（随后的滚动会按实际位置校正）
-    if (isMd && md?.outline.length) setActiveHeading((prev) => prev ?? md.outline[0]?.id ?? null);
-    const saved = loadProgress(info.path);
+    if (isMd && md?.outline.length) {
+      const firstId = md.outline[0]?.id ?? null;
+      if (!activeHeadingRef.current) {
+        activeHeadingRef.current = firstId;
+        setActiveHeading(firstId);
+      }
+    }
+    const rawSaved = loadProgress(info.path);
+    const changed = !!(rawSaved?.fingerprint && info.fingerprint && rawSaved.fingerprint !== info.fingerprint);
     const root = scrollRef.current;
-    if (root && saved?.scrollFrac && saved.scrollFrac > 0.005) {
-      const frac = saved.scrollFrac;
+    const savedHeading = !changed && isMd && rawSaved?.headingId && md?.outline.some((n) => n.id === rawSaved.headingId) ? rawSaved.headingId : null;
+    if (!changed && isMd && rawSaved?.headingId && !savedHeading && rawSaved.scrollFrac == null) {
+      setPositionNotice("上次的标题位置已失效，已从开头打开。");
+    } else if (!changed && isMd && rawSaved?.headingId && !savedHeading) {
+      setPositionNotice("上次的标题位置已失效，已按上次阅读比例恢复。");
+    }
+    const frac = changed ? 0 : (rawSaved?.scrollFrac ?? 0);
+    if (root && (frac > 0.005 || savedHeading)) {
       requestAnimationFrame(() => {
-        root.scrollTop = frac * Math.max(1, root.scrollHeight - root.clientHeight);
+        const max = Math.max(0, root.scrollHeight - root.clientHeight);
+        const target = Math.min(max, Math.max(0, frac * Math.max(1, max)));
+        if (savedHeading) {
+          pinnedHeadingRef.current = { id: savedHeading, scrollTop: target };
+          activeHeadingRef.current = savedHeading;
+          setActiveHeading(savedHeading);
+        }
+        root.scrollTop = target;
       });
     }
     requestAnimationFrame(() => onPresented());
@@ -748,32 +952,37 @@ export default function Reader({
     const compute = () => {
       raf = 0;
       if (isPdf) {
-        detectPdfPage();
-        const els = root.querySelectorAll<HTMLElement>(".pdf-page");
-        const el = els[pageRef.current];
-        if (el) {
-          const r = el.getBoundingClientRect();
-          const rr = root.getBoundingClientRect();
-          currentPageFracRef.current = clamp01((rr.top + rr.height / 2 - r.top) / Math.max(1, r.height));
-        }
+        syncPdfPosition();
         return;
       }
       if (!isMd && !isTxt) return;
       if (isMd && md && articleRef.current) {
-        const rr = root.getBoundingClientRect();
-        // 判定“当前所在标题”的基线：略低于视口顶部即可。
-        // 偏移不能太大，否则两个相邻标题（如 setext「休息地点」与紧邻的「第三章」）
-        // 会同时越过基线，刚点完侧栏却高亮成下一个标题。
-        const line = rr.top + 72;
-        let cur: string | null = null;
-        for (const n of md.outline) {
-          if (!n.id) continue;
-          const el = articleRef.current.querySelector<HTMLElement>(`#${CSS.escape(n.id)}`);
-          if (!el) continue;
-          if (el.getBoundingClientRect().top <= line) cur = n.id;
-          else break;
+        // 显式导航锁定：字号/行距/主题重排导致的滚动锚定不解除；只有用户真正滚动（wheel/touch/
+        // 滚动条/滚动键）或查找定位才解除 pin，见下方 releasePin 监听与 focusMark。
+        const pin = pinnedHeadingRef.current;
+        if (pin) {
+          pin.scrollTop = root.scrollTop;
+          if (activeHeadingRef.current !== pin.id) {
+            activeHeadingRef.current = pin.id;
+            setActiveHeading(pin.id);
+          }
+        } else {
+          const rr = root.getBoundingClientRect();
+          // 判定“当前所在标题”的基线：略低于视口顶部即可。
+          const line = rr.top + 72;
+          let cur: string | null = null;
+          for (const n of md.outline) {
+            if (!n.id) continue;
+            const el = articleRef.current.querySelector<HTMLElement>(`#${CSS.escape(n.id)}`);
+            if (!el) continue;
+            if (el.getBoundingClientRect().top <= line) cur = n.id;
+            else break;
+          }
+          if (activeHeadingRef.current !== cur) {
+            activeHeadingRef.current = cur;
+            setActiveHeading(cur);
+          }
         }
-        setActiveHeading((prev) => (prev === cur ? prev : cur));
       }
       const max = Math.max(1, root.scrollHeight - root.clientHeight);
       const frac = Math.min(1, Math.max(0, root.scrollTop / max));
@@ -785,21 +994,45 @@ export default function Reader({
         onProgress(`已读 ${p}%`);
       }
       if (scrollSaveTimerRef.current) window.clearTimeout(scrollSaveTimerRef.current);
+      const headingAtSave = activeHeadingRef.current;
       scrollSaveTimerRef.current = window.setTimeout(() => {
-        saveProgress(info.path, { scrollFrac: frac, at: Date.now() });
+        saveProgress(info.path, { scrollFrac: frac, headingId: isMd ? headingAtSave ?? undefined : undefined, fingerprint: info.fingerprint, at: Date.now() });
       }, 350);
     };
     const onScroll = () => {
       if (raf) return;
       raf = requestAnimationFrame(compute);
     };
+    const releasePin = () => {
+      if (pinnedHeadingRef.current) pinnedHeadingRef.current = null;
+    };
+    const onRootPointerDown = (e: PointerEvent) => {
+      // 只有点在滚动容器本身（滚动条/空白边缘）才算用户主动滚动；正文/目录点击不解除
+      if (e.target === root && pinnedHeadingRef.current) pinnedHeadingRef.current = null;
+    };
+    const onScrollKey = (e: KeyboardEvent) => {
+      if (!active || !pinnedHeadingRef.current) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(e.key)) {
+        pinnedHeadingRef.current = null;
+      }
+    };
     root.addEventListener("scroll", onScroll, { passive: true });
+    root.addEventListener("wheel", releasePin, { passive: true });
+    root.addEventListener("touchmove", releasePin, { passive: true });
+    root.addEventListener("pointerdown", onRootPointerDown);
+    window.addEventListener("keydown", onScrollKey, true);
     return () => {
       root.removeEventListener("scroll", onScroll);
+      root.removeEventListener("wheel", releasePin);
+      root.removeEventListener("touchmove", releasePin);
+      root.removeEventListener("pointerdown", onRootPointerDown);
+      window.removeEventListener("keydown", onScrollKey, true);
       cancelAnimationFrame(raf);
       if (scrollSaveTimerRef.current) window.clearTimeout(scrollSaveTimerRef.current);
     };
-  }, [isPdf, isMd, isTxt, md, detectPdfPage, info.path, onProgress]);
+  }, [isPdf, isMd, isTxt, md, syncPdfPosition, info.path, onProgress, active]);
 
   /* ---------------- 缩略图登记（会话内，不落盘） ---------------- */
 
@@ -816,18 +1049,30 @@ export default function Reader({
   // PDF：复用已渲染的第 1 页位图做缩略图，不新建快照、不重新解析。
   const onPdfPresented = useCallback(() => {
     onPresented();
+    const path = info.path;
+    const docId = doc.docId;
+    const ticket = beginImageThumbTask(path, docId);
     requestAnimationFrame(() => {
+      if (!isImageThumbTaskCurrent(ticket)) return;
       const root = scrollRef.current;
       const img = root?.querySelector<HTMLImageElement>('.pdf-page[data-page="0"] img');
       const src = img?.src;
       if (!src) return;
-      downscaleImageUrl(src)
-        .then((u) => {
-          if (u) registerImageThumb(info.path, doc.docId, u);
+      downscaleImage(src)
+        .then((res) => {
+          if (!res || !isImageThumbTaskCurrent(ticket)) return;
+          registerImageThumb(path, docId, res.dataUrl, { ticket, width: res.width, height: res.height });
         })
         .catch(() => {});
     });
   }, [onPresented, info.path, doc.docId]);
+
+  // 关闭标签/卸载/快照替换时取消该路径在途缩略图任务，旧结果不得回填
+  useEffect(() => {
+    return () => {
+      cancelImageThumbTasks(info.path);
+    };
+  }, [info.path, doc.docId]);
 
   /* ================================================================ */
   /* Markdown 外链确认与点击处理                                         */
@@ -894,6 +1139,7 @@ export default function Reader({
     m.classList.add("current");
     const root = scrollRef.current;
     if (!root) return;
+    pinnedHeadingRef.current = null; // 查找定位视为真正滚动，解除显式导航锁定
     const rr = root.getBoundingClientRect();
     const mr = m.getBoundingClientRect();
     root.scrollTop += mr.top - rr.top - root.clientHeight / 2 + mr.height / 2;
@@ -920,20 +1166,20 @@ export default function Reader({
   };
 
   useEffect(() => {
-    if (!findOpen) return;
+    if (!findOpen || isPdf || findComposing) return;
     const id = requestAnimationFrame(() => runFind(findQuery, 0));
     return () => cancelAnimationFrame(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [findOpen, findQuery, md, txt]);
+  }, [findOpen, findQuery, md, txt, isPdf, findComposing]);
 
   useEffect(() => {
-    if (findOpen) return;
+    if (findOpen || isPdf) return;
     const container = isMd ? articleRef.current : txtRef.current;
     if (container) clearFindMarks(container);
     findMarksRef.current = [];
     setFindCount(0);
     setFindIndex(0);
-  }, [findOpen, isMd, md]);
+  }, [findOpen, isMd, md, isPdf]);
 
   useEffect(() => {
     return () => {
@@ -941,6 +1187,99 @@ export default function Reader({
       if (container) clearFindMarks(container);
     };
   }, [isMd]);
+
+  const jumpToPdfHit = useCallback(
+    (hit: SearchHit) => {
+      const h = pdfTextHeightsRef.current.get(hit.page) ?? sizes[hit.page]?.height ?? 792;
+      const frac = Math.min(0.94, Math.max(0.06, (hit.rect.y + hit.rect.h / 2) / Math.max(1, h)));
+      goToPage(hit.page, frac);
+    },
+    [goToPage, sizes],
+  );
+
+  // PDF 跨页查找：当前页优先，逐页离线提取；新查询 / 切标签 / 关闭会取消旧轮次并丢弃晚到结果。
+  useEffect(() => {
+    if (!findOpen || !isPdf || !active) {
+      if (isPdf && (!findOpen || !active)) {
+        pdfFindRunRef.current += 1;
+        pdfFindActiveKeyRef.current = null;
+        setPdfFind(PDF_FIND_IDLE);
+      }
+      return;
+    }
+    if (findComposing) return;
+    const q = findQuery.trim();
+    const runId = ++pdfFindRunRef.current;
+    pdfFindActiveKeyRef.current = null;
+    if (!q) {
+      setPdfFind({ ...PDF_FIND_IDLE, runId });
+      return;
+    }
+    setPdfFind({ status: "loading", hits: [], active: -1, query: q, runId, scanned: 0, textPages: 0, failed: 0 });
+    let cancelled = false;
+    const startPage = pageRef.current;
+    (async () => {
+      const order: number[] = [];
+      const n = Math.max(0, total);
+      for (let i = 0; i < n; i++) order.push((startPage + i) % n);
+      let hits: SearchHit[] = [];
+      let scanned = 0;
+      let textPages = 0;
+      let failed = 0;
+      const stale = () => cancelled || pdfFindRunRef.current !== runId;
+      for (const pg of order) {
+        if (stale()) return;
+        let txt = null;
+        try {
+          txt = await loadPdfPageText(doc, pg);
+          if (txt) pdfTextHeightsRef.current.set(pg, txt.height);
+        } catch {
+          failed += 1;
+        }
+        if (stale()) return;
+        scanned += 1;
+        if (txt && txt.items.length > 0) {
+          textPages += 1;
+          const found = searchPages([txt], q).hits.map((h) => ({ ...h, page: pg }));
+          if (found.length > 0) {
+            hits = [...hits, ...found].sort(
+              (a, b) => a.page - b.page || a.lineIndex - b.lineIndex || a.start - b.start,
+            );
+            if (!pdfFindActiveKeyRef.current) {
+              const pick: SearchHit = found[0];
+              pdfFindActiveKeyRef.current = pdfHitKey(pick);
+              jumpToPdfHit(pick);
+            }
+            let active = hits.findIndex((h) => pdfHitKey(h) === pdfFindActiveKeyRef.current);
+            if (active < 0) {
+              active = 0;
+              pdfFindActiveKeyRef.current = pdfHitKey(hits[0]);
+            }
+            if (!stale()) {
+              setPdfFind({ status: "loading", hits, active, query: q, runId, scanned, textPages, failed });
+            }
+          }
+        }
+      }
+      if (stale()) return;
+      const status: PdfFindStatus = hits.length > 0 ? "ready" : textPages === 0 ? (failed > 0 ? "error" : "no-text") : "no-results";
+      const active = hits.length > 0 ? Math.max(0, hits.findIndex((h) => pdfHitKey(h) === pdfFindActiveKeyRef.current)) : -1;
+      if (active >= 0) pdfFindActiveKeyRef.current = pdfHitKey(hits[active]);
+      setPdfFind({ status, hits, active, query: q, runId, scanned, textPages, failed });
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [findOpen, findQuery, isPdf, active, doc.docId, nonce, total, findComposing]);
+
+  // 文档快照替换/关闭标签时丢弃该文档的文字缓存与在途查找。
+  useEffect(() => {
+    return () => {
+      pdfFindRunRef.current += 1;
+      clearPdfTextCache(doc.docId);
+    };
+  }, [doc.docId]);
 
   const openFind = useCallback(() => {
     setFindOpen(true);
@@ -951,11 +1290,30 @@ export default function Reader({
   }, []);
 
   const closeFind = useCallback(() => {
+    pdfFindRunRef.current += 1;
+    pdfFindActiveKeyRef.current = null;
+    setPdfFind(PDF_FIND_IDLE);
+    setFindComposing(false);
+    findComposingRef.current = false;
     setFindOpen(false);
     requestAnimationFrame(() => scrollRef.current?.focus());
   }, []);
 
+  const stepPdfFind = (delta: number) => {
+    const hits = pdfFind.hits;
+    if (hits.length === 0) return;
+    const cur = pdfFind.active >= 0 ? pdfFind.active : 0;
+    const idx = (((cur + delta) % hits.length) + hits.length) % hits.length;
+    pdfFindActiveKeyRef.current = pdfHitKey(hits[idx]);
+    setPdfFind((s) => (s.runId === pdfFind.runId ? { ...s, active: idx } : s));
+    jumpToPdfHit(hits[idx]);
+  };
+
   const stepFind = (delta: number) => {
+    if (isPdf) {
+      stepPdfFind(delta);
+      return;
+    }
     const count = findMarksRef.current.length;
     if (count === 0) return;
     const idx = (((findIndex + delta) % count) + count) % count;
@@ -964,6 +1322,7 @@ export default function Reader({
   };
 
   const onFindKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || findComposingRef.current) return;
     if (e.key === "Enter") {
       e.preventDefault();
       stepFind(e.shiftKey ? -1 : 1);
@@ -973,6 +1332,29 @@ export default function Reader({
     }
   };
 
+  const findBusy = isPdf ? pdfFind.status === "loading" : false;
+  const findHasHits = isPdf ? pdfFind.hits.length > 0 : findCount > 0;
+  const findCountText = (() => {
+    if (findQuery.trim() === "") return "";
+    if (isPdf) {
+      switch (pdfFind.status) {
+        case "loading":
+          return pdfFind.hits.length > 0 ? `检索中… ${pdfFind.hits.length} 处` : "检索中…";
+        case "ready":
+          return `${pdfFind.active + 1} / ${pdfFind.hits.length}`;
+        case "no-results":
+          return "没有匹配";
+        case "no-text":
+          return "没有可提取的文字";
+        case "error":
+          return "文本提取失败";
+        default:
+          return "";
+      }
+    }
+    return findCount > 0 ? `${findIndex + 1} / ${findCount}` : "没有匹配";
+  })();
+
   /* ================================================================ */
   /* 书签：添加 / 移除 / 跳转 / 失效判定                                  */
   /* ================================================================ */
@@ -981,38 +1363,68 @@ export default function Reader({
     () => md?.outline.find((n) => n.id === activeHeading)?.title,
     [md, activeHeading],
   );
+  const qualifiedHeadingTitle = useMemo(
+    () => (md ? bookmarkTitleForHeading(md.outline, activeHeading) : ""),
+    [md, activeHeading],
+  );
+
+  // 单一、可响应的当前锚点：PDF 用 state(page/pageFrac)，MD 用 state(activeHeading)+进度，
+  // 书签按钮的图标/aria/标签/点击与书签查找、重新定位全部共用它。
+  const handleOfficeLocation = useCallback(
+    (loc: OfficeLocation | null) => {
+      setOfficeLoc(loc);
+      if (loc) onProgress(describeOfficeLocation(loc));
+    },
+    [onProgress],
+  );
+  const handleOfficeNotice = useCallback((message: string) => {
+    if (message) setPositionNotice(message);
+  }, []);
+  const handleOfficeContext = useCallback((ctx: OfficeContext) => {
+    setOfficeCtx(ctx);
+  }, []);
 
   const buildCurrentAnchor = useCallback((): { anchor: BookmarkAnchor; title: string } => {
     if (isPdf) {
-      const pg = pageRef.current;
-      return { anchor: { page: pg, pageFrac: currentPageFracRef.current }, title: `第 ${pg + 1} 页` };
+      const pg = page;
+      return { anchor: { page: pg, pageFrac, fingerprint: info.fingerprint }, title: `第 ${pg + 1} 页` };
     }
     if (isMd) {
       const headingTitle = activeHeadingTitle ?? undefined;
       return {
-        anchor: { headingId: activeHeading ?? undefined, headingTitle, scrollFrac: currentFracRef.current },
-        title: headingTitle ?? `读至 ${pct}%`,
+        anchor: { headingId: activeHeading ?? undefined, headingTitle, scrollFrac: currentFracRef.current, fingerprint: info.fingerprint },
+        title: qualifiedHeadingTitle || headingTitle || `读至 ${pct}%`,
       };
     }
-    return { anchor: { scrollFrac: currentFracRef.current }, title: `读至 ${pct}%` };
-  }, [isPdf, isMd, activeHeading, activeHeadingTitle, pct]);
+    if (isOffice && officeKind) {
+      if (!officeLoc) return { anchor: {}, title: "" };
+      return {
+        anchor: anchorFromLocation(officeLoc, info.fingerprint),
+        title: describeOfficeLocation(officeLoc),
+      };
+    }
+    return { anchor: { scrollFrac: currentFracRef.current, fingerprint: info.fingerprint }, title: `读至 ${pct}%` };
+  }, [isPdf, isMd, isOffice, officeKind, officeLoc, page, pageFrac, activeHeading, activeHeadingTitle, qualifiedHeadingTitle, pct, info.fingerprint]);
 
   const bookmarkHere = useMemo(() => {
-    if (isOffice) return false;
     const { anchor } = buildCurrentAnchor();
+    if (isOffice && !officeLoc) return false;
     return !!findBookmarkAt(info.path, anchor);
-  }, [isOffice, buildCurrentAnchor, info.path, bookmarks]);
+  }, [isOffice, officeLoc, buildCurrentAnchor, info.path, bookmarks, kind]);
 
   const onToggleBookmark = () => {
-    if (isOffice) return;
+    if (isOffice && !officeLoc) {
+      onToast("正在确认当前位置，请稍候");
+      return;
+    }
     const { anchor, title } = buildCurrentAnchor();
     const existing = findBookmarkAt(info.path, anchor);
     if (existing) {
-      removeBookmark(info.path, existing.id);
-      onToast("已移除书签");
+      const persisted = removeBookmark(info.path, existing.id);
+      onToast(persisted ? "已移除书签" : "书签已从本次会话移除，但未能写入本地存储");
     } else {
-      addBookmark(info.path, { title, kind, anchor });
-      onToast("已添加书签 · 可在书签栏查看");
+      const saved = addBookmark(info.path, { title, kind, anchor });
+      onToast(saved.persisted ? "已添加书签 · 可在书签栏查看" : "未能写入本地存储：书签仅在本次会话保留");
     }
   };
 
@@ -1023,7 +1435,16 @@ export default function Reader({
 
   const sortedBookmarks = useMemo(() => {
     const list = [...bookmarks];
-    if (isPdf) return list.sort((a, b) => (a.anchor.page ?? 0) - (b.anchor.page ?? 0));
+    if (isPdf || (isOffice && officeKind === "docx")) return list.sort((a, b) => (a.anchor.page ?? 0) - (b.anchor.page ?? 0));
+    if (isOffice && officeKind === "pptx") return list.sort((a, b) => (a.anchor.slide ?? 0) - (b.anchor.slide ?? 0));
+    if (isOffice && officeKind === "xlsx") {
+      const order = new Map((officeCtx?.sheetNames ?? []).map((n, i) => [n, i]));
+      return list.sort(
+        (a, b) =>
+          (order.get(a.anchor.sheet ?? "") ?? Number.MAX_SAFE_INTEGER) - (order.get(b.anchor.sheet ?? "") ?? Number.MAX_SAFE_INTEGER) ||
+          (a.anchor.cell ?? "").localeCompare(b.anchor.cell ?? ""),
+      );
+    }
     if (isMd) {
       const order = new Map((md?.outline ?? []).map((n, i) => [n.id, i]));
       return list.sort(
@@ -1031,10 +1452,30 @@ export default function Reader({
       );
     }
     return list.sort((a, b) => (a.anchor.scrollFrac ?? 0) - (b.anchor.scrollFrac ?? 0));
-  }, [bookmarks, isPdf, isMd, md]);
+  }, [bookmarks, isPdf, isMd, md, isOffice, officeKind, officeCtx]);
+
+  const bookmarkFingerprintStale = useCallback(
+    (b: Bookmark): boolean =>
+      !!(b.anchor.fingerprint && info.fingerprint && b.anchor.fingerprint !== info.fingerprint),
+    [info.fingerprint],
+  );
+
+  const officeContextFor = useCallback((): OfficeContext => {
+    const k: OfficeDocKind = officeKind ?? "docx";
+    return {
+      ...(officeCtx ?? {}),
+      kind: k,
+      fingerprint: officeCtx?.fingerprint ?? info.fingerprint,
+    };
+  }, [officeCtx, officeKind, info.fingerprint]);
 
   const isBookmarkInvalid = useCallback(
     (b: Bookmark): boolean => {
+      if (bookmarkFingerprintStale(b)) return true;
+      if (isOffice && officeKind) {
+        if (!officeCtx) return false; // 排版上下文尚未报告，不妄判失效；跳转时仍会校验
+        return validateAnchor(b.anchor, officeContextFor()).status !== "valid";
+      }
       if (isMd) {
         if (!b.anchor.headingId) return true;
         const el = articleRef.current?.querySelector(`#${CSS.escape(b.anchor.headingId)}`);
@@ -1044,10 +1485,42 @@ export default function Reader({
       if (isPdf) return b.anchor.page == null || b.anchor.page < 0 || b.anchor.page >= total;
       return false;
     },
-    [isMd, isTxt, isPdf, total],
+    [isMd, isTxt, isPdf, isOffice, officeKind, officeCtx, total, bookmarkFingerprintStale, officeContextFor],
   );
 
+  const bookmarkSubtitle = (b: Bookmark): string => {
+    if (isOffice && officeKind) {
+      if (officeKind === "docx" && b.anchor.page != null) return `第 ${b.anchor.page + 1} 页`;
+      if (officeKind === "pptx" && b.anchor.slide != null) return `第 ${b.anchor.slide + 1} 页幻灯片`;
+      if (officeKind === "xlsx" && b.anchor.sheet) return b.anchor.cell ? `${b.anchor.sheet} · ${b.anchor.cell}` : b.anchor.sheet;
+      return "";
+    }
+    if (b.anchor.page != null) return `第 ${b.anchor.page + 1} 页`;
+    if (b.anchor.scrollFrac != null) return `读至 ${Math.round(b.anchor.scrollFrac * 100)}%`;
+    return "";
+  };
+
   const jumpToBookmark = (b: Bookmark) => {
+    if (bookmarkFingerprintStale(b)) {
+      const msg = "原文件内容已变化，这个书签的位置可能已失效，请重新定位。";
+      onToast(msg);
+      setPositionNotice(msg);
+      return;
+    }
+    if (isOffice && officeKind) {
+      const validation = validateAnchor(b.anchor, officeContextFor());
+      if (validation.status !== "valid") {
+        const msg = validation.message ?? "这个书签的位置已失效，请重新定位。";
+        onToast(msg);
+        setPositionNotice(msg);
+        return;
+      }
+      if (validation.reason === "cell-invalid" && validation.message) setPositionNotice(validation.message);
+      const nonce = ++officeJumpNonceRef.current;
+      setOfficeJump({ anchor: b.anchor, nonce });
+      if (window.innerWidth < 1080) setSidebar(false, false);
+      return;
+    }
     if (isMd) {
       if (b.anchor.headingId) {
         const el = articleRef.current?.querySelector(`#${CSS.escape(b.anchor.headingId)}`);
@@ -1064,30 +1537,18 @@ export default function Reader({
       return;
     }
     if (isPdf && b.anchor.page != null) {
-      goToPage(b.anchor.page);
-      const frac = b.anchor.pageFrac;
-      if (frac != null) {
-        requestAnimationFrame(() => {
-          const root = scrollRef.current;
-          if (!root) return;
-          const el = root.querySelector<HTMLElement>(`.pdf-page[data-page="${b.anchor.page}"]`);
-          if (!el) return;
-          const r = el.getBoundingClientRect();
-          const rr = root.getBoundingClientRect();
-          const targetTop = r.top - rr.top + root.scrollTop;
-          root.scrollTop = Math.min(
-            Math.max(1, root.scrollHeight - root.clientHeight),
-            Math.max(0, targetTop + frac * r.height - root.clientHeight / 2),
-          );
-        });
-      }
+      goToPage(b.anchor.page, b.anchor.pageFrac);
     }
   };
 
   const relocateBookmark = (b: Bookmark) => {
+    if (isOffice && !officeLoc) {
+      onToast("正在确认当前位置，请稍候");
+      return;
+    }
     const { anchor, title } = buildCurrentAnchor();
-    moveBookmark(info.path, b.id, anchor, title);
-    onToast("书签已更新到当前位置");
+    const persisted = moveBookmark(info.path, b.id, anchor, title);
+    onToast(persisted ? "书签已更新到当前位置" : "书签已更新，但未能写入本地存储");
   };
 
   const openBookmarksPanel = () => {
@@ -1099,7 +1560,7 @@ export default function Reader({
   /* 侧栏 / 导航开关                                                    */
   /* ================================================================ */
 
-  const hasSidebar = (isPdf && total > 0) || isMd || isTxt;
+  const hasSidebar = (isPdf && total > 0) || isMd || isTxt || isOffice;
   const toggleSidebar = useCallback(() => {
     if (!hasSidebar) return;
     setSidebarOpen((v) => {
@@ -1130,6 +1591,19 @@ export default function Reader({
   /* 面包屑                                                              */
   /* ================================================================ */
 
+  const pdfSearchHighlights: PdfSearchHighlight[] = useMemo(
+    () =>
+      isPdf && findOpen && (pdfFind.status === "loading" || pdfFind.status === "ready")
+        ? pdfFind.hits.map((h) => ({ page: h.page, rect: h.rect }))
+        : [],
+    [isPdf, findOpen, pdfFind.status, pdfFind.hits],
+  );
+  const pdfActiveHighlight: PdfSearchHighlight | null = useMemo(() => {
+    if (!isPdf || !findOpen || pdfFind.active < 0) return null;
+    const h = pdfFind.hits[pdfFind.active];
+    return h ? { page: h.page, rect: h.rect } : null;
+  }, [isPdf, findOpen, pdfFind.active, pdfFind.hits]);
+
   const crumb = useMemo((): [string, string] => {
     if (isPdf) return [meta.cn, total > 0 ? `第 ${page + 1} / ${total} 页` : ""];
     if (isMd) {
@@ -1137,8 +1611,27 @@ export default function Reader({
       return [meta.cn, stripHeadingNumber(second)];
     }
     if (isTxt) return [meta.cn, info.name];
+    if (isOffice && officeKind) return [meta.cn, officeLoc ? describeOfficeLocation(officeLoc) : info.name];
     return [meta.cn, info.name];
-  }, [isPdf, isMd, isTxt, meta.cn, page, total, activeHeadingTitle, md, info.name]);
+  }, [isPdf, isMd, isTxt, isOffice, officeKind, officeLoc, meta.cn, page, total, activeHeadingTitle, md, info.name]);
+
+  // 当前页/标题变化时把侧栏活动项滚入可见区；用户正在主动滚动目录时不争抢、不移动输入焦点
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const body = sideBodyRef.current;
+    if (!body) return;
+    if (performance.now() < sideUserActiveUntilRef.current) return;
+    const active = body.querySelector<HTMLElement>(".side-outline.active, .side-page.active");
+    if (!active) return;
+    const br = body.getBoundingClientRect();
+    const ar = active.getBoundingClientRect();
+    const topPad = 10;
+    const bottomPad = 12;
+    if (ar.top < br.top + topPad || ar.bottom > br.bottom - bottomPad) {
+      const target = body.scrollTop + (ar.top - br.top) - (br.height - ar.height) / 2;
+      body.scrollTop = Math.max(0, target);
+    }
+  }, [sidebarOpen, sideTab, page, activeHeading, total, md, doc.docId]);
 
   /* ================================================================ */
   /* 快捷键（仅当前激活的标签页响应）                                     */
@@ -1155,7 +1648,7 @@ export default function Reader({
           toggleSidebar();
           return;
         }
-        if (key === "f" && !e.shiftKey && (isMd || isTxt)) {
+        if (key === "f" && !e.shiftKey && (isMd || isTxt || isPdf)) {
           e.preventDefault();
           openFind();
           return;
@@ -1197,6 +1690,7 @@ export default function Reader({
           return;
         }
         if (findOpen) {
+          if (findComposingRef.current) return;
           closeFind();
           return;
         }
@@ -1218,6 +1712,7 @@ export default function Reader({
     total,
     openFind,
     closeFind,
+    findComposing,
     focusPageInput,
     zoomBy,
     applyScale,
@@ -1300,7 +1795,19 @@ export default function Reader({
             </button>
           </div>
 
-          <div className="side-body">
+          <div
+            className="side-body"
+            ref={sideBodyRef}
+            onWheel={() => {
+              sideUserActiveUntilRef.current = performance.now() + 2500;
+            }}
+            onTouchStart={() => {
+              sideUserActiveUntilRef.current = performance.now() + 2500;
+            }}
+            onPointerDown={() => {
+              sideUserActiveUntilRef.current = performance.now() + 2500;
+            }}
+          >
             {sideTab === "outline" ? (
               <>
                 {isPdf
@@ -1326,6 +1833,8 @@ export default function Reader({
                           key={node.id ?? `${i}-${node.title}`}
                           type="button"
                           className={`side-outline side-l${lvl} ${activeHeading && node.id === activeHeading ? "active" : ""}`}
+                          data-heading-id={node.id ?? undefined}
+                          aria-current={activeHeading && node.id === activeHeading ? "location" : undefined}
                           title={node.title}
                           onClick={() => node.id && scrollToAnchor(node.id)}
                         >
@@ -1348,6 +1857,14 @@ export default function Reader({
                     </button>
                   </div>
                 ) : null}
+                {isOffice ? (
+                  <div className="side-empty side-txt-hint">
+                    <span>Office 文档按页、幻灯片、工作表和单元格记录阅读位置。</span>
+                    <button type="button" className="link-btn" onClick={openBookmarksPanel}>
+                      查看书签
+                    </button>
+                  </div>
+                ) : null}
               </>
             ) : (
               <>
@@ -1356,12 +1873,7 @@ export default function Reader({
                 ) : (
                   sortedBookmarks.map((b) => {
                     const invalid = isBookmarkInvalid(b);
-                    const sub =
-                      b.anchor.page != null
-                        ? `第 ${b.anchor.page + 1} 页`
-                        : b.anchor.scrollFrac != null
-                          ? `读至 ${Math.round(b.anchor.scrollFrac * 100)}%`
-                          : "";
+                    const sub = bookmarkSubtitle(b);
                     return (
                       <div
                         key={b.id}
@@ -1400,8 +1912,8 @@ export default function Reader({
                             aria-label="移除书签"
                             title="移除书签"
                             onClick={() => {
-                              removeBookmark(info.path, b.id);
-                              onToast("已移除书签");
+                              const persisted = removeBookmark(info.path, b.id);
+                              onToast(persisted ? "已移除书签" : "书签已从本次会话移除，但未能写入本地存储");
                             }}
                           >
                             <IconClose size={13} />
@@ -1474,7 +1986,7 @@ export default function Reader({
           </div>
 
           <div className="doc-tools">
-            {(isMd || isTxt) ? (
+            {(isMd || isTxt || isPdf) ? (
               <button
                 className={`icon-btn ${findOpen ? "active" : ""}`}
                 type="button"
@@ -1490,14 +2002,16 @@ export default function Reader({
 
             {isOffice ? (
               <button
-                className="icon-btn"
+                className={`icon-btn ${bookmarkHere ? "is-on" : ""}`}
                 type="button"
                 data-testid="bookmark-toggle"
-                aria-disabled="true"
-                disabled
-                title="Office 文档暂只支持收藏整份文件"
+                aria-label={bookmarkHere ? "移除书签" : "添加书签"}
+                title={officeLoc ? "书签" : "正在确认当前位置…"}
+                aria-pressed={bookmarkHere}
+                disabled={isOffice && !officeLoc}
+                onClick={onToggleBookmark}
               >
-                <IconBookmark size={17} />
+                {bookmarkHere ? <IconBookmarkFilled size={17} /> : <IconBookmark size={17} />}
               </button>
             ) : (
               <button
@@ -1819,32 +2333,38 @@ export default function Reader({
           </div>
         ) : null}
 
-        {findOpen && (isMd || isTxt) ? (
+        {findOpen && (isMd || isTxt || isPdf) ? (
           <div className="find-bar" role="search">
             <IconSearch size={14} />
             <input
               ref={findInputRef}
               className="find-input"
+              data-testid="find-input"
               type="text"
               value={findQuery}
-              placeholder="在当前文档中查找"
+              placeholder={isPdf ? "在当前文档中查找（Enter 下一处，Shift+Enter 上一处）" : "在当前文档中查找"}
               aria-label="查找内容"
               onChange={(e) => setFindQuery(e.target.value)}
+              onCompositionStart={() => {
+                findComposingRef.current = true;
+                setFindComposing(true);
+              }}
+              onCompositionEnd={(e) => {
+                findComposingRef.current = false;
+                setFindComposing(false);
+                setFindQuery(e.currentTarget.value);
+              }}
               onKeyDown={onFindKeyDown}
             />
-            <span className="find-count" aria-live="polite">
-              {findQuery.trim() === ""
-                ? ""
-                : findCount > 0
-                  ? `${findIndex + 1} / ${findCount}`
-                  : "没有匹配"}
+            <span className="find-count" data-testid="find-count" aria-live="polite">
+              {findCountText}
             </span>
             <button
               className="icon-btn"
               type="button"
               aria-label="上一处"
               title="上一处（Shift+Enter）"
-              disabled={findCount === 0}
+              disabled={!findHasHits}
               onClick={() => stepFind(-1)}
             >
               <IconArrowLeft size={14} />
@@ -1854,7 +2374,7 @@ export default function Reader({
               type="button"
               aria-label="下一处"
               title="下一处（Enter）"
-              disabled={findCount === 0}
+              disabled={!findHasHits}
               onClick={() => stepFind(1)}
             >
               <IconArrowRight size={14} />
@@ -1883,6 +2403,20 @@ export default function Reader({
                 </option>
               ))}
             </select>
+          </div>
+        ) : null}
+
+        {positionNotice ? (
+          <div className="notice notice-warn" role="status" data-testid="position-notice">
+            <span>{positionNotice}</span>
+            <button
+              type="button"
+              className="link-btn"
+              aria-label="关闭位置提示"
+              onClick={() => setPositionNotice(null)}
+            >
+              知道了
+            </button>
           </div>
         ) : null}
 
@@ -1927,12 +2461,25 @@ export default function Reader({
               onPresented={onPdfPresented}
               onFatal={onFailed}
               onZoomAt={(factor, x, y) => zoomBy(factor, { x, y })}
+              onJumpApplied={onPdfJumpApplied}
               active={active}
+              searchHits={pdfSearchHighlights}
+              activeHit={pdfActiveHighlight}
             />
           ) : null}
 
           {isOffice ? (
-            <OfficeView doc={doc} active={active} onPresented={onPresented} onFailed={onFailed} />
+            <OfficeView
+              key={`${doc.docId}:${nonce}`}
+              doc={doc}
+              active={active}
+              onPresented={onPresented}
+              onFailed={onFailed}
+              onLocationChange={handleOfficeLocation}
+              onNotice={handleOfficeNotice}
+              onContext={handleOfficeContext}
+              jumpRequest={officeJump}
+            />
           ) : null}
 
           {isMd ? (

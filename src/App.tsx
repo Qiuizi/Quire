@@ -27,6 +27,10 @@ import {
   type RecentEntry,
 } from "./lib/recent";
 import { clearThumbs, removeThumb } from "./lib/thumbnails";
+import { bookmarksStore } from "./lib/bookmarks";
+import { favoritesStore } from "./lib/favorites";
+import { prefsStore } from "./lib/prefs";
+import { progressStore, repairCorruptProgress, retryProgress } from "./lib/progress";
 import { pdfRender } from "./pdf/pdfRender";
 
 type Phase = "boot" | "app";
@@ -55,11 +59,12 @@ function loadRecent(): RecentEntry[] {
   }
 }
 
-function persistRecent(list: RecentEntry[]): void {
+function persistRecent(list: RecentEntry[]): boolean {
   try {
     localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+    return true;
   } catch {
-    /* ignore */
+    return false;
   }
 }
 
@@ -94,6 +99,31 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [navVersion, setNavVersion] = useState(0);
+  const [recentUnsaved, setRecentUnsaved] = useState(false);
+  // 本地存储写失败时，把「仅本次会话保留、未写入磁盘」的状态送到界面（不只提示成功）
+  const bmStatus = bookmarksStore.useStatus();
+  const favStatus = favoritesStore.useStatus();
+  const prefStatus = prefsStore.useStatus();
+  const progStatus = progressStore.useStatus();
+  const otherUnsaved = recentUnsaved || bmStatus.dirty || favStatus.dirty || prefStatus.dirty;
+  const progUnsaved = progStatus.dirty && !progStatus.corrupt;
+  const progCorrupt = progStatus.corrupt;
+  const storageUnsaved = otherUnsaved || progUnsaved || progCorrupt;
+  const retryAllStorage = () => {
+    retryProgress();
+    bookmarksStore.retry();
+    favoritesStore.retry();
+    prefsStore.retry();
+  };
+  const repairProgress = () => {
+    const res = repairCorruptProgress();
+    if (!res.ok && res.error) setToastMsg(`进度修复失败：${res.error}`);
+    else setToastMsg("已备份损坏的进度原始数据，并建立新的进度记录");
+  };
+  // 启动时探测一次进度表：损坏/读取受阻时即便停留在首页也能看到恢复提示（只读，不写盘）。
+  useEffect(() => {
+    progressStore.get("");
+  }, []);
 
   const tabsRef = useRef<Tab[]>([]);
   const activeIdRef = useRef<string | null>(null);
@@ -130,7 +160,7 @@ export default function App() {
   const applyRecent = (next: RecentEntry[], persist = true) => {
     recentRef.current = next;
     setRecent(next);
-    if (persist) persistRecent(next);
+    if (persist) setRecentUnsaved(!persistRecent(next));
   };
 
   /* ---------------- 导航历史：首页 ↔ 活跃标签（后退 / 前进） ---------------- */
@@ -325,7 +355,7 @@ export default function App() {
           }
           attachHandle({
             docId: opened.docId,
-            info: { path: fullPath, name, kind, size: opened.size, pages: opened.pages },
+            info: { path: fullPath, name, kind, size: opened.size, pages: opened.pages, fingerprint: opened.fingerprint },
             pageSizes: opened.pageSizes,
           });
         }
@@ -709,6 +739,39 @@ export default function App() {
           e.target.value = "";
         }}
       />
+
+      {storageUnsaved ? (
+        <div className="unsaved-banner" role="status" aria-live="polite" data-testid="unsaved-notice">
+          {otherUnsaved ? (
+            <div className="unsaved-line">
+              <span>本地保存失败：更改仅保留在本次会话，未写入磁盘。请检查磁盘空间或权限。</span>
+              <button type="button" className="banner-btn" data-testid="retry-save" onClick={retryAllStorage}>
+                重试保存
+              </button>
+            </div>
+          ) : null}
+          {progUnsaved ? (
+            <div className="unsaved-line" data-testid="progress-unsaved-notice">
+              <span>
+                {progStatus.readBlocked
+                  ? "阅读进度未保存：读取旧记录失败，已暂停写入以保护其他文档的进度；当前阅读位置仅保留在本次会话。"
+                  : "阅读进度未保存：当前阅读位置仅保留在本次会话，未写入磁盘。"}
+              </span>
+              <button type="button" className="banner-btn" data-testid="retry-save" onClick={retryAllStorage}>
+                重试保存
+              </button>
+            </div>
+          ) : null}
+          {progCorrupt ? (
+            <div className="unsaved-line" data-testid="progress-recovery-notice">
+              <span>阅读进度数据损坏，原始内容已保留、尚未覆盖。可先备份原始数据，再重置为新的进度表。</span>
+              <button type="button" className="banner-btn" data-testid="progress-repair" onClick={repairProgress}>
+                备份并重置进度
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className={`toast ${toastMsg ? "show" : ""}`} role="status" aria-live="polite">
         {toastMsg}

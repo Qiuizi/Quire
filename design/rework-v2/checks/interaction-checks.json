@@ -1,0 +1,293 @@
+{
+  "ranAt": "2026-12-26T13:34:25.798Z",
+  "viewport": "1320x860",
+  "passed": 29,
+  "failed": 0,
+  "results": [
+    {
+      "name": "D1 标签顺序与当前标签",
+      "ok": true,
+      "detail": [
+        "数据结构 · 06 图的遍历.md",
+        "期末复习提纲.pdf",
+        "实验报告.docx"
+      ]
+    },
+    {
+      "name": "D1 首屏无评审栏且无横向溢出",
+      "ok": true,
+      "detail": {
+        "shotBar": "none",
+        "overflowX": 0
+      }
+    },
+    {
+      "name": "D1 首屏锚点为文档顶部，含正文/示意图/表格开头",
+      "ok": true,
+      "detail": {
+        "h1Top": 153,
+        "h2Top": 302,
+        "tableTop": 748,
+        "rowCount": 5
+      }
+    },
+    {
+      "name": "D1 默认目录高亮当前第一节",
+      "ok": true,
+      "detail": "s01"
+    },
+    {
+      "name": "D1 目录点击第二个“小结”定位到第二节",
+      "ok": true,
+      "detail": {
+        "scrollTop": 1637,
+        "headingTop": 124,
+        "firstSubTop": -395,
+        "active": "s02-sub-1",
+        "text": "小结",
+        "sec2Text": "02沿着一条路走到底"
+      }
+    },
+    {
+      "name": "D1 目录根节点回到文档顶部",
+      "ok": true,
+      "detail": {
+        "scrollTop": 0,
+        "active": "doc-title"
+      }
+    },
+    {
+      "name": "D1 目录可收起并更新 aria-expanded",
+      "ok": true,
+      "detail": {
+        "collapsed": true,
+        "expanded": "false",
+        "sidebarDisplay": "none",
+        "pageLeft": 80
+      }
+    },
+    {
+      "name": "D1 目录可重新展开",
+      "ok": true,
+      "detail": {
+        "collapsed": false,
+        "expanded": "true",
+        "sidebarDisplay": "flex"
+      }
+    },
+    {
+      "name": "D1 字号 A+ 联动正文与思考题",
+      "ok": true,
+      "detail": {
+        "p": "19px",
+        "ol": "19px",
+        "readSize": "19px"
+      }
+    },
+    {
+      "name": "D1 字号可恢复 17px",
+      "ok": true,
+      "detail": "17px"
+    },
+    {
+      "name": "D1 正文使用本地 Noto Sans SC 且首段为原文",
+      "ok": true,
+      "detail": {
+        "font": "\"Noto Sans SC\", \"Microsoft YaHei UI\", sans-serif",
+        "chars": 68
+      }
+    },
+    {
+      "name": "D2 顶栏单一章节/进度簇",
+      "ok": true,
+      "detail": [
+        "01",
+        "沿着距离向外找"
+      ]
+    },
+    {
+      "name": "D2 无永久侧栏/浮层（初始 inert）",
+      "ok": true,
+      "detail": {
+        "drawerLeft": -310,
+        "drawerInert": true,
+        "popInert": true
+      }
+    },
+    {
+      "name": "D2 正文整窗居中并使用本地 Noto Serif SC",
+      "ok": true,
+      "detail": {
+        "h1Centered": true,
+        "font": "\"Noto Serif SC\", \"Source Han Serif SC\", SimSun, serif"
+      }
+    },
+    {
+      "name": "D2 首屏无横向溢出，表格开头可见",
+      "ok": true,
+      "detail": {
+        "overflowX": 0,
+        "tableTop": 716
+      }
+    },
+    {
+      "name": "D2 目录抽屉按需展开、可聚焦且区分两个“小结”",
+      "ok": true,
+      "detail": {
+        "open": true,
+        "expanded": "true",
+        "inert": false,
+        "left": 0,
+        "focus": "tocClose",
+        "subCount": [
+          "为什么在入队时标记",
+          "小结",
+          "小结"
+        ]
+      }
+    },
+    {
+      "name": "D2 目录第二个“小结”跳转后关闭抽屉并更新章节/进度",
+      "ok": true,
+      "detail": {
+        "open": false,
+        "scrollTop": 1691,
+        "headingTop": 76,
+        "firstSubTop": -471,
+        "meter": [
+          "02",
+          "沿着一条路走到底"
+        ],
+        "bars": [
+          true,
+          true,
+          false
+        ],
+        "active": "s02-sub-1",
+        "inert": true,
+        "focus": "tocToggle"
+      }
+    },
+    {
+      "name": "D2 抽屉关闭后焦点回到目录按钮",
+      "ok": true,
+      "detail": "tocToggle"
+    },
+    {
+      "name": "D2 Esc 关闭目录并归还焦点",
+      "ok": true,
+      "detail": {
+        "open": false,
+        "focus": "tocToggle"
+      }
+    },
+    {
+      "name": "D2 Ctrl+B 打开目录并聚焦关闭按钮",
+      "ok": true,
+      "detail": {
+        "open": true,
+        "focus": "tocClose"
+      }
+    },
+    {
+      "name": "D2 文档切换浮层按需展开且列出三份文档",
+      "ok": true,
+      "detail": {
+        "open": true,
+        "expanded": "true",
+        "inert": false,
+        "options": [
+          "数据结构 · 06 图的遍历.md",
+          "期末复习提纲.pdf",
+          "实验报告.docx"
+        ],
+        "focus": "doc-option active",
+        "right": 1172
+      }
+    },
+    {
+      "name": "D2 Esc 关闭文档浮层并归还焦点",
+      "ok": true,
+      "detail": {
+        "open": false,
+        "inert": true,
+        "focus": "docToggle"
+      }
+    },
+    {
+      "name": "D2 跳转第三节后章节/进度同步",
+      "ok": true,
+      "detail": {
+        "meter": [
+          "03",
+          "换一个条件再想一遍"
+        ],
+        "bars": [
+          true,
+          true,
+          true
+        ],
+        "active": "s03"
+      }
+    },
+    {
+      "name": "D3 单侧栏列三份文档，仅展开当前文档章节树",
+      "ok": true,
+      "detail": {
+        "docs": [
+          "数据结构 · 06 图的遍历.md",
+          "期末复习提纲.pdf",
+          "实验报告.docx"
+        ],
+        "treeItems": 6
+      }
+    },
+    {
+      "name": "D3 无顶部标签重复、无横向溢出，正文使用 Noto Sans SC",
+      "ok": true,
+      "detail": {
+        "topTabs": 0,
+        "overflowX": 0
+      }
+    },
+    {
+      "name": "D3 首屏完整露出图与 BFS 表开头",
+      "ok": true,
+      "detail": {
+        "tableBottom": 858,
+        "pageLeft": 358
+      }
+    },
+    {
+      "name": "D3 侧栏树点击第二个“小结”定位到第二节",
+      "ok": true,
+      "detail": {
+        "scrollTop": 1605,
+        "headingTop": 42,
+        "firstSubTop": -470,
+        "active": "s02-sub-1",
+        "sec2Text": "02沿着一条路走到底"
+      }
+    },
+    {
+      "name": "D3 侧栏可收起成 64px 图标轨并更新按钮含义",
+      "ok": true,
+      "detail": {
+        "collapsed": true,
+        "width": 64,
+        "treeDisplay": "none",
+        "label": "展开侧栏",
+        "pageLeft": 138
+      }
+    },
+    {
+      "name": "D3 侧栏可重新展开",
+      "ok": true,
+      "detail": {
+        "collapsed": false,
+        "width": 284,
+        "label": "收起侧栏"
+      }
+    }
+  ]
+}

@@ -7,12 +7,18 @@
       <stop offset="0.58" stop-color="#2B2645" stop-opacity="0.9" />
       <stop offset="0.72" stop-color="#2B2645" stop-opacity="1" />
     </linearGradient>
-    <!-- 湖面：近地平线偏亮，底部略深 -->
+    <!-- 湖面：近地平线偏亮，底部略深；中段为松林留出月光背光带 -->
     <linearGradient id="night-lake" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2A2447" />
-      <stop offset="0.45" stop-color="#241F3E" />
-      <stop offset="1" stop-color="#1F1B33" />
+      <stop offset="0" stop-color="#38305E" />
+      <stop offset="0.38" stop-color="#322B56" />
+      <stop offset="0.72" stop-color="#2A2448" />
+      <stop offset="1" stop-color="#221D3B" />
     </linearGradient>
+    <radialGradient id="night-backlight" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#B9A2F4" stop-opacity="0.46" />
+      <stop offset="0.55" stop-color="#8E76D8" stop-opacity="0.24" />
+      <stop offset="1" stop-color="#8E76D8" stop-opacity="0" />
+    </radialGradient>
     <!-- 月光晕（右上柔和光，不画显性圆月） -->
     <radialGradient id="night-glow" cx="0.82" cy="0.12" r="0.5">
       <stop offset="0" stop-color="#C3A3FF" stop-opacity="0.18" />
@@ -63,6 +69,9 @@
 
   <!-- 湖面 -->
   <rect x="0" y="230" width="320" height="150" fill="url(#night-lake)" />
+  <!-- 月光背光：把前景松林与岸岛的轮廓从夜湖里托出来 -->
+  <ellipse cx="62" cy="316" rx="126" ry="58" fill="url(#night-backlight)" />
+  <ellipse cx="118" cy="322" rx="74" ry="42" fill="url(#night-backlight)" opacity="0.75" />
 
   <!-- 山峦倒影（垂直压扁、低透明度） -->
   <g transform="translate(0 230) scale(1 -0.55) translate(0 -230)" opacity="0.28">
@@ -83,23 +92,24 @@
   </g>
 
   <!-- 岸岛与松林倒影 -->
-  <g transform="translate(0 332) scale(1 -0.6) translate(0 -332)" opacity="0.22">
-    <path fill="#191430" d="M8 334 Q30 324 58 328 Q86 322 116 332 Q122 340 108 344 Q68 352 28 346 Q6 342 8 334 Z" />
+  <g transform="translate(0 332) scale(1 -0.6) translate(0 -332)" opacity="0.34">
+    <path fill="#16112C" d="M8 334 Q30 324 58 328 Q86 322 116 332 Q122 340 108 344 Q68 352 28 346 Q6 342 8 334 Z" />
+    <path fill="#16112C" d="M56 330 L60 312 L66 328 L74 302 L82 326 L92 308 L100 328 L108 314 L114 334 Z" opacity="0.6" />
   </g>
 
   <!-- 岸边小岛与松林（后→前） -->
-  <g fill="#221B3A">
+  <g fill="#17122E">
     <path d="M100 250 L103.1 261.6 L101 261.6 L105.3 276.6 L101.9 276.6 L107.4 293.2 L102.6 293.2 L109.4 309.8 L103.4 309.8 L110.3 333 L89.7 333 L90.6 309.8 L96.6 309.8 L92.6 293.2 L97.4 293.2 L94.7 276.6 L98.1 276.6 L96.9 261.6 L99 261.6 Z" />
     <path d="M114 262 L116.6 272.1 L114.8 272.1 L118.4 285 L115.6 285 L120.2 299.4 L116.2 299.4 L121.8 313.8 L116.8 313.8 L122.6 334 L105.4 334 L106.2 313.8 L111.2 313.8 L107.8 299.4 L111.8 299.4 L109.6 285 L112.4 285 L111.4 272.1 L113.2 272.1 Z" />
     <path d="M30 236 L33.6 249.6 L31.1 249.6 L36.2 267 L32.2 267 L38.7 286.4 L33.1 286.4 L40.9 305.8 L33.9 305.8 L42 333 L18 333 L19.1 305.8 L26.1 305.8 L21.3 286.4 L26.9 286.4 L23.8 267 L27.8 267 L26.4 249.6 L28.9 249.6 Z" />
     <path d="M42 246 L45.1 258.2 L43 258.2 L47.3 273.8 L43.9 273.8 L49.4 291.2 L44.6 291.2 L51.4 308.6 L45.4 308.6 L52.3 333 L31.7 333 L32.6 308.6 L38.6 308.6 L34.6 291.2 L39.4 291.2 L36.7 273.8 L40.1 273.8 L38.9 258.2 L41 258.2 Z" />
     <path d="M82 226 L86.2 240.7 L83.3 240.7 L89 259.6 L84.6 259.6 L91.9 280.6 L85.5 280.6 L94.5 301.6 L86.5 301.6 L95.8 331 L68.2 331 L69.5 301.6 L77.5 301.6 L72.1 280.6 L78.5 280.6 L75 259.6 L79.4 259.6 L77.8 240.7 L80.7 240.7 Z" />
   </g>
-  <g fill="#191430">
+  <g fill="#100C22">
     <path d="M56 214 L61.2 230.5 L57.6 230.5 L64.8 251.8 L59.2 251.8 L68.4 275.4 L60.4 275.4 L71.6 299 L61.6 299 L73.2 332 L38.8 332 L40.4 299 L50.4 299 L43.6 275.4 L51.6 275.4 L47.2 251.8 L52.8 251.8 L47.2 230.5 L54.4 230.5 Z" />
   </g>
   <!-- 岸岛 -->
-  <path fill="#221B3A" d="M8 334 Q30 324 58 328 Q86 322 116 332 Q122 340 108 344 Q68 352 28 346 Q6 342 8 334 Z" />
+  <path fill="#151029" d="M8 334 Q30 324 58 328 Q86 322 116 332 Q122 340 108 344 Q68 352 28 346 Q6 342 8 334 Z" />
 
   <!-- 细微噪点 -->
   <rect x="0" y="0" width="320" height="380" filter="url(#night-grain)" opacity="0.5" />

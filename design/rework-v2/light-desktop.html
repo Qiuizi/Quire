@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1320">
+<title>方向一 · 浅色桌面阅读器 — Quire 视觉返工样稿</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+button{cursor:pointer}
+.stage :focus{outline:none}
+.stage :focus-visible{outline:2px solid var(--focus,#4A57D2);outline-offset:2px}
+.stage .win-btn:focus-visible{outline-offset:-4px}
+.stage .tab:focus-visible{outline-offset:-3px}
+body{background:#E8EBF0}
+.review-bar{max-width:1320px;margin:18px auto 11px;padding:0 4px;display:flex;align-items:center;justify-content:space-between;gap:18px;font-family:"Segoe UI Variable Text","Segoe UI","Noto Sans SC","Microsoft YaHei UI",sans-serif;font-size:12.5px;line-height:1.5;color:#5C6675}
+.review-bar strong{font-weight:650;color:#1F252D}
+.review-bar .review-kind{margin-left:8px;color:#6D7786}
+.review-bar .review-note{font-size:12px;color:#6D7786;text-align:right}
+.stage{width:1320px;height:860px;margin:0 auto 28px;position:relative;overflow:hidden;background:#fff;box-shadow:0 18px 60px rgba(24,32,48,.15);isolation:isolate}
+body.shot{background:#000;overflow:hidden}
+body.shot .review-bar{display:none}
+body.shot .stage{margin:0;box-shadow:none}
+@media(max-width:1370px){body:not(.shot) .review-bar{padding:0 20px}}
+/* 方向一 · 浅色桌面阅读器 — 冷白工作区 / 炭灰字 / 极少量靛蓝 */
+body{background:#E8EBF0;font-family:"Segoe UI Variable Text","Segoe UI","Noto Sans SC","Microsoft YaHei UI",sans-serif;color:#2A3038}
+.stage{--read-size:17px;--bg:#FBFCFD;--chrome:#EEF1F5;--toolbar:#FCFDFE;--side:#F4F6FA;--line:#E2E7EE;--line-soft:#EBEEF3;--ink:#181D24;--body:#272D36;--muted:#5F6A79;--indigo:#4A57D2;--indigo-deep:#2E3AAE;--indigo-soft:#EAEDFC;--focus:#4A57D2;--ui:"Segoe UI Variable Text","Segoe UI","Noto Sans SC","Microsoft YaHei UI",sans-serif;--zh:"Noto Sans SC","Microsoft YaHei UI",sans-serif;background:var(--bg);font-family:var(--ui)}
+.app{width:100%;height:100%;display:flex;flex-direction:column;background:var(--bg)}
+
+/* ---- 标题栏：真实文档标签 + 窗口控制 ---- */
+.titlebar{height:44px;flex:none;background:var(--chrome);display:flex;align-items:stretch;position:relative;z-index:20;padding-left:14px}
+.brand{display:flex;align-items:center;gap:8px;margin-right:20px;height:44px;flex:none}
+.brand-mark{width:22px;height:22px;border-radius:6px;background:#242B37;color:#F4F6FA;display:grid;place-items:center;box-shadow:0 1px 2px rgba(18,25,38,.2),inset 0 0 0 1px rgba(255,255,255,.08)}
+.brand-mark svg{width:14px;height:14px;stroke-width:1.75}
+.brand-word{font-family:"Segoe UI Variable Display","Segoe UI",sans-serif;font-size:13px;font-weight:650;letter-spacing:-.01em;color:#20262F}
+.tabs{display:flex;align-items:flex-end;gap:2px;height:44px;min-width:0}
+.tab{height:36px;display:flex;align-items:center;gap:8px;padding:0 9px 0 11px;border-radius:9px 9px 0 0;color:#545F6F;font-size:13px;font-weight:450;letter-spacing:-.005em;position:relative;white-space:nowrap;border:1px solid transparent;border-bottom:none;max-width:252px;transition:background .1s ease,color .1s ease}
+.tab:hover{background:#E5EAF1;color:#28313C}
+.tab.active,.tab.active:hover{background:var(--toolbar);border-color:#DCE2EB;color:#1B212A;font-weight:600;padding-right:7px}
+.tab-name{overflow:hidden;text-overflow:ellipsis}
+.tab-close{width:19px;height:19px;border:0;background:transparent;padding:0;border-radius:5px;color:#7C8696;display:grid;place-items:center;flex:none;transition:opacity .1s ease}
+.tab-close svg{width:12px;height:12px;stroke-width:1.8}
+.tab-close:hover{background:#E9EDF3;color:#303946}
+.tab:not(.active) .tab-close{opacity:0;pointer-events:none}
+.tab:not(.active):hover .tab-close{opacity:1;pointer-events:auto}
+.ficon{position:relative;width:18px;height:18px;display:inline-grid;place-items:center;flex:none;color:#6E7989;--dot:#697586;--ring:#EEF1F5}
+.ficon .ic{width:16px;height:16px;stroke-width:1.6}
+.ficon::after{content:"";position:absolute;right:-1.5px;bottom:-.5px;width:5px;height:5px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 1.5px var(--ring)}
+.ficon.f-md{--dot:#5767DD}
+.ficon.f-pdf{--dot:#D15C53}
+.ficon.f-docx{--dot:#3D7AD4}
+.tab .ficon{width:16px;height:16px;--ring:#EEF1F5}
+.tab .ficon .ic{width:15px;height:15px}
+.tab .ficon::after{right:-2px;bottom:-1px;width:4.5px;height:4.5px}
+.tab.active .ficon{--ring:#FCFDFE;color:#465262}
+.tab-add{width:28px;height:28px;align-self:flex-end;margin:0 0 8px 6px;border:0;background:transparent;border-radius:6px;color:#536072;display:grid;place-items:center;padding:0}
+.tab-add svg{width:15px;height:15px}
+.tab-add:hover{background:#E2E7EF;color:#222A35}
+.titlebar-space{flex:1;min-width:8px}
+.win-controls{display:flex;height:44px;flex:none;margin-left:2px}
+.win-btn{width:46px;height:44px;border:0;background:transparent;color:#3E4754;display:grid;place-items:center;padding:0}
+.win-btn svg{width:16px;height:16px}
+.win-btn:hover{background:rgba(22,30,44,.06)}
+
+/* ---- 工具条：按操作分组 ---- */
+.toolbar{height:44px;flex:none;background:var(--toolbar);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 9px 0 11px;position:relative;z-index:15}
+.tool-left,.tool-right{display:flex;align-items:center}
+.tool-right{margin-left:auto;gap:2px}
+.tool-btn{height:30px;border:0;background:transparent;border-radius:7px;padding:0 9px;display:flex;align-items:center;gap:7px;color:#3F4957;font-size:13px;font-weight:500;font-family:var(--ui);letter-spacing:-.004em}
+.tool-btn:hover{background:#F0F3F8}
+.tool-btn .ic{width:16px;height:16px;color:#586475}
+.tool-sep{width:1px;height:18px;background:#E1E6EE;margin:0 8px;flex:none}
+.icon-btn{width:30px;height:30px;border:0;background:transparent;border-radius:7px;display:grid;place-items:center;padding:0;color:#536072}
+.icon-btn:hover{background:#F0F3F8}
+.icon-btn .ic{width:16px;height:16px}
+.font-group{display:flex;align-items:center;height:28px;border:1px solid #DFE5ED;background:#F5F7FA;border-radius:8px;overflow:hidden;margin-right:4px}
+.font-btn{border:0;background:transparent;height:26px;padding:0 9px;display:flex;align-items:baseline;gap:1px;color:#394352;font-family:var(--ui);line-height:1}
+.font-btn:hover{background:#EDF1F7}
+.font-btn + .font-btn{border-left:1px solid #E1E6EE}
+.font-btn .a{font-weight:600;font-size:13.5px;letter-spacing:-.02em}
+.font-btn .op{font-size:11.5px;color:#5B6675;font-weight:500}
+#fontInc .a{font-size:16px}
+.stage.toc-collapsed .sidebar{display:none}
+.stage.toc-collapsed #toggleToc{background:#EDF0F7;color:var(--indigo-deep)}
+
+/* ---- 工作区与目录 ---- */
+.workspace{flex:1;min-height:0;display:flex;position:relative}
+.sidebar{width:220px;flex:none;background:var(--side);border-right:1px solid #E3E8F0;display:flex;flex-direction:column;padding:15px 0 14px;overflow:hidden}
+.side-head{display:flex;align-items:center;justify-content:space-between;padding:0 10px 8px 20px;height:28px;font-size:12px;font-weight:600;color:#5B6676;letter-spacing:.05em}
+.side-head .side-label{display:flex;align-items:center;gap:6px}
+.side-mini{width:23px;height:23px;border:0;background:transparent;border-radius:6px;color:#7B8695;display:grid;place-items:center;padding:0}
+.side-mini:hover{background:#E8EDF4;color:#3B4553}
+.side-mini svg{width:14px;height:14px}
+.toc{padding:2px 10px;display:flex;flex-direction:column;gap:1px;overflow-y:auto}
+.toc a{text-decoration:none;display:flex;align-items:center;position:relative;flex:none;transition:none}
+.toc-root{height:30px;padding:0 10px;color:#232A34;font-family:var(--zh);font-size:13.5px;font-weight:650;border-radius:6px;margin-bottom:3px}
+.toc-root:hover{background:#ECEFF5}
+.toc-link{height:32px;gap:9px;padding:0 10px 0 11px;color:#475261;font-family:var(--zh);font-size:13.5px;font-weight:450;border-radius:7px}
+.toc-link:hover{background:#ECEFF5;color:#252D38}
+.toc-link.active{background:var(--indigo-soft);color:var(--indigo-deep);font-weight:600;box-shadow:inset 2px 0 0 var(--indigo)}
+.toc-num{font-family:"Segoe UI Variable Text","Segoe UI",sans-serif;font-variant-numeric:tabular-nums;font-size:11.5px;font-weight:600;color:#606B7B;width:18px;letter-spacing:.02em;flex:none}
+.toc-link.active .toc-num{color:#3A48C4}
+.toc-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toc-sub{height:30px;padding:0 10px 0 38px;color:#5C6776;font-family:var(--zh);font-size:13px;border-radius:6px}
+.toc-sub::before{content:"";width:3px;height:3px;border-radius:50%;background:#A9B2C0;margin-right:8px;flex:none}
+.toc-sub:hover{background:#ECEFF5;color:#2A313C}
+.toc-sub.active{background:#EDF0F8;color:var(--indigo-deep);font-weight:550}
+
+/* ---- 正文：直接排在冷白底上，无卡片套壳 ---- */
+.main{flex:1;min-width:0;position:relative;background:var(--bg)}
+.content{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#CFD6E1 transparent}
+.content::-webkit-scrollbar{width:10px}
+.content::-webkit-scrollbar-thumb{background:#CFD6E1;border:3px solid var(--bg);border-radius:8px}
+.content::-webkit-scrollbar-track{background:transparent}
+.page{width:704px;margin:0 0 0 80px;padding:38px 0 clamp(300px,calc(100vh - 300px),600px);position:relative}
+.doc-meta{display:flex;align-items:center;gap:8px;font-size:12px;line-height:18px;font-weight:500;color:#637082;letter-spacing:.03em}
+.meta-sep{font-style:normal;color:#AEB6C3;font-weight:400}
+#doc-title{font-family:var(--zh);font-size:34px;line-height:1.32;font-weight:700;letter-spacing:-.02em;color:var(--ink);margin:9px 0 0}
+.lead{font-family:var(--zh);font-size:calc(var(--read-size) + .5px);line-height:1.86;color:#2C333D;font-weight:400;margin:12px 0 0;text-align:justify;text-justify:inter-ideograph;letter-spacing:.01em}
+.sec{margin-top:27px}
+.sec-title{display:flex;align-items:baseline;gap:12px;margin:0 0 12px;font-family:var(--zh);font-weight:700;color:#171C23;letter-spacing:-.01em;line-height:1.35}
+.sec-num{font-family:"Segoe UI Variable Text","Segoe UI",sans-serif;font-size:12.5px;font-weight:650;letter-spacing:.06em;color:#4653CE;line-height:1;position:relative;top:-1px;flex:none}
+.sec-name{font-size:24px;font-weight:700}
+.sec p{font-family:var(--zh);font-size:var(--read-size);line-height:1.84;letter-spacing:.01em;color:var(--body);margin:0 0 16px;text-align:justify;text-justify:inter-ideograph;font-weight:400}
+.sec p strong{font-weight:700;color:#141920}
+.figure{margin:2px 0 18px;height:148px;border-radius:11px;background:#F4F6FA;border:1px solid #E4E9F0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.graph{width:100%;height:136px;display:block}
+.g-edges path{fill:none;stroke:#98A3B3;stroke-width:1.6;stroke-linecap:round}
+.g-node circle{fill:#FFFFFF;stroke:#3D4756;stroke-width:1.6}
+.g-node text{font-family:var(--ui);font-size:13px;font-weight:650;fill:#1D232C;text-anchor:middle}
+.g-labels text{font-family:var(--zh);font-size:12px;font-weight:500;fill:#5F6A79}
+.table-block{margin:4px 0 18px}
+.data-table{width:100%;border-collapse:collapse;font-family:var(--zh);font-size:13.5px;line-height:1.5;font-variant-numeric:tabular-nums}
+.data-table th{height:35px;padding:0 12px;text-align:left;font-size:12.5px;font-weight:600;color:#5B6675;letter-spacing:.01em;background:#F3F5F9;border-bottom:1px solid #D9E0EA;white-space:nowrap}
+.data-table th:first-child{border-radius:7px 0 0 0;padding-left:14px}
+.data-table th:last-child{border-radius:0 7px 0 0;padding-right:14px;text-align:right}
+.data-table td{height:36px;padding:0 12px;color:#2D343E;border-bottom:1px solid #E8ECF2;vertical-align:middle;white-space:nowrap}
+.data-table td:first-child{padding-left:14px;font-weight:550;color:#1F2630}
+.data-table td:last-child{padding-right:14px;text-align:right;color:#4C5665}
+.subhead{font-family:var(--zh);font-size:18px;line-height:1.5;font-weight:650;color:#1A2028;margin:26px 0 8px;letter-spacing:-.005em}
+blockquote{margin:14px 0 18px;padding:2px 0 2px 16px;border-left:2px solid #C4CCDA;color:#505B6B;font-family:var(--zh);font-size:16px;line-height:1.8}
+.code-block{margin:14px 0 18px;padding:16px 18px;border-radius:10px;background:#F3F5F9;border:1px solid #E3E8EF;font-family:"Cascadia Mono","Consolas","Noto Sans SC",monospace;font-size:13px;line-height:1.7;color:#28303A;overflow:auto;white-space:pre;tab-size:4}
+.tok-kw{color:#3E4DC6;font-weight:600}
+.tok-str{color:#1E7A58}
+.tok-com{color:#65707F;font-style:italic}
+.tok-num{color:#9A4E22}
+.sec ol{margin:8px 0 16px;padding-left:24px;font-family:var(--zh);font-size:var(--read-size);line-height:1.84;color:var(--body)}
+.sec ol li{padding-left:4px;margin-bottom:4px}
+.sec ol li::marker{color:#667182;font-weight:600;font-size:15px}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+svg.ic{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+.win-btn svg.ic{stroke-width:1.35}
+</style>
+</head>
+<body>
+<script>if(new URLSearchParams(location.search).get("shot")==="1")document.body.classList.add("shot");</script>
+<svg class="sprite" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-brand" viewBox="0 0 24 24"><path d="M12 5.4C10 3.9 7.1 3.3 4 4.1v13.4c3.1-.8 6-.2 8 1.3 2-1.5 4.9-2.1 8-1.3V4.1c-3.1-.8-6-.2-8-1.3Z"/><path d="M12 5.4v13.4"/></symbol>
+<symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.6"/><path d="M9.5 4.5v15"/><path d="M6.2 8.4h.9M6.2 11.2h.9"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.4"/><path d="M15.6 15.6 20 20"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5.5 12h13"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"/></symbol>
+<symbol id="i-max" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.7"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.6" cy="12" r="1.35" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.35" fill="currentColor" stroke="none"/><circle cx="18.4" cy="12" r="1.35" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M6.8 3.6h6.8L18 8v12.4H6.8Z"/><path d="M13.4 3.6V8H18"/></symbol>
+<symbol id="i-docs" viewBox="0 0 24 24"><rect x="7.6" y="3.8" width="12.2" height="14.4" rx="2"/><path d="M16.2 18.6v.6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8.6a2 2 0 0 1 2-2h1.4"/></symbol>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M3.8 8V6.6a2 2 0 0 1 2-2h4.1l1.8 2h6.5a2 2 0 0 1 2 2V9"/><path d="M4 9.5h16.2l-1.7 8.8a1.6 1.6 0 0 1-1.6 1.3H6.1a1.6 1.6 0 0 1-1.6-1.3L3 9.5Z"/></symbol>
+<symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6.5 9.5 12 15l5.5-5.5"/></symbol>
+<symbol id="i-panel-close" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.6"/><path d="M9.5 4.5v15"/><path d="M13.5 12h4M15.5 9.8 13.2 12l2.3 2.2"/></symbol>
+</defs></svg>
+<div class="review-bar">
+  <div><strong>方向一 · 浅色桌面阅读器</strong><span class="review-kind">高保真可打开样稿 · 1320×860 · 非真实程序</span></div>
+  <div class="review-note">可试：目录定位、目录开关、字号 A− / A+；标签切换、查找、打开文件为真实程序行为，本样稿仅展示静帧</div>
+</div>
+<div class="stage" id="stage">
+  <div class="app">
+    <header class="titlebar">
+      <div class="brand"><span class="brand-mark"><svg class="ic"><use href="#i-brand"/></svg></span><span class="brand-word">Quire</span></div>
+      <div class="tabs" role="tablist" aria-label="已打开的文档">
+    <div class="tab active" role="tab" aria-selected="true">
+      <span class="ficon f-md" aria-hidden="true"><svg class="ic"><use href="#i-file"/></svg></span>
+      <span class="tab-name">数据结构 · 06 图的遍历.md</span>
+      <button class="tab-close" type="button" aria-label="关闭标签页" title="关闭 (Ctrl+W)"><svg class="ic"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="tab" role="tab" aria-selected="false">
+      <span class="ficon f-pdf" aria-hidden="true"><svg class="ic"><use href="#i-file"/></svg></span>
+      <span class="tab-name">期末复习提纲.pdf</span>
+      <button class="tab-close" type="button" aria-label="关闭标签页" title="关闭 (Ctrl+W)"><svg class="ic"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="tab" role="tab" aria-selected="false">
+      <span class="ficon f-docx" aria-hidden="true"><svg class="ic"><use href="#i-file"/></svg></span>
+      <span class="tab-name">实验报告.docx</span>
+      <button class="tab-close" type="button" aria-label="关闭标签页" title="关闭 (Ctrl+W)"><svg class="ic"><use href="#i-close"/></svg></button>
+    </div>
+      </div>
+      <button class="tab-add" type="button" aria-label="打开文件" title="打开文件 (Ctrl+O)"><svg class="ic"><use href="#i-plus"/></svg></button>
+      <div class="titlebar-space"></div>
+      <div class="win-controls" role="group" aria-label="窗口控制">
+  <button class="win-btn" type="button" aria-label="最小化" title="最小化"><svg class="ic"><use href="#i-minus"/></svg></button>
+  <button class="win-btn" type="button" aria-label="最大化" title="最大化"><svg class="ic"><use href="#i-max"/></svg></button>
+  <button class="win-btn" type="button" aria-label="关闭" title="关闭"><svg class="ic"><use href="#i-close"/></svg></button>
+</div>
+    </header>
+    <div class="toolbar">
+      <div class="tool-left">
+        <button class="tool-btn" id="toggleToc" type="button" aria-label="目录开关" aria-expanded="true" title="显示或隐藏目录"><svg class="ic"><use href="#i-sidebar"/></svg><span>目录</span></button>
+        <span class="tool-sep" aria-hidden="true"></span>
+        <button class="tool-btn" type="button" title="查找 (Ctrl+F)"><svg class="ic"><use href="#i-search"/></svg><span>查找</span></button>
+      </div>
+      <div class="tool-right">
+        <div class="font-group" role="group" aria-label="字号">
+          <button class="font-btn" id="fontDec" type="button" aria-label="减小字号" title="减小字号"><span class="a">A</span><span class="op">−</span></button>
+          <button class="font-btn" id="fontInc" type="button" aria-label="增大字号" title="增大字号"><span class="a">A</span><span class="op">+</span></button>
+        </div>
+        <span class="tool-sep" aria-hidden="true"></span>
+        <button class="tool-btn" type="button" title="打开文件 (Ctrl+O)"><svg class="ic"><use href="#i-open"/></svg><span>打开</span></button>
+        <button class="icon-btn" type="button" aria-label="更多操作" title="更多操作"><svg class="ic"><use href="#i-more"/></svg></button>
+      </div>
+    </div>
+    <div class="workspace">
+      <aside class="sidebar" aria-label="文档目录">
+        <div class="side-head"><span class="side-label">目录</span><button class="side-mini" id="sideClose" type="button" aria-label="收起目录" title="收起目录"><svg class="ic"><use href="#i-panel-close"/></svg></button></div>
+        <nav class="toc" aria-label="章节列表">
+<a class="toc-root" href="#doc-title" data-target="doc-title">图的遍历</a>
+<a class="toc-link active" href="#s01" data-target="s01"><span class="toc-num">01</span><span class="toc-text">沿着距离向外找</span></a>
+<a class="toc-sub" href="#s01-sub-1" data-target="s01-sub-1">为什么在入队时标记</a>
+<a class="toc-sub" href="#s01-sub-2" data-target="s01-sub-2">小结</a>
+<a class="toc-link" href="#s02" data-target="s02"><span class="toc-num">02</span><span class="toc-text">沿着一条路走到底</span></a>
+<a class="toc-sub" href="#s02-sub-1" data-target="s02-sub-1">小结</a>
+<a class="toc-link" href="#s03" data-target="s03"><span class="toc-num">03</span><span class="toc-text">换一个条件再想一遍</span></a>
+        </nav>
+      </aside>
+      <main class="main">
+        <div class="content" id="content">
+          <article class="page">
+<header class="doc-head">
+  <div class="doc-meta"><span>数据结构</span><i class="meta-sep" aria-hidden="true">/</i><span>第六章</span><i class="meta-sep" aria-hidden="true">/</i><span>课堂笔记</span></div>
+  <h1 id="doc-title">图的遍历</h1>
+  <p class="lead">从北门出发，走到湖边最少要经过几个路口？假设每一段路都一样长。先在纸上圈出一步能到的地方，再圈出两步能到的地方。第一次圈到湖边时，就知道了答案。</p>
+</header>
+<section class="sec" id="s01">
+  <h2 class="sec-title"><span class="sec-num">01</span><span class="sec-name">沿着距离向外找</span></h2>
+  <p>把北门记为 A，图书馆为 B，操场为 C，食堂为 D，湖边为 E。校道可以双向通行。图书馆和操场都有一条路通到食堂，只有食堂能直达湖边。</p>
+<figure class="figure" aria-label="图：校道示意图与五个地点"><svg class="graph" viewBox="0 0 680 136" role="img" aria-label="校道示意图：北门 A 连接图书馆 B 与操场 C，B 和 C 都连接食堂 D，D 连接湖边 E">
+  <g class="g-edges">
+    <path d="M96 73 L256 36"/><path d="M96 73 L256 110"/><path d="M256 36 L420 73"/><path d="M256 110 L420 73"/><path d="M420 73 L560 73"/>
+  </g>
+  <g class="g-nodes">
+    <g class="g-node"><circle cx="96" cy="73" r="16"/><text x="96" y="77.4">A</text></g><g class="g-node"><circle cx="256" cy="36" r="16"/><text x="256" y="40.4">B</text></g><g class="g-node"><circle cx="256" cy="110" r="16"/><text x="256" y="114.4">C</text></g><g class="g-node"><circle cx="420" cy="73" r="16"/><text x="420" y="77.4">D</text></g><g class="g-node"><circle cx="560" cy="73" r="16"/><text x="560" y="77.4">E</text></g>
+  </g>
+  <g class="g-labels">
+    <text x="96" y="109" text-anchor="middle">北门</text>
+    <text x="279" y="30">图书馆</text>
+    <text x="279" y="121">操场</text>
+    <text x="420" y="109" text-anchor="middle">食堂</text>
+    <text x="560" y="109" text-anchor="middle">湖边</text>
+  </g>
+</svg></figure>
+<p>如果沿着 A → B → D 走，我们很快就会看见湖边。可旁边还有没走过的路。怎样确定没有更短的走法？</p>
+<p><strong>广度优先搜索</strong>（BFS）把距离相同的地点放在同一层。每次从队首取出一个地点，把还未发现的邻居加到队尾。这里按字母顺序检查邻居。</p>
+<div class="table-block">
+  <table class="data-table">
+    <thead><tr><th>取出的地点</th><th>新发现</th><th>处理后的队列</th><th>距北门的边数（新地点）</th></tr></thead>
+    <tbody><tr><td>A　北门</td><td>B、C</td><td>B，C</td><td>1</td></tr><tr><td>B　图书馆</td><td>D</td><td>C，D</td><td>2</td></tr><tr><td>C　操场</td><td>无</td><td>D</td><td>—</td></tr><tr><td>D　食堂</td><td>E</td><td>E</td><td>3</td></tr><tr><td>E　湖边</td><td>无</td><td>空</td><td>—</td></tr></tbody>
+  </table>
+</div>
+<p>从北门到湖边至少要走 <strong>3 段路</strong>，途经两个中间地点。两条最短路线都经过食堂，其中一条走图书馆，另一条走操场。</p>
+<h3 id="s01-sub-1" class="subhead">为什么在入队时标记</h3>
+<p>处理完 B，D 已经排在队里。轮到 C 时，队首还没有取出 D。如果等到出队才标记，C 可能把同一个 D 再放进队列。</p>
+<blockquote>在这张图上，第二次遇见食堂时，第一次到达它的距离已经确定。</blockquote>
+<h3 id="s01-sub-2" class="subhead">小结</h3>
+<p>把起点放进队列时，记下距离 0。第一次发现新地点，就把它的距离记为当前地点的距离加 1。</p>
+</section>
+<section class="sec" id="s02">
+  <h2 class="sec-title"><span class="sec-num">02</span><span class="sec-name">沿着一条路走到底</span></h2>
+  <p>如果目的是把校园里所有能到达的地方都走一遍，也可以使用深度优先搜索（DFS）。从一个地点出发，先沿着一个还没有走过的方向继续前进。走不通时，再回到上一个分叉口。</p>
+<p>在同一张图上，仍按字母顺序选邻居。第一次到达各个地点的顺序为 <strong>A → B → D → C → E</strong>。从 C 返回 D 属于回溯，D 已经访问过，所以记录中只出现一次。</p>
+<pre class="code-block" aria-label="深度优先搜索 Python 代码"><code><span class="tok-kw">def</span> visit(point, graph, seen):
+    seen.add(point)
+    <span class="tok-kw">print</span>(point)
+    <span class="tok-kw">for</span> neighbor <span class="tok-kw">in</span> <span class="tok-kw">sorted</span>(graph[point]):
+        <span class="tok-kw">if</span> neighbor <span class="tok-kw">not</span> <span class="tok-kw">in</span> seen:
+            visit(neighbor, graph, seen)</code></pre>
+<h3 id="s02-sub-1" class="subhead">小结</h3>
+<p>这一回先到食堂，再到操场。对照第一张表会发现，操场虽然离起点更近，却更晚被访问。按这个顺序就无法直接读出各地点的最短距离。</p>
+</section>
+<section class="sec" id="s03">
+  <h2 class="sec-title"><span class="sec-num">03</span><span class="sec-name">换一个条件再想一遍</span></h2>
+  <p>假设北门到图书馆需要 8 分钟，图书馆到食堂需要 4 分钟。北门到操场、操场到食堂各需要 2 分钟。食堂到湖边需要 3 分钟。</p>
+<ol><li>两条路线各经过几段路？</li><li>哪条路线用时更短？</li><li>如果依旧按字母顺序找邻居，先发现的路线能保证用时最短吗？</li></ol>
+<p>经图书馆需要 15 分钟，经操场只要 7 分钟。两条路线都有三段路。要回答新的问题，必须把每一段路的时间也考虑进去。</p>
+</section>
+          </article>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const stage=document.getElementById("stage");
+  const content=document.getElementById("content");
+  const links=[...document.querySelectorAll(".toc a[data-target]")];
+  const spyHeads=[...document.querySelectorAll(".sec-title, .subhead")];
+  const toggleBtn=document.getElementById("toggleToc");
+  const setActive=(id)=>links.forEach(a=>a.classList.toggle("active", a.dataset.target===id));
+  const go=(id)=>{
+    if(id==="doc-title"){ content.scrollTo({top:0, behavior:"smooth"}); return; }
+    const el=document.getElementById(id); if(!el)return;
+    const y=el.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop - 36;
+    content.scrollTo({top:Math.max(0, y), behavior:"smooth"});
+  };
+  const setToc=(open)=>{ stage.classList.toggle("toc-collapsed", !open); toggleBtn.setAttribute("aria-expanded", String(open)); };
+  links.forEach(a=>a.addEventListener("click",e=>{e.preventDefault(); setActive(a.dataset.target); go(a.dataset.target);}));
+  toggleBtn.addEventListener("click",()=>setToc(stage.classList.contains("toc-collapsed")));
+  document.getElementById("sideClose").addEventListener("click",()=>{setToc(false); toggleBtn.focus();});
+  let size=17;
+  const applySize=()=>stage.style.setProperty("--read-size", size+"px");
+  document.getElementById("fontDec").addEventListener("click",()=>{size=Math.max(15,size-1);applySize();});
+  document.getElementById("fontInc").addEventListener("click",()=>{size=Math.min(19,size+1);applySize();});
+  let ticking=false;
+  content.addEventListener("scroll",()=>{
+    if(ticking)return; ticking=true;
+    requestAnimationFrame(()=>{
+      ticking=false;
+      if(content.scrollTop < 4){ setActive("doc-title"); return; }
+      const limit=content.scrollTop+70;
+      const contentBox=content.getBoundingClientRect();
+      let cur=null;
+      for(const h of spyHeads){
+        const y=h.getBoundingClientRect().top - contentBox.top + content.scrollTop;
+        if(y<=limit) cur=h;
+      }
+      if(cur){
+        const id=cur.classList.contains("sec-title") ? cur.closest(".sec")?.id : cur.id;
+        if(id) setActive(id);
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>

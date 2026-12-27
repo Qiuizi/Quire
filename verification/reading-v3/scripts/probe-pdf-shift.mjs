@@ -1,0 +1,12 @@
+import { launchQuire, sleep, ensureDirs } from "../../daynight-v2/scripts/harness.mjs";
+import path from "node:path"; import fs from "node:fs";
+const exe=path.resolve("builds/0.2.0-reading-v3/quire.exe"); const outDir=path.resolve("verification/reading-v3/evidence/probe");
+const prof=path.join(outDir,"profiles","pdf-find-shift"); fs.rmSync(prof,{recursive:true,force:true});
+const q=await launchQuire({exe,outDir,profile:prof,files:[path.resolve("verification/reading-v3/samples/mixed.pdf")],tag:"pdfshift"});
+await q.metrics(1320,860,1); await q.waitFor(`document.querySelectorAll('.reader.is-active .pdf-text-layer span').length>100`,{timeout:20000}); await sleep(300);
+await q.key('f',{code:'KeyF',windowsVirtualKeyCode:70,ctrl:true}); await sleep(200); await q.typeText('Quire'); await sleep(700);
+console.log("0", await q.evalJS(`document.querySelector('[data-testid="find-count"]')?.textContent`));
+await q.key('Enter',{code:'Enter',windowsVirtualKeyCode:13}); await sleep(300); console.log("E1", await q.evalJS(`document.querySelector('[data-testid="find-count"]')?.textContent`));
+await q.key('Enter',{code:'Enter',windowsVirtualKeyCode:13,modifiers:8}); await sleep(300); console.log("SE", await q.evalJS(`document.querySelector('[data-testid="find-count"]')?.textContent`), "focused", await q.evalJS(`document.activeElement?.dataset?.testid`));
+await q.key('Enter',{code:'Enter',windowsVirtualKeyCode:13,modifiers:8}); await sleep(300); console.log("SE2", await q.evalJS(`document.querySelector('[data-testid="find-count"]')?.textContent`));
+await q.close();

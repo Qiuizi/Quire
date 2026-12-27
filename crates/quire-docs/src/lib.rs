@@ -185,12 +185,15 @@ impl DocumentStore {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
 
+        let fingerprint = Some(fnv1a_hex(&bytes));
+
         let info = DocumentInfo {
             path: path.display().to_string(),
             name,
             kind,
             size,
             pages,
+            fingerprint,
         };
 
         let mut inner = self.lock();
@@ -244,8 +247,19 @@ impl DocumentStore {
     }
 }
 
-fn next_id(inner: &mut Inner, fallback: &AtomicU64) -> u64 {
-    let id = inner.next_id;
+/// FNV-1a 64 位哈希，输出 16 位小写 hex；纯本地、不依赖外部库。
+fn fnv1a_hex(bytes: &[u8]) -> String {
+    const BASIS: u64 = 14695981039346656037;
+    const PRIME: u64 = 1099511628211;
+    let mut hash = BASIS;
+    for &b in bytes {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(PRIME);
+    }
+    format!("{hash:016x}")
+}
+
+fn next_id(inner: &mut Inner, fallback: &AtomicU64) -> u64 {    let id = inner.next_id;
     inner.next_id = inner.next_id.wrapping_add(1);
     // 正常路径用 inner.next_id（从 1 开始严格递增）；fallback 仅作为溢出兜底哨兵。
     if id == 0 { fallback.fetch_add(1, Ordering::Relaxed) } else { id }

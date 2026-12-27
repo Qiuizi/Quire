@@ -10,4 +10,5 @@ repository.workspace = true
 quire-core = { path = "../quire-core" }
 hayro = "0.10"
 thiserror.workspace = true
+serde.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }

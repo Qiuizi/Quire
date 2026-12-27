@@ -257,8 +257,7 @@ fn missing_and_non_file_paths_return_readable_errors() {
 }
 
 #[test]
-fn text_documents_keep_snapshot_bytes_and_kind() {
-    let dir = TempDir::new("text");
+fn text_documents_keep_snapshot_bytes_and_kind() {    let dir = TempDir::new("text");
     let md = dir.path().join("笔记.md");
     let content = "# 标题\n\n中文正文".as_bytes().to_vec();
     fs::write(&md, &content).unwrap();
@@ -276,4 +275,36 @@ fn text_documents_keep_snapshot_bytes_and_kind() {
     assert_ne!(s.id, s2.id);
     assert_eq!(&*s2.bytes, &content2);
     assert_eq!(&*store.get(s.id).unwrap().bytes, &content);
+}
+
+#[test]
+fn fingerprint_is_stable_16_hex_and_serialized_for_all_kinds() {
+    let dir = TempDir::new("fingerprint");
+    let md = dir.path().join("笔记.md");
+    let content = "# 标题\n\n中文正文".as_bytes().to_vec();
+    fs::write(&md, &content).unwrap();
+
+    let store = DocumentStore::new();
+    let s1 = store.open_path(&md).unwrap();
+
+    let fp = s1.info.fingerprint.as_ref().expect("快照必须带指纹");
+    assert!(
+        fp.len() == 16 && fp.bytes().all(|b| b.is_ascii_hexdigit()),
+        "指纹应为 16 位小写 hex，实际 {fp}"
+    );
+
+    // 同一份字节重新打开 → 指纹一致。
+    let s1b = store.open_path(&md).unwrap();
+    assert_eq!(s1b.info.fingerprint, s1.info.fingerprint);
+
+    // 字节变了 → 指纹必须不同。
+    let changed = "# 新标题\n\n已被替换".as_bytes().to_vec();
+    fs::write(&md, &changed).unwrap();
+    let s2 = store.open_path(&md).unwrap();
+    assert_ne!(s2.info.fingerprint, s1.info.fingerprint);
+
+    // OpenedDocument 序列化后带 fingerprint 字段。
+    let opened = s1.opened();
+    let v = serde_json::to_value(&opened).unwrap();
+    assert_eq!(v["fingerprint"], serde_json::Value::String(fp.clone()));
 }

@@ -1224,8 +1224,62 @@ html[data-theme="dark"] .sidebar-lake .lake-night {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+  /*
+   * 必须用 0s（而不是 0.01ms）：0.01ms 仍会建立一次“通用属性过渡”（初始 transition-property: all），
+   * 在 WebView2 中写入 style 后同一任务里的 getBoundingClientRect / getComputedStyle 仍返回旧尺寸，
+   * 导致 PDF 缩放锚点补偿读到旧页高而跳页。0s 过渡不会启动，布局同步生效。
+   */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
   }
+}
+
+/* 本地存储写失败时的会话内提示（不打断阅读） */
+.unsaved-banner {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 120;
+  max-width: min(460px, calc(100vw - 36px));
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--warn);
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 12.5px;
+  line-height: 1.5;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.unsaved-banner .unsaved-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.unsaved-banner .unsaved-line > span {
+  flex: 1 1 260px;
+}
+.unsaved-banner .banner-btn {
+  flex: 0 0 auto;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  border-radius: 7px;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.unsaved-banner .banner-btn:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
 }

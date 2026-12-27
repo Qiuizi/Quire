@@ -1,0 +1,698 @@
+{
+  "ranAt": "2026-12-26T15:13:17.049Z",
+  "viewport": "1320x860",
+  "passed": 34,
+  "failed": 0,
+  "results": [
+    {
+      "name": "A 首屏露出标题、章节、正文、示意图与表格开头",
+      "ok": true,
+      "detail": {
+        "h1": 111,
+        "h2": 261,
+        "figBottom": 546,
+        "tableHead": 733,
+        "firstRowBottom": 803,
+        "paras": 3
+      }
+    },
+    {
+      "name": "A 正文 17px / 行高≥1.8 / 每行 38–44 字 / 无横向溢出",
+      "ok": true,
+      "detail": {
+        "font": "\"Noto Serif SC\", \"Source Han Serif SC\", serif",
+        "size": "17px",
+        "lh": 30.94,
+        "cpl": 40,
+        "overflowX": 0
+      }
+    },
+    {
+      "name": "A 文档名在界面只出现一次，底部只有一处章节/进度",
+      "ok": true,
+      "detail": {
+        "docNameCount": 1,
+        "footSec": "01 沿着距离向外找",
+        "footPos": "1 / 3",
+        "ticks": [
+          66.9158,
+          98.4998
+        ]
+      }
+    },
+    {
+      "name": "A 顶栏 5 个图标按钮 + 3 个窗口控制，界面文字不小于 12px",
+      "ok": true,
+      "detail": {
+        "topBtns": 5,
+        "winBtns": 3,
+        "minFont": 12
+      }
+    },
+    {
+      "name": "A 次要文字对比度 ≥4.5:1",
+      "ok": true,
+      "detail": [
+        {
+          "sel": ".pane-foot .foot-sec",
+          "text": "01 沿着距离向外找",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".pane-foot .foot-pos",
+          "text": "1 / 3",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".doc-meta",
+          "text": "数据结构/第六章/课堂笔记",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".sec-num",
+          "text": "01",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".sec-num",
+          "text": "02",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".sec-num",
+          "text": "03",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".data-table th",
+          "text": "取出的地点",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".data-table th",
+          "text": "新发现",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".data-table th",
+          "text": "处理后的队列",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".data-table th",
+          "text": "距北门的边数（新地点）",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".q-top .doc-btn",
+          "text": "数据结构 · 06 图的遍历",
+          "ratio": 17.24
+        },
+        {
+          "sel": ".toc .toc-num",
+          "text": "01",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".toc .toc-num",
+          "text": "02",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".toc .toc-num",
+          "text": "03",
+          "ratio": 5.35
+        }
+      ]
+    },
+    {
+      "name": "A 截图态隐藏评审栏且无横向溢出",
+      "ok": true,
+      "detail": {
+        "reviewBar": "none",
+        "overflowX": 0
+      }
+    },
+    {
+      "name": "A 目录浮层按需展开且完整落在窗口内",
+      "ok": true,
+      "detail": {
+        "hidden": false,
+        "expanded": "true",
+        "right": 1068,
+        "bottom": 343,
+        "left": 768,
+        "items": [
+          "图的遍历",
+          "01 沿着距离向外找",
+          "为什么在入队时标记",
+          "小结",
+          "02 沿着一条路走到底",
+          "小结",
+          "03 换一个条件再想一遍"
+        ]
+      }
+    },
+    {
+      "name": "A 目录点击第二个“小结”定位到第二节并同步底部信息",
+      "ok": true,
+      "detail": {
+        "hidden": true,
+        "scrollTop": 1831,
+        "headingTop": 76,
+        "firstSubTop": -558,
+        "active": "s02-sub-1",
+        "footSec": "02 沿着一条路走到底",
+        "footPos": "2 / 3",
+        "fill": "91.2307%"
+      }
+    },
+    {
+      "name": "A 书签丝带可切换并同步 aria-pressed",
+      "ok": true,
+      "detail": {
+        "on": {
+          "opacity": "1",
+          "pressed": "true"
+        },
+        "off": {
+          "opacity": "0",
+          "pressed": "false"
+        }
+      }
+    },
+    {
+      "name": "A 阅读设置可调字号与主题并可恢复",
+      "ok": true,
+      "detail": {
+        "pop": {
+          "hidden": false,
+          "right": 1176,
+          "bottom": 147,
+          "swatches": 4
+        },
+        "changed": {
+          "size": "19px",
+          "bg": "rgb(246, 241, 231)",
+          "val": "19"
+        },
+        "restored": {
+          "size": "17px",
+          "bg": "rgb(255, 255, 255)"
+        }
+      }
+    },
+    {
+      "name": "A Esc 关闭浮层",
+      "ok": true,
+      "detail": {
+        "hidden": true
+      }
+    },
+    {
+      "name": "A 文档菜单列出三份已打开文档并可关闭",
+      "ok": true,
+      "detail": {
+        "menu": {
+          "hidden": false,
+          "right": 342,
+          "bottom": 227,
+          "names": [
+            "数据结构 · 06 图的遍历.md",
+            "期末复习提纲.pdf",
+            "实验报告.docx",
+            "打开文件…"
+          ]
+        },
+        "closed": true
+      }
+    },
+    {
+      "name": "B 首屏露出标题、章节、正文、示意图与表格开头",
+      "ok": true,
+      "detail": {
+        "h1": 107,
+        "h2": 257,
+        "figBottom": 542,
+        "tableHead": 729,
+        "firstRowBottom": 799
+      }
+    },
+    {
+      "name": "B 正文 17px / 行高≥1.8 / 每行 38–44 字 / 无横向溢出",
+      "ok": true,
+      "detail": {
+        "size": "17px",
+        "lh": 30.94,
+        "cpl": 40,
+        "overflowX": 0
+      }
+    },
+    {
+      "name": "B 侧栏 300px，文档身份 + 7 条目录 + 三页签",
+      "ok": true,
+      "detail": {
+        "sideWidth": 300,
+        "tocItems": [
+          "图的遍历",
+          "01 沿着距离向外找",
+          "为什么在入队时标记",
+          "小结",
+          "02 沿着一条路走到底",
+          "小结",
+          "03 换一个条件再想一遍"
+        ],
+        "tabs": [
+          "目录",
+          "标注",
+          "书签"
+        ],
+        "active": "doc-title"
+      }
+    },
+    {
+      "name": "B 页眉只显示当前章节，文档名只出现一次",
+      "ok": true,
+      "detail": {
+        "paneSec": "01 沿着距离向外找",
+        "footPos": "1 / 3",
+        "docNameCount": 1,
+        "minFont": 12
+      }
+    },
+    {
+      "name": "B 次要文字对比度 ≥4.5:1",
+      "ok": true,
+      "detail": [
+        {
+          "sel": ".pane-head .pane-sec",
+          "text": "01 沿着距离向外找",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".pane-foot .foot-pos",
+          "text": "1 / 3",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".side .book-sub",
+          "text": "Markdown · 共 3",
+          "ratio": 4.94
+        },
+        {
+          "sel": ".side .toc .toc-num",
+          "text": "01",
+          "ratio": 4.94
+        },
+        {
+          "sel": ".side .toc .toc-num",
+          "text": "02",
+          "ratio": 4.94
+        },
+        {
+          "sel": ".side .toc .toc-num",
+          "text": "03",
+          "ratio": 4.94
+        },
+        {
+          "sel": ".side .toc .toc-sub",
+          "text": "为什么在入队时标记",
+          "ratio": 4.94
+        },
+        {
+          "sel": ".side .toc .toc-sub",
+          "text": "小结",
+          "ratio": 4.94
+        },
+        {
+          "sel": ".side .toc .toc-sub",
+          "text": "小结",
+          "ratio": 4.94
+        },
+        {
+          "sel": ".doc-meta",
+          "text": "数据结构/第六章/课堂笔记",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".sec-num",
+          "text": "01",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".sec-num",
+          "text": "02",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".sec-num",
+          "text": "03",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".data-table th",
+          "text": "取出的地点",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".data-table th",
+          "text": "新发现",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".data-table th",
+          "text": "处理后的队列",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".data-table th",
+          "text": "距北门的边数（新地点）",
+          "ratio": 5.35
+        }
+      ]
+    },
+    {
+      "name": "B 无横向溢出",
+      "ok": true,
+      "detail": {
+        "overflowX": 0
+      }
+    },
+    {
+      "name": "B 目录点击第二个“小结”定位到第二节并同步页眉/进度",
+      "ok": true,
+      "detail": {
+        "headingTop": 72,
+        "firstSubTop": -562,
+        "active": "s02-sub-1",
+        "paneSec": "02 沿着一条路走到底",
+        "footPos": "2 / 3"
+      }
+    },
+    {
+      "name": "B 侧栏三页签可切换并同步 aria-selected",
+      "ok": true,
+      "detail": {
+        "notes": {
+          "tocHidden": true,
+          "notesHidden": false,
+          "on": [
+            "notes"
+          ],
+          "selected": "true"
+        },
+        "marks": {
+          "notesHidden": true,
+          "marksHidden": false,
+          "on": [
+            "marks"
+          ]
+        },
+        "toc": {
+          "tocHidden": false,
+          "on": [
+            "toc"
+          ]
+        }
+      }
+    },
+    {
+      "name": "B 侧栏可整体收起（正文回到整窗居中）并可展开",
+      "ok": true,
+      "detail": {
+        "collapsed": {
+          "sideDisplay": "none",
+          "openDisplay": "flex",
+          "pageLeft": 320,
+          "pinLabel": "展开侧栏"
+        },
+        "expanded": {
+          "sideWidth": 300,
+          "pageLeft": 470,
+          "openDisplay": "none"
+        }
+      }
+    },
+    {
+      "name": "B 阅读设置只作用于正文，侧栏底色不变",
+      "ok": true,
+      "detail": {
+        "pop": {
+          "hidden": false,
+          "right": 1186,
+          "bottom": 143
+        },
+        "themed": {
+          "paneBg": "rgb(238, 243, 236)",
+          "sideBg": "rgb(246, 246, 245)"
+        }
+      }
+    },
+    {
+      "name": "B 文档菜单可从侧栏打开且落在窗口内",
+      "ok": true,
+      "detail": {
+        "hidden": false,
+        "right": 336,
+        "bottom": 227,
+        "names": [
+          "数据结构 · 06 图的遍历.md",
+          "期末复习提纲.pdf",
+          "实验报告.docx",
+          "打开文件…"
+        ]
+      }
+    },
+    {
+      "name": "C 左栏首屏露出标题、章节、正文、示意图与表格开头",
+      "ok": true,
+      "detail": {
+        "h1": 107,
+        "h2": 257,
+        "figBottom": 542,
+        "tableHead": 729,
+        "firstRowBottom": 799
+      }
+    },
+    {
+      "name": "C 右栏首屏露出章节标题、正文、代码块与小结",
+      "ok": true,
+      "detail": {
+        "h2": {
+          "top": 76,
+          "bottom": 137,
+          "left": 780,
+          "width": 500
+        },
+        "paras": 3,
+        "code": {
+          "codeBottom": 596,
+          "subTop": 626
+        }
+      }
+    },
+    {
+      "name": "C 两栏均无横向溢出，正文 17px",
+      "ok": true,
+      "detail": {
+        "left": {
+          "cpl": 36,
+          "overflowX": 0
+        },
+        "right": {
+          "cpl": 29,
+          "overflowX": 0
+        }
+      }
+    },
+    {
+      "name": "C 两栏各自页眉/页脚，分隔条居中可拖拽",
+      "ok": true,
+      "detail": {
+        "leftW": 738,
+        "rightW": 581,
+        "dividerX": 738,
+        "paneSecL": "01 沿着距离向外找",
+        "paneSecR": "02 沿着一条路走到底",
+        "footL": "1 / 3",
+        "footR": "2 / 3"
+      }
+    },
+    {
+      "name": "C 文档名只出现一次，界面文字不小于 12px",
+      "ok": true,
+      "detail": {
+        "docNameCount": 1,
+        "minFont": 12,
+        "overflowX": 0
+      }
+    },
+    {
+      "name": "C 次要文字对比度 ≥4.5:1",
+      "ok": true,
+      "detail": [
+        {
+          "sel": ".pane-head .src-btn",
+          "text": "数据结构 · 06 图的遍历",
+          "ratio": 13.43
+        },
+        {
+          "sel": ".pane-head .pane-sec",
+          "text": "01 沿着距离向外找",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".pane-head .pane-sec",
+          "text": "02 沿着一条路走到底",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".pane-head .src-tag",
+          "text": "对照",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".pane-foot .foot-pos",
+          "text": "1 / 3",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".pane-foot .foot-pos",
+          "text": "2 / 3",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".doc-meta",
+          "text": "数据结构/第六章/课堂笔记",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".sec-num",
+          "text": "01",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".sec-num",
+          "text": "02",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".sec-num",
+          "text": "03",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".sec-num",
+          "text": "02",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".data-table th",
+          "text": "取出的地点",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".data-table th",
+          "text": "新发现",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".data-table th",
+          "text": "处理后的队列",
+          "ratio": 5.35
+        },
+        {
+          "sel": ".data-table th",
+          "text": "距北门的边数（新地点）",
+          "ratio": 5.35
+        }
+      ]
+    },
+    {
+      "name": "C 左栏目录跳转不影响右栏",
+      "ok": true,
+      "detail": {
+        "pop": {
+          "hidden": false,
+          "right": 680,
+          "bottom": 340,
+          "items": 7
+        },
+        "jump": {
+          "leftTop": 72,
+          "leftScroll": 1862,
+          "rightScroll": 0,
+          "footL": "2 / 3",
+          "footR": "2 / 3",
+          "secL": "02 沿着一条路走到底",
+          "secR": "02 沿着一条路走到底"
+        }
+      }
+    },
+    {
+      "name": "C 右栏目录只列本栏章节并独立跳转",
+      "ok": true,
+      "detail": {
+        "pop": {
+          "hidden": false,
+          "right": 1154,
+          "bottom": 163,
+          "items": [
+            "02 沿着一条路走到底",
+            "小结"
+          ]
+        },
+        "jump": {
+          "rightTop": 254,
+          "rightScroll": 372,
+          "leftScroll": 1862
+        }
+      }
+    },
+    {
+      "name": "C 分隔条可拖拽并限制在 20%–80%，方向键可微调",
+      "ok": true,
+      "detail": {
+        "at30": {
+          "leftW": 395,
+          "now": "30"
+        },
+        "at10": {
+          "leftW": 263,
+          "now": "20"
+        },
+        "at90": {
+          "leftW": 1055,
+          "now": "80"
+        },
+        "key": {
+          "leftW": 1029,
+          "now": "78"
+        }
+      }
+    },
+    {
+      "name": "C 每栏设置独立（右栏字号不影响左栏）",
+      "ok": true,
+      "detail": {
+        "right": "19px",
+        "left": "17px"
+      }
+    },
+    {
+      "name": "C 文档菜单可从页眉打开且落在窗口内",
+      "ok": true,
+      "detail": {
+        "hidden": false,
+        "right": 318,
+        "bottom": 223,
+        "names": [
+          "数据结构 · 06 图的遍历.md",
+          "期末复习提纲.pdf",
+          "实验报告.docx",
+          "打开文件…"
+        ]
+      }
+    }
+  ]
+}

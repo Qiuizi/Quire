@@ -1,0 +1,17 @@
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+button{cursor:pointer}
+.stage :focus{outline:none}
+.stage :focus-visible{outline:2px solid var(--focus,#4A57D2);outline-offset:2px}
+.stage .win-btn:focus-visible{outline-offset:-4px}
+.stage .tab:focus-visible{outline-offset:-3px}
+body{background:#E8EBF0}
+.review-bar{max-width:1320px;margin:18px auto 11px;padding:0 4px;display:flex;align-items:center;justify-content:space-between;gap:18px;font-family:"Segoe UI Variable Text","Segoe UI","Noto Sans SC","Microsoft YaHei UI",sans-serif;font-size:12.5px;line-height:1.5;color:#5C6675}
+.review-bar strong{font-weight:650;color:#1F252D}
+.review-bar .review-kind{margin-left:8px;color:#6D7786}
+.review-bar .review-note{font-size:12px;color:#6D7786;text-align:right}
+.stage{width:1320px;height:860px;margin:0 auto 28px;position:relative;overflow:hidden;background:#fff;box-shadow:0 18px 60px rgba(24,32,48,.15);isolation:isolate}
+body.shot{background:#000;overflow:hidden}
+body.shot .review-bar{display:none}
+body.shot .stage{margin:0;box-shadow:none}
+@media(max-width:1370px){body:not(.shot) .review-bar{padding:0 20px}}

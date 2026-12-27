@@ -1,0 +1,359 @@
+{
+  "quiet.html": {
+    "bodyClass": "shot",
+    "inner": [
+      1320,
+      860
+    ],
+    "docScroll": [
+      1320,
+      860
+    ],
+    "stage": {
+      "x": 0,
+      "y": 0,
+      "w": 1320,
+      "h": 860
+    },
+    "panes": [
+      {
+        "cls": "pane q-pane",
+        "content": {
+          "top": 48,
+          "bottom": 823,
+          "left": 0,
+          "width": 1320
+        },
+        "scroll": [
+          1320,
+          2782,
+          1320,
+          775
+        ],
+        "overflowX": 0,
+        "page": {
+          "top": 48,
+          "bottom": 2830,
+          "left": 320,
+          "width": 680
+        },
+        "h1": {
+          "top": 111,
+          "bottom": 151,
+          "left": 320,
+          "width": 680
+        },
+        "h2": {
+          "top": 261,
+          "bottom": 322,
+          "left": 320,
+          "width": 680
+        },
+        "figure": {
+          "top": 420,
+          "bottom": 546,
+          "left": 320,
+          "width": 680
+        },
+        "table": {
+          "top": 733,
+          "bottom": 968,
+          "left": 320,
+          "width": 680
+        },
+        "tableHead": {
+          "top": 733,
+          "bottom": 762,
+          "left": 320,
+          "width": 680
+        },
+        "firstRow": {
+          "top": 762,
+          "bottom": 803,
+          "left": 320,
+          "width": 680
+        },
+        "rows": 5,
+        "pFont": "\"Noto Serif SC\", \"Source Han Serif SC\", serif",
+        "pSize": "17px",
+        "pLh": "30.94px",
+        "charsPerLine": 40,
+        "head": null,
+        "foot": {
+          "top": 823,
+          "bottom": 857,
+          "left": 0,
+          "width": 1320
+        },
+        "bar": {
+          "top": 857,
+          "bottom": 860,
+          "left": 0,
+          "width": 1320
+        }
+      }
+    ],
+    "clipped": [],
+    "clippedCount": 0
+  },
+  "sidebar.html": {
+    "bodyClass": "shot",
+    "inner": [
+      1320,
+      860
+    ],
+    "docScroll": [
+      1320,
+      860
+    ],
+    "stage": {
+      "x": 0,
+      "y": 0,
+      "w": 1320,
+      "h": 860
+    },
+    "panes": [
+      {
+        "cls": "pane",
+        "content": {
+          "top": 44,
+          "bottom": 823,
+          "left": 300,
+          "width": 1020
+        },
+        "scroll": [
+          1020,
+          2782,
+          1020,
+          779
+        ],
+        "overflowX": 0,
+        "page": {
+          "top": 44,
+          "bottom": 2826,
+          "left": 470,
+          "width": 680
+        },
+        "h1": {
+          "top": 107,
+          "bottom": 147,
+          "left": 470,
+          "width": 680
+        },
+        "h2": {
+          "top": 257,
+          "bottom": 318,
+          "left": 470,
+          "width": 680
+        },
+        "figure": {
+          "top": 416,
+          "bottom": 542,
+          "left": 470,
+          "width": 680
+        },
+        "table": {
+          "top": 729,
+          "bottom": 964,
+          "left": 470,
+          "width": 680
+        },
+        "tableHead": {
+          "top": 729,
+          "bottom": 758,
+          "left": 470,
+          "width": 680
+        },
+        "firstRow": {
+          "top": 758,
+          "bottom": 799,
+          "left": 470,
+          "width": 680
+        },
+        "rows": 5,
+        "pFont": "\"Noto Serif SC\", \"Source Han Serif SC\", serif",
+        "pSize": "17px",
+        "pLh": "30.94px",
+        "charsPerLine": 40,
+        "head": {
+          "top": 0,
+          "bottom": 44,
+          "left": 300,
+          "width": 1020
+        },
+        "foot": {
+          "top": 823,
+          "bottom": 857,
+          "left": 300,
+          "width": 1020
+        },
+        "bar": {
+          "top": 857,
+          "bottom": 860,
+          "left": 300,
+          "width": 1020
+        }
+      }
+    ],
+    "clipped": [],
+    "clippedCount": 0
+  },
+  "parallel.html": {
+    "bodyClass": "shot",
+    "inner": [
+      1320,
+      860
+    ],
+    "docScroll": [
+      1320,
+      860
+    ],
+    "stage": {
+      "x": 0,
+      "y": 0,
+      "w": 1320,
+      "h": 860
+    },
+    "panes": [
+      {
+        "cls": "pane left",
+        "content": {
+          "top": 44,
+          "bottom": 823,
+          "left": 0,
+          "width": 738
+        },
+        "scroll": [
+          738,
+          2813,
+          738,
+          779
+        ],
+        "overflowX": 0,
+        "page": {
+          "top": 44,
+          "bottom": 2857,
+          "left": 59,
+          "width": 620
+        },
+        "h1": {
+          "top": 107,
+          "bottom": 147,
+          "left": 59,
+          "width": 620
+        },
+        "h2": {
+          "top": 257,
+          "bottom": 318,
+          "left": 59,
+          "width": 620
+        },
+        "figure": {
+          "top": 416,
+          "bottom": 542,
+          "left": 59,
+          "width": 620
+        },
+        "table": {
+          "top": 729,
+          "bottom": 964,
+          "left": 59,
+          "width": 620
+        },
+        "tableHead": {
+          "top": 729,
+          "bottom": 758,
+          "left": 59,
+          "width": 620
+        },
+        "firstRow": {
+          "top": 758,
+          "bottom": 799,
+          "left": 59,
+          "width": 620
+        },
+        "rows": 5,
+        "pFont": "\"Noto Serif SC\", \"Source Han Serif SC\", serif",
+        "pSize": "17px",
+        "pLh": "30.94px",
+        "charsPerLine": 36,
+        "head": {
+          "top": 0,
+          "bottom": 44,
+          "left": 0,
+          "width": 738
+        },
+        "foot": {
+          "top": 823,
+          "bottom": 857,
+          "left": 0,
+          "width": 738
+        },
+        "bar": {
+          "top": 857,
+          "bottom": 860,
+          "left": 0,
+          "width": 738
+        }
+      },
+      {
+        "cls": "pane right",
+        "content": {
+          "top": 44,
+          "bottom": 823,
+          "left": 739,
+          "width": 581
+        },
+        "scroll": [
+          581,
+          1151,
+          581,
+          779
+        ],
+        "overflowX": 0,
+        "page": {
+          "top": 44,
+          "bottom": 1195,
+          "left": 780,
+          "width": 500
+        },
+        "h1": null,
+        "h2": {
+          "top": 76,
+          "bottom": 137,
+          "left": 780,
+          "width": 500
+        },
+        "figure": null,
+        "table": null,
+        "tableHead": null,
+        "firstRow": null,
+        "rows": 0,
+        "pFont": "\"Noto Serif SC\", \"Source Han Serif SC\", serif",
+        "pSize": "17px",
+        "pLh": "30.94px",
+        "charsPerLine": 29,
+        "head": {
+          "top": 0,
+          "bottom": 44,
+          "left": 739,
+          "width": 581
+        },
+        "foot": {
+          "top": 823,
+          "bottom": 857,
+          "left": 739,
+          "width": 581
+        },
+        "bar": {
+          "top": 857,
+          "bottom": 860,
+          "left": 739,
+          "width": 581
+        }
+      }
+    ],
+    "clipped": [],
+    "clippedCount": 0
+  }
+}

@@ -126,6 +126,7 @@ pub fn run() {
             commands::read_text,
             commands::markdown_html,
             commands::render_pdf_page,
+            commands::pdf_page_text,
             commands::defaults_status,
             commands::register_associations,
             commands::open_default_apps_settings,

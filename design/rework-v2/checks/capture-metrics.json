@@ -1,0 +1,197 @@
+{
+  "light-desktop.html": {
+    "bodyClass": "shot",
+    "inner": [
+      1320,
+      860
+    ],
+    "docScroll": [
+      1320,
+      860
+    ],
+    "stage": {
+      "x": 0,
+      "y": 0,
+      "w": 1320,
+      "h": 860
+    },
+    "page": {
+      "top": 88,
+      "bottom": 2765,
+      "height": 2677,
+      "left": 300,
+      "width": 704
+    },
+    "h2": {
+      "top": 302,
+      "bottom": 334,
+      "height": 32,
+      "left": 300,
+      "width": 704
+    },
+    "fig": {
+      "top": 425,
+      "bottom": 573,
+      "height": 148,
+      "left": 300,
+      "width": 704
+    },
+    "table": {
+      "top": 748,
+      "bottom": 963,
+      "height": 216,
+      "left": 300,
+      "width": 704
+    },
+    "pFont": "\"Noto Sans SC\", \"Microsoft YaHei UI\", sans-serif",
+    "pSize": "17px",
+    "clipped": [
+      "page:300,88,704x2677",
+      "sec:300,302,704x1038",
+      "table-block:300,748,704x216",
+      "data-table:300,748,704x216",
+      "TBODY:300,783,704x180",
+      "TR:300,855,704x36",
+      "TD:300,855,151x36",
+      "TD:451,855,105x36",
+      "TD:556,855,169x36",
+      "TD:725,855,279x36",
+      "TR:300,891,704x36",
+      "TD:300,891,151x36",
+      "TD:451,891,105x36",
+      "TD:556,891,169x36",
+      "TD:725,891,279x36"
+    ],
+    "clippedCount": 56
+  },
+  "longform.html": {
+    "bodyClass": "shot",
+    "inner": [
+      1320,
+      860
+    ],
+    "docScroll": [
+      1320,
+      860
+    ],
+    "stage": {
+      "x": 0,
+      "y": 0,
+      "w": 1320,
+      "h": 860
+    },
+    "page": {
+      "top": 46,
+      "bottom": 2803,
+      "height": 2757,
+      "left": 315,
+      "width": 680
+    },
+    "h2": {
+      "top": 246,
+      "bottom": 298,
+      "height": 52,
+      "left": 315,
+      "width": 680
+    },
+    "fig": {
+      "top": 392,
+      "bottom": 534,
+      "height": 142,
+      "left": 315,
+      "width": 680
+    },
+    "table": {
+      "top": 716,
+      "bottom": 932,
+      "height": 216,
+      "left": 315,
+      "width": 680
+    },
+    "pFont": "\"Noto Serif SC\", \"Source Han Serif SC\", SimSun, serif",
+    "pSize": "17px",
+    "clipped": [
+      "toc-drawer:-310,46,304x814",
+      "toc-head:-296,66,275x32",
+      "SPAN:-284,67,25x17",
+      "toc-close:-57,62,28x28",
+      "ic:-51,68,16x16",
+      ":-47,72,7x7",
+      "drawer-toc:-296,98,275x245",
+      "toc-root:-296,98,275x34",
+      "toc-link active:-296,138,275x34",
+      "toc-num:-284,148,18x15",
+      "toc-text:-256,145,95x20",
+      "toc-sub:-296,174,275x31",
+      "toc-sub:-296,207,275x31",
+      "toc-link:-296,240,275x34",
+      "toc-num:-284,250,18x15"
+    ],
+    "clippedCount": 71
+  },
+  "multi-doc.html": {
+    "bodyClass": "shot",
+    "inner": [
+      1320,
+      860
+    ],
+    "docScroll": [
+      1320,
+      860
+    ],
+    "stage": {
+      "x": 0,
+      "y": 0,
+      "w": 1320,
+      "h": 860
+    },
+    "page": {
+      "top": 0,
+      "bottom": 2644,
+      "height": 2644,
+      "left": 358,
+      "width": 696
+    },
+    "h2": {
+      "top": 202,
+      "bottom": 233,
+      "height": 31,
+      "left": 358,
+      "width": 696
+    },
+    "fig": {
+      "top": 323,
+      "bottom": 469,
+      "height": 146,
+      "left": 358,
+      "width": 696
+    },
+    "table": {
+      "top": 643,
+      "bottom": 858,
+      "height": 215,
+      "left": 358,
+      "width": 696
+    },
+    "pFont": "\"Noto Sans SC\", \"Microsoft YaHei UI\", sans-serif",
+    "pSize": "17px",
+    "clipped": [
+      "page:358,0,696x2644",
+      "sec:358,202,696x1030",
+      "P:358,876,696x62",
+      "STRONG:536,878,49x25",
+      "subhead:358,963,696x27",
+      "P:358,998,696x62",
+      "BLOCKQUOTE:358,1076,696x33",
+      "subhead:358,1135,696x27",
+      "P:358,1170,696x62",
+      "sec:358,1256,696x488",
+      "sec-title:358,1256,696x31",
+      "sec-num:358,1268,16x16",
+      "sec-name:386,1256,183x31",
+      "P:358,1299,696x62",
+      "P:358,1377,696x62"
+    ],
+    "clippedCount": 38
+  }
+}

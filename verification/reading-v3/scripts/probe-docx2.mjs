@@ -1,0 +1,25 @@
+import { launchQuire, sleep, ensureDirs } from "../../daynight-v2/scripts/harness.mjs";
+import path from "node:path"; import fs from "node:fs";
+const exe=path.resolve("builds/0.2.0-reading-v3/quire.exe"); const outDir=path.resolve("verification/reading-v3/evidence/probe");
+const prof=path.join(outDir,"profiles","docx-probe2"); fs.rmSync(prof,{recursive:true,force:true});
+let q=await launchQuire({exe,outDir,profile:prof,files:[path.resolve("verification/reading-v3/samples/pages.docx")],tag:"docx2"});
+await q.metrics(1320,860,1); await sleep(2600);
+console.log("initial", await q.evalJS(`document.querySelector('.reader.is-active .crumb-second')?.textContent`));
+await q.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:700,y:500});
+for(let i=0;i<8;i++){ await q.send('Input.dispatchMouseEvent',{type:'mouseWheel',x:700,y:500,deltaX:0,deltaY:220}); await sleep(100); }
+await sleep(1000);
+console.log("after wheel", await q.evalJS(`document.querySelector('.reader.is-active .crumb-second')?.textContent`));
+await q.screenshot(path.join(outDir,"docx-scrolled.png"));
+await q.click('[data-testid="bookmark-toggle"]'); await sleep(400);
+console.log("bookmark", await q.evalJS(`localStorage.getItem('quire.bookmarks.v1')`));
+await q.click('[data-testid="sidebar-toggle"]'); await sleep(300);
+await q.click('[data-testid="side-tab-bookmarks"]'); await sleep(300);
+console.log("side body", await q.evalJS(`document.querySelector('.side-body')?.innerText`));
+await q.screenshot(path.join(outDir,"docx-bookmarks.png"));
+await q.close();
+q=await launchQuire({exe,outDir,profile:prof,files:[path.resolve("verification/reading-v3/samples/pages.docx")],tag:"docx2r"});
+await q.metrics(1320,860,1); await sleep(3000);
+console.log("restart crumb", await q.evalJS(`document.querySelector('.reader.is-active .crumb-second')?.textContent`));
+console.log("restart progress", await q.evalJS(`localStorage.getItem('quire.progress.v1')`));
+await q.screenshot(path.join(outDir,"docx-restart.png"));
+await q.close();

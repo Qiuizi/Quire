@@ -17,11 +17,36 @@ export interface DocumentInfo {
   kind: DocKind;
   size: number;
   pages?: number;
+  /** 打开那一刻整份文件字节的稳定内容指纹（16 位小写 hex）；浏览器预览可不填。 */
+  fingerprint?: string;
 }
 
 export interface PageSize {
   width: number;
   height: number;
+}
+
+/** PDF 页面里的一个文字矩形（pt，原点左上，已按旋转调整）。 */
+export interface TextRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** PDF 页面里的一个可提取文字项。 */
+export interface PdfTextItem {
+  text: string;
+  rect: TextRect;
+  fontSize?: number;
+  vertical: boolean;
+}
+
+/** 一页的 PDF 文本提取结果。 */
+export interface PdfPageText {
+  width: number;
+  height: number;
+  items: PdfTextItem[];
 }
 
 /** `open_document` 的返回值（Rust `OpenedDocument` 扁平序列化）。 */
@@ -422,6 +447,12 @@ export const api = {
     });
     if (buf instanceof ArrayBuffer) return buf;
     return new Uint8Array(buf).buffer;
+  },
+
+  /** 提取 PDF 某页的文字与位置；浏览器预览返回 null（扫描页 items 为空）。 */
+  async pdfPageText(doc: DocHandle, page: number): Promise<PdfPageText | null> {
+    if (!isTauri || doc.docId <= 0) return null;
+    return invoke<PdfPageText>("pdf_page_text", { docId: doc.docId, page });
   },
 
   async defaultsStatus(exts: string[]): Promise<ExtensionStatus[]> {

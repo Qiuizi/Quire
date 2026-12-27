@@ -1,0 +1,20 @@
+/* 方案 C · 对照
+   Readest Parallel Read：两栏是各自独立的阅读器（各自页眉、目录、设置、进度），
+   中缝分隔条可拖拽（20%–80%），也可用方向键调整。 */
+
+.app.par{flex-direction:row;--split:56%}
+.par .pane.left{flex:0 0 calc(var(--split) - 1px);--col:620px}
+.par .pane.right{flex:1;min-width:0;--col:500px}
+.par .divider{flex:none;width:1px;background:var(--hair);position:relative;cursor:col-resize;touch-action:none}
+.par .divider::before{content:"";position:absolute;left:-7px;right:-7px;top:0;bottom:0}
+.par .divider .grip{position:absolute;left:50%;top:50%;width:4px;height:36px;margin:-18px 0 0 -2px;border-radius:2px;background:#C6C6C2;transition:background .12s}
+.par .divider:hover .grip,.par .divider:focus-visible .grip{background:#8E8E8A}
+
+.par .pane-head .src-anchor{min-width:0}
+.par .pane-head .src-btn{display:inline-flex;align-items:center;gap:5px;min-width:0;height:28px;padding:0 8px;margin-left:-8px;border-radius:8px;font-size:12.5px;font-weight:500;color:var(--ink-2)}
+.par .pane-head .src-btn:hover{background:var(--hover)}
+.par .pane-head .src-btn .src-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.par .pane-head .src-btn svg.ic{flex:none;width:13px;height:13px;color:var(--muted)}
+.par .pane-head .src-tag{flex:none;color:var(--muted)}
+.par .pane-head .menu-card{left:0}
+.par .pane-head .toc-pop,.par .pane-head .set-pop{right:0}

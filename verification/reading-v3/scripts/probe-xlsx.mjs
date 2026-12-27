@@ -1,0 +1,14 @@
+import { launchQuire, sleep, ensureDirs } from "../../daynight-v2/scripts/harness.mjs";
+import path from "node:path"; import fs from "node:fs";
+const exe=path.resolve("builds/0.2.0-reading-v3/quire.exe"); const outDir=path.resolve("verification/reading-v3/evidence/probe"); ensureDirs(outDir);
+const prof=path.join(outDir,"profiles","xlsx-probe"); fs.rmSync(prof,{recursive:true,force:true});
+const q=await launchQuire({exe,outDir,profile:prof,files:[path.resolve("verification/reading-v3/samples/budget.xlsx")],tag:"xlsxprobe"});
+await q.metrics(1320,860,1);
+await q.waitFor(`!!document.querySelector('.reader.is-active .office-view') || !!document.querySelector('.reader.is-active .office-host') || document.querySelector('.reader.is-active')?.innerText.length>30`,{timeout:30000});
+await sleep(2500);
+console.log("crumb", await q.evalJS(`document.querySelector('.reader.is-active .crumb')?.innerText || document.querySelector('.reader.is-active')?.innerText.slice(0,300)`));
+console.log("html", await q.evalJS(`document.querySelector('.reader.is-active .office-view, .reader.is-active [class*=office]')?.className`));
+console.log("body", await q.evalJS(`document.querySelector('.reader.is-active')?.innerText.slice(0,1200)`));
+console.log("testids", await q.evalJS(`JSON.stringify([...new Set([...document.querySelectorAll('.reader.is-active [data-testid]')].map(e=>e.dataset.testid))])`));
+await q.screenshot(path.join(outDir,"budget-initial.png"));
+await q.close();

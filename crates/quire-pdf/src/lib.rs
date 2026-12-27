@@ -6,7 +6,11 @@
 //! `PdfData: From<Arc<T>>` 零拷贝接入 hayro）和已经解析好的交叉引用 / 页树，
 //! 翻页、缩放时不需要为每一页复制整份 PDF 或重建文档结构。
 
+mod text;
+
 use std::sync::Arc;
+
+pub use text::{PageText, TextItem, TextRect};
 
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::{LoadPdfError, Pdf};
@@ -131,6 +135,11 @@ impl PdfDoc {
     pub fn render_page_png(&self, page: usize, scale: f32) -> Result<Vec<u8>, PdfError> {
         self.render_page(page, scale)?.to_png()
     }
+
+    /// 提取第 `page` 页（从 0 开始）的文字与位置；扫描页返回空 `items`。
+    pub fn page_text(&self, page: usize) -> Result<PageText, PdfError> {
+        text::extract_page_text(&self.pdf, page)
+    }
 }
 
 // 文档快照会被多个 Tauri 命令（不同线程）共享，这里在编译期确认可以跨线程。
@@ -173,6 +182,12 @@ pub fn render_page(bytes: &[u8], page: usize, scale: f32) -> Result<RenderedPage
 /// 把第 `page` 页渲染并直接编码为 PNG。
 pub fn render_page_png(bytes: &[u8], page: usize, scale: f32) -> Result<Vec<u8>, PdfError> {
     render_page(bytes, page, scale)?.to_png()
+}
+
+/// 提取第 `page` 页（从 0 开始）的文字与位置。
+pub fn page_text(bytes: &[u8], page: usize) -> Result<PageText, PdfError> {
+    let pdf = Pdf::new(bytes.to_vec()).map_err(map_load_error)?;
+    text::extract_page_text(&pdf, page)
 }
 
 #[cfg(test)]

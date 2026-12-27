@@ -64,13 +64,24 @@ function metaLine(entry: RecentEntry, now: number): string {
 
 /* ---------------- 缩略图预览 ---------------- */
 
-function FormatCover({ kind }: { kind: string }) {
-  const meta = kindMeta(kind);
-  const style = { "--cover-kind": kindVar(kind) } as CSSProperties;
+function FormatCover({ entry }: { entry: RecentEntry }) {
+  const meta = kindMeta(entry.kind);
+  const style = { "--cover-kind": kindVar(entry.kind) } as CSSProperties;
+  const rawExt = entry.name.includes(".") ? entry.name.split(".").pop() ?? "" : "";
+  const ext = rawExt && rawExt.length <= 5 ? rawExt.toUpperCase() : meta.cn;
   return (
-    <div className="format-cover" style={style}>
-      <FileIcon kind={kind} size={44} />
-      <span className="fc-label">{meta.cn}</span>
+    <div className="format-cover" style={style} data-cover-kind={entry.kind}>
+      <div className="fc-top">
+        <span className="fc-ext">{ext}</span>
+        <FileIcon kind={entry.kind} size={28} />
+      </div>
+      <div className="fc-name" title={entry.name}>
+        {entry.name}
+      </div>
+      <div className="fc-bottom">
+        <span className="fc-label">{meta.cn}</span>
+        {entry.position ? <span className="fc-pos">{entry.position}</span> : null}
+      </div>
     </div>
   );
 }
@@ -94,7 +105,7 @@ function PreviewThumb({ entry, thumb }: { entry: RecentEntry; thumb: ThumbData |
       </div>
     );
   }
-  return <FormatCover kind={entry.kind} />;
+  return <FormatCover entry={entry} />;
 }
 
 /* ---------------- 续读 / 网格卡片 ---------------- */
@@ -115,6 +126,7 @@ function ContinueCard({
   onToggleFav: () => void;
 }) {
   const thumb = useThumb(entry.path);
+  const meta = metaLine(entry, now);
   return (
     <article className={`continue-card ${variant === "grid" ? "grid-card" : ""}`} data-testid="continue-card">
       <button
@@ -126,25 +138,40 @@ function ContinueCard({
         <PreviewThumb entry={entry} thumb={thumb} />
       </button>
       <div className="cc-info">
-        <div className="cc-name-row">
+        <button
+          type="button"
+          className="cc-open"
+          aria-label={`打开 ${entry.name}`}
+          title={entry.name}
+          onClick={onOpen}
+        >
           <FileIcon kind={entry.kind} size={20} />
           <span className="cc-name" title={entry.name}>
             {entry.name}
           </span>
-          <button
-            type="button"
-            className={`icon-btn cc-star ${fav ? "is-on" : ""}`}
-            aria-label={fav ? `取消收藏 ${entry.name}` : `收藏 ${entry.name}`}
-            title={fav ? "取消收藏" : "收藏"}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleFav();
-            }}
-          >
-            {fav ? <IconStarFilled size={16} /> : <IconStar size={16} />}
-          </button>
-        </div>
-        <div className="cc-meta">{metaLine(entry, now)}</div>
+        </button>
+        <button
+          type="button"
+          className="cc-meta cc-meta-btn"
+          aria-label={`继续阅读 ${entry.name}`}
+          title={meta}
+          onClick={onOpen}
+        >
+          {meta}
+        </button>
+        <button
+          type="button"
+          className={`icon-btn cc-star ${fav ? "is-on" : ""}`}
+          aria-label={fav ? `取消收藏 ${entry.name}` : `收藏 ${entry.name}`}
+          aria-pressed={fav}
+          title={fav ? "取消收藏" : "收藏"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFav();
+          }}
+        >
+          {fav ? <IconStarFilled size={16} /> : <IconStar size={16} />}
+        </button>
       </div>
     </article>
   );
@@ -205,14 +232,16 @@ function RecentRow({
   return (
     <div className="recent-row" data-testid="recent-row">
       <button className="recent-main" type="button" title={entry.path} onClick={onOpen}>
-        <FileIcon kind={entry.kind} size={20} />
-        <span className="recent-name-cell">
-          <span className="recent-name" title={entry.name}>
-            {entry.name}
+        <span className="recent-file">
+          <FileIcon kind={entry.kind} size={20} />
+          <span className="recent-name-cell">
+            <span className="recent-name" title={entry.name}>
+              {entry.name}
+            </span>
+            {entry.position ? <span className="recent-pos">{entry.position}</span> : null}
           </span>
-          {entry.position ? <span className="recent-pos">{entry.position}</span> : null}
         </span>
-        <span className="recent-dir" title={entry.dir || "（根目录）"}>
+        <span className="recent-dir" title={entry.dir || entry.path || "（根目录）"}>
           {loc}
         </span>
         <span className="recent-time">{formatTime(entry.at, now)}</span>
@@ -614,9 +643,9 @@ export default function Home({
                 ) : (
                   <div className="recent-table">
                     <div className="recent-head-row">
-                      <span>名称</span>
-                      <span>所在位置</span>
-                      <span>上次打开</span>
+                      <span className="recent-h-name">名称</span>
+                      <span className="recent-h-dir">所在位置</span>
+                      <span className="recent-h-time">上次打开</span>
                       <span aria-hidden="true" />
                     </div>
                     {rows.map((entry) => (

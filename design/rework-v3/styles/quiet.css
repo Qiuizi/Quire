@@ -1,0 +1,18 @@
+/* 方案 A · 静读
+   顶栏只留返回、文档名与四个图标按钮；章节与进度只在底部一处出现。
+   正文整窗居中，页面没有任何常驻侧栏或说明文字。 */
+
+.app.quiet{flex-direction:column}
+.q-top{flex:none;height:48px;display:flex;align-items:center;gap:4px;padding:0 0 0 12px;border-bottom:1px solid var(--hair-2);position:relative;z-index:10}
+.q-top .doc-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;font-size:13.5px;font-weight:500;color:var(--ink);max-width:440px}
+.q-top .doc-btn:hover{background:var(--hover)}
+.q-top .doc-btn .doc-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.q-top .doc-btn svg.ic{width:14px;height:14px;color:var(--muted)}
+.q-top .q-spacer{flex:1}
+.q-top .q-tools{display:flex;align-items:center;gap:2px;padding-right:8px}
+.q-top .menu-card{left:0}
+.q-top .toc-pop,.q-top .set-pop{right:0}
+
+.q-pane{flex:1;min-height:0}
+.q-pane .ribbon{position:absolute;top:0;right:328px;width:14px;height:26px;background:var(--ink);clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%);opacity:0;transition:opacity .15s;pointer-events:none}
+.app.quiet.bookmarked .ribbon{opacity:1}

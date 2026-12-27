@@ -3102,6 +3102,7 @@ dependencies = [
  "quire-core",
  "quire-pdf",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3119,6 +3120,7 @@ dependencies = [
  "hayro",
  "image",
  "quire-core",
+ "serde",
  "thiserror 2.0.24",
 ]
 

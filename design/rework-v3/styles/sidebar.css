@@ -1,0 +1,25 @@
+/* 方案 B · 侧栏
+   Readest 式阅读侧栏：文档身份 + 章节列表 + 底部三页签（目录 / 标注 / 书签）。
+   正文整窗居中，侧栏可以整体收起，页眉只显示当前章节。 */
+
+.app.sb{flex-direction:row}
+.side{width:300px;flex:none;display:flex;flex-direction:column;padding:10px 0 0;background:var(--side)}
+.side-tools{flex:none;display:flex;align-items:center;gap:2px;padding:0 12px 4px}
+.side-tools .menu-card{left:0}
+.side .book{flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px 14px 14px}
+.side .cover{flex:none;width:44px;height:56px;border-radius:6px;background:#fff;border:1px solid var(--hair);display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.side .cover svg.ic{width:20px;height:20px;stroke-width:1.4}
+.side .book-text{flex:1;min-width:0}
+.side .book-title{font-size:14px;font-weight:600;line-height:1.4;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.side .book-sub{margin-top:3px;font-size:12px;line-height:1.4;color:var(--muted)}
+.side .panels{flex:1;min-height:0;overflow:auto;scrollbar-width:none;padding:2px 8px 10px}
+.side .panels::-webkit-scrollbar{display:none}
+.side .panel-empty{margin:0;padding:16px 12px;font-size:13px;line-height:1.6;color:var(--muted)}
+.side-foot{flex:none;display:flex;align-items:center;gap:4px;padding:8px 12px 10px;border-top:1px solid var(--hair-2)}
+.side-foot .ibtn{width:38px;height:38px;border-radius:10px}
+
+.app.sb .pane{flex:1;min-width:0}
+.app.sb .pane-head .set-pop{right:0}
+.app.sb .pane-head .side-open{display:none}
+.app.sb.collapsed .side{display:none}
+.app.sb.collapsed .pane-head .side-open{display:inline-flex}

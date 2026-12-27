@@ -174,6 +174,10 @@ pub struct DocumentInfo {
     /// 只有固定版式（PDF / PPTX）在打开时就知道页数。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pages: Option<usize>,
+    /// 打开那一刻整份文件字节的稳定内容指纹（FNV-1a 64，16 位小写 hex）。
+    /// 用于判断同一路径的文件是否被替换；浏览器预览等没有字节来源时可为 `None`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
 }
 
 /// 大纲（目录）节点。
@@ -292,6 +296,7 @@ mod tests {
             kind: DocumentKind::Markdown,
             size: 128,
             pages: None,
+            fingerprint: None,
         };
         let v = serde_json::to_value(&info).unwrap();
         assert_eq!(v["kind"], "md");
@@ -304,6 +309,7 @@ mod tests {
             kind: DocumentKind::Text,
             size: 12,
             pages: None,
+            fingerprint: None,
         };
         assert_eq!(serde_json::to_value(&info).unwrap()["kind"], "txt");
     }
