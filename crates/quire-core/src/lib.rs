@@ -9,6 +9,18 @@ use std::path::Path;
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+pub mod encoding;
+pub mod error;
+pub mod ids;
+pub mod limits;
+
+pub use encoding::{DecodedText, decode_text};
+pub use error::{AppError, AppErrorPayload, ErrorCode};
+pub use ids::{DocId, Rev};
+pub use limits::{
+    MAX_BITMAP_SIDE, MIN_RENDER_SCALE, QuireLimits, fit_scale, needs_tiles, validate_scale,
+};
+
 /// 可识别的文档类型。
 ///
 /// 序列化值固定为稳定 id（`pdf` / `docx` / `pptx` / `xlsx` / `md` / `txt` / `html` / `epub` /
