@@ -22,7 +22,7 @@ import { openPalette } from "../stores/commandPaletteStore";
 import { useViewportWidth } from "./useViewportWidth";
 import SplitCanvas from "./split/SplitCanvas";
 import UnsavedChangesDialog from "./overlays/UnsavedChangesDialog";
-import { closeSplit, openSplit, setSplitLeftPercent, useSplit } from "../stores/splitStore";
+import { closeSplit, openSplit, setSplitLeftPercent, toggleSyncScroll, useSplit } from "../stores/splitStore";
 
 /** Five-slot workbench shell: Row1 tabs + Row2 context toolbar + left drawer + canvas + right inspector. */
 export default function Workbench() {
@@ -125,6 +125,8 @@ export default function Workbench() {
               leftPercent={split.leftPercent}
               onLeftPercent={setSplitLeftPercent}
               syncScroll={split.syncScroll}
+              onToggleSyncScroll={toggleSyncScroll}
+              onCloseSplit={closeSplit}
               primary={<CanvasHost tabId={activeId} visible />}
               secondary={<CanvasHost tabId={splitTab.id} visible />}
             />

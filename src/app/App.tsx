@@ -16,12 +16,15 @@ import { togglePalette } from "../stores/commandPaletteStore";
 import { libraryStore, setLibraryQuery } from "../stores/libraryStore";
 import {
   getEditState,
+  isTabDirty,
   loadEditSettings,
   onFileChangedEvent,
+  requestCloseGuard,
   saveTab,
   saveTabAsCopy,
   setEditing,
 } from "../stores/editStore";
+import { setXlsxEditing, saveXlsxAs } from "../viewers/office/xlsxEditModel";
 import type { FileChangedEventM2 } from "../services/contractM2";
 
 const ACCEPT = ".pdf,.docx,.pptx,.xlsx,.md,.markdown,.mdown,.mkd,.txt";
@@ -31,6 +34,8 @@ export default function App() {
   const [booted, setBooted] = useState(() => !isTauri);
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
+  const allowCloseRef = useRef(false);
+  const closingRef = useRef(false);
 
   /* M2: library search box is now a command-palette entry; clear any stale persisted filter query. */
   useEffect(() => {
@@ -45,6 +50,42 @@ export default function App() {
         else unlisten = u;
       }),
     ).catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  /* Window close / app quit: intercept dirty documents and reuse the shared three-way dialog. */
+  useEffect(() => {
+    if (!isTauri) return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void import("@tauri-apps/api/window").then(async ({ getCurrentWindow }) => {
+      const win = getCurrentWindow();
+      const un = await win.onCloseRequested(async (event) => {
+        if (allowCloseRef.current) return;
+        const ws = getWorkspace();
+        const dirtyTabs = ws.tabs.filter((t) => isTabDirty(t.id));
+        if (dirtyTabs.length === 0) return;
+        event.preventDefault();
+        if (closingRef.current) return;
+        closingRef.current = true;
+        try {
+          for (const tab of dirtyTabs) {
+            if (!isTabDirty(tab.id)) continue;
+            const choice = await requestCloseGuard(tab.id, tab.name, "window");
+            if (choice !== "discard") return;
+          }
+          allowCloseRef.current = true;
+          await win.close();
+        } finally {
+          closingRef.current = false;
+        }
+      });
+      if (disposed) un();
+      else unlisten = un;
+    }).catch(() => undefined);
     return () => {
       disposed = true;
       unlisten?.();
@@ -126,20 +167,25 @@ export default function App() {
       if (e.isComposing) return;
       const mod = e.ctrlKey || e.metaKey;
       if (!mod || e.altKey) return;
+      if (document.querySelector(".m2-modal-backdrop, .wb-dialog, .wb-modal-backdrop")) return;
       const k = e.key.toLowerCase();
       if (k === "e" && !e.shiftKey) {
         const ws = getWorkspace();
         const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
         if (!ws.showLibrary && tab?.adapter?.capabilities.edit) {
           e.preventDefault();
-          void setEditing(tab.id, !getEditState(tab.id).editing, tab.adapter);
+          if (tab.adapter.capabilities.cellEdit) void setXlsxEditing(tab.id, !getEditState(tab.id).editing, tab.adapter);
+          else void setEditing(tab.id, !getEditState(tab.id).editing, tab.adapter);
         }
       } else if (k === "s") {
         const ws = getWorkspace();
         const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
         if (!ws.showLibrary && tab?.adapter?.capabilities.edit) {
           e.preventDefault();
-          if (e.shiftKey) void saveTabAsCopy(tab.id);
+          if (tab.adapter.capabilities.cellEdit) {
+            // XLSX Ctrl+S never overwrites the original: always opens the "save as new workbook" dialog.
+            if (getEditState(tab.id).editing || isTabDirty(tab.id)) void saveXlsxAs(tab.id, tab.adapter);
+          } else if (e.shiftKey) void saveTabAsCopy(tab.id);
           else if (getEditState(tab.id).editing || getEditState(tab.id).dirty) void saveTab(tab.id, "normal");
         }
       } else if (k === "k" && !e.shiftKey) {

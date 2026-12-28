@@ -33,7 +33,7 @@ import { adapterHooks, EMPTY_CAPABILITIES } from "../adapter";
 import { createAnnotationRepository, type AnnotationRepository } from "../shared/annotationRepository";
 import { readSelectionGeometry } from "../shared/domSelection";
 import { PriorityQueue, TextLayerCache } from "../shared/textCache";
-import PdfViewer from "./PdfViewer";
+import PdfAdapterView from "./PdfAdapterView";
 import { clampPage, defaultPageSize, round2, thumbScale } from "./pageWindow";
 import { searchPageLayer } from "./pdfSearch";
 
@@ -70,7 +70,7 @@ export class PdfAdapter implements AdapterRuntime {
   readonly kind: DocumentKind = "pdf";
   readonly capabilities = PDF_CAPS;
   readonly navigationKind: NavigationKind = "outline";
-  readonly View: React.ComponentType<{ tabId: string }> = PdfViewer;
+  readonly View: React.ComponentType<{ tabId: string }> = PdfAdapterView;
   mode: "read" | "edit" = "read";
   private _handle: DocumentHandle;
   private pdf: PdfDocumentInfo | null;

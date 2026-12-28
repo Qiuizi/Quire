@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { closePalette, setPaletteQuery, setPaletteScope, useCommandPalette, type PaletteScope } from "../../stores/commandPaletteStore";
 import { getWorkspace, openPath, activateTab, showLibrary, useWorkspace } from "../../stores/workspaceStore";
-import { toggleLeft, toggleRight, useLayout } from "../../stores/layoutStore";
+import { setLeftOpen, toggleLeft, toggleRight, useLayout } from "../../stores/layoutStore";
 import { useTheme } from "../../stores/appearanceStore";
 import { useLibraryItems } from "../../library/model";
 import { useRecentEntries } from "../../stores/recentStore";
@@ -14,6 +14,7 @@ import { samePath } from "../../lib/recent";
 import { IconCommand, IconSearch } from "../../components/icons";
 import { openSplitWithAnother } from "../../stores/splitStore";
 import { getAutoSaveOriginal, setAutoSaveOriginal } from "../../stores/editStore";
+import { enterPageOps } from "../../viewers/pdf/pageops/pageOpsModel";
 
 interface Entry {
   key: string;
@@ -195,6 +196,8 @@ export default function CommandPalette({ onOpenSettings }: { onOpenSettings: () 
     }
     if (wantCmd) {
       const activeId = ws.activeTabId;
+      const activeTab = activeId ? ws.tabs.find((t) => t.id === activeId) : null;
+      const canPdfOps = activeTab?.adapter?.kind === "pdf";
       const cmds: Array<{ label: string; hint: string; run: () => void | Promise<void> }> = [
         { label: "打开文件…", hint: "选择本地文档", run: async () => (await pickFiles()).forEach((p) => void openPath(p)) },
         { label: "返回书库", hint: "查看最近与收藏", run: () => showLibrary() },
@@ -204,6 +207,18 @@ export default function CommandPalette({ onOpenSettings }: { onOpenSettings: () 
         { label: "打开设置", hint: "偏好与外观", run: () => onOpenSettings() },
         ...(activeId
           ? [{ label: "分屏对照阅读", hint: "左右并排两个标签，同步滚动", run: () => openSplitWithAnother() }]
+          : []),
+        ...(activeId && canPdfOps
+          ? [{
+              label: "页面管理",
+              hint: "多列缩略图网格：重排 / 旋转 / 删除 / 合并 / 拆分",
+              run: async () => {
+                const adapter = activeTab?.adapter;
+                if (!adapter) return;
+                setLeftOpen(true);
+                await enterPageOps(activeId, adapter);
+              },
+            }]
           : []),
         {
           label: "切换自动保存原件",
@@ -230,7 +245,7 @@ export default function CommandPalette({ onOpenSettings }: { onOpenSettings: () 
         );
     }
     return out;
-  }, [q, state.scope, backendRecent, recent, items, docHits, ftHits, ws.activeTabId, layout.leftOpen, layout.rightOpen, theme, onOpenSettings]);
+  }, [q, state.scope, backendRecent, recent, items, docHits, ftHits, ws.activeTabId, ws.tabs, layout.leftOpen, layout.rightOpen, theme, onOpenSettings]);
 
   useEffect(() => {
     setActive(0);

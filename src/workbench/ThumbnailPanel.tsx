@@ -3,6 +3,8 @@ import type { AdapterRuntime } from "../viewers/adapter";
 import { useAppearance, useTheme } from "../stores/appearanceStore";
 import { canonicalPath } from "../lib/recent";
 import { useTabView } from "../stores/viewerStore";
+import ThumbnailModeSwitch from "./ThumbnailModeSwitch";
+import { ensurePageOpsPermissions } from "../viewers/pdf/pageops/pageOpsModel";
 
 const THUMB_W = 96;
 const THUMB_H = 128;
@@ -55,6 +57,11 @@ export default function ThumbnailPanel({
   const rafRef = useRef(0);
   const limiter = useLimiter(2);
   const invert = theme === "dark" && (appearance.invertByPath[canonicalPath(adapter.handle.path)] ?? false);
+  const isPdfPageOps = adapter.kind === "pdf";
+
+  useEffect(() => {
+    if (isPdfPageOps) void ensurePageOpsPermissions(tabId, adapter);
+  }, [isPdfPageOps, tabId, adapter]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -76,7 +83,8 @@ export default function ThumbnailPanel({
   if (!adapter.capabilities.thumbnails) {
     return <div className="wb-drawer-empty">此文档没有缩略图</div>;
   }
-  if (count <= 0) return <div className="wb-drawer-empty">正在准备缩略图…</div>;
+  const header = isPdfPageOps ? <ThumbnailModeSwitch tabId={tabId} adapter={adapter} /> : null;
+  if (count <= 0) return <div className="thumb-panel-wrap">{header}<div className="wb-drawer-empty">正在准备缩略图…</div></div>;
 
   const rows = Math.ceil(count / 2);
   const startRow = Math.max(0, Math.floor((scrollTop - viewportH) / ROW_H));
@@ -90,7 +98,9 @@ export default function ThumbnailPanel({
   const bottomPad = Math.max(0, (rows - 1 - endRow) * ROW_H);
 
   return (
-    <div className="thumb-scroll" ref={scrollRef} onScroll={onScroll}>
+    <div className="thumb-panel-wrap">
+      {header}
+      <div className="thumb-scroll" ref={scrollRef} onScroll={onScroll}>
       <div style={{ paddingTop: topPad, paddingBottom: bottomPad }}>
         <div className="thumb-grid" style={{ columnGap: GAP, rowGap: GAP }}>
           {indices.map((idx) => (
@@ -108,6 +118,7 @@ export default function ThumbnailPanel({
           ))}
         </div>
       </div>
+    </div>
     </div>
   );
 }

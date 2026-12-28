@@ -64,6 +64,8 @@ export class OfficeAdapter implements AdapterRuntime {
       selection: true,
       search: true,
       annotations: true,
+      edit: k === "xlsx",
+      cellEdit: k === "xlsx",
     };
     this.annRepo = createAnnotationRepository(() => this.handle, () => this.notify());
   }
@@ -92,6 +94,7 @@ export class OfficeAdapter implements AdapterRuntime {
   }
 
   handleLocation(loc: OfficeLocation | null): void {
+    const prev = this.lastLoc;
     this.lastLoc = loc;
     if (!loc) return;
     if (loc.kind === "pptx") {
@@ -102,6 +105,10 @@ export class OfficeAdapter implements AdapterRuntime {
       const cur = getTab(this.handle.tabId);
       const total = this.ctx?.pageCount ?? cur.pageCount;
       patchTab(this.handle.tabId, { page: loc.page, pageCount: total ?? cur.pageCount });
+    } else if (loc.kind === "xlsx") {
+      const sameSheet = prev?.kind === "xlsx" && prev.sheet === loc.sheet;
+      const sameCell = prev?.kind === "xlsx" && prev.cell === loc.cell;
+      if (!sameSheet || !sameCell) this.notify();
     }
   }
 

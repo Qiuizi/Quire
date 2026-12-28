@@ -21,8 +21,7 @@ import { setPage } from "./viewerStore";
 import {
   bindWorkspaceProvider,
   cleanupEditTab,
-  discardChanges,
-  getEditState,
+  isTabDirty,
   requestCloseGuard,
 } from "./editStore";
 
@@ -249,11 +248,9 @@ async function closeAdapterOf(tab: TabRecord): Promise<void> {
 export async function closeTab(tabId: string): Promise<void> {
   const tab = getTabRecord(tabId);
   if (!tab) return;
-  const edit = getEditState(tabId);
-  if (edit.dirty) {
-    const choice = await requestCloseGuard(tabId, tab.name);
+  if (isTabDirty(tabId)) {
+    const choice = await requestCloseGuard(tabId, tab.name, "tab");
     if (choice !== "discard") return;
-    discardChanges(tabId);
   }
   await cleanupEditTab(tabId);
   await closeTabForce(tabId);

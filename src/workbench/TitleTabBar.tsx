@@ -4,7 +4,7 @@ import { IconClose, IconSearch } from "../components/icons";
 import { activateTab, closeTab, showLibrary, useWorkspace } from "../stores/workspaceStore";
 import { togglePalette } from "../stores/commandPaletteStore";
 import WindowControls from "./WindowControls";
-import { getEditState, useEditGlobal } from "../stores/editStore";
+import { isTabDirty, useEditGlobal } from "../stores/editStore";
 import { openSplit } from "../stores/splitStore";
 import { showDialog } from "../stores/notificationStore";
 
@@ -26,7 +26,7 @@ export default function TitleTabBar() {
         <div className="wb-tabstrip" data-tauri-drag-region>
           {ws.tabs.map((t) => {
             const active = t.id === activeId;
-            const dirty = getEditState(t.id).dirty;
+            const dirty = isTabDirty(t.id);
             return (
               <div
                 key={t.id}

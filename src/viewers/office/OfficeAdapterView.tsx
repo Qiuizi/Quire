@@ -4,12 +4,15 @@ import type { OfficeAdapter } from "./OfficeAdapter";
 import { toLegacyOfficeDoc } from "./legacyDoc";
 import { fetchRawBytes } from "../../services/assetProtocol";
 import OfficeView from "./OfficeView";
+import type { OfficeXlsxViewer } from "./useOfficeDocument";
+import XlsxCellSelection from "./XlsxCellSelection";
+import { setXlsxViewer } from "./xlsxEditModel";
 
 export default function OfficeAdapterView({ tabId }: { tabId: string }) {
-  void tabId;
   const adapter = useCurrentAdapter() as OfficeAdapter;
   const [, force] = useReducer((x: number) => x + 1, 0);
   const [notice, setNotice] = useState<string | null>(null);
+  const [xlsxViewer, setViewer] = useState<OfficeXlsxViewer | null>(null);
 
   useEffect(() => {
     const off = adapter.subscribe(force);
@@ -46,6 +49,13 @@ export default function OfficeAdapterView({ tabId }: { tabId: string }) {
         onPartial={(partial, message) => {
           if (partial && message) setNotice(message);
         }}
+        onXlsxViewer={(v) => {
+          setXlsxViewer(tabId, v);
+          setViewer(v);
+        }}
+        overlay={adapter.officeKind === "xlsx" ? (
+          <XlsxCellSelection tabId={tabId} adapter={adapter} viewer={xlsxViewer} />
+        ) : undefined}
       />
     </div>
   );

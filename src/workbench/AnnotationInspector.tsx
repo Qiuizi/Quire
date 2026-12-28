@@ -14,6 +14,7 @@ import {
 } from "../stores/annotationStore";
 import { dismissDialog, showDialog, toast } from "../stores/notificationStore";
 import { pickSavePath } from "../services/system";
+import { defaultMarkdownExcerptName, exportDoneMessage } from "../services/exportNaming";
 import AnnotationCard from "./AnnotationCard";
 import { HIGHLIGHT_PALETTE } from "./overlays/selectionFloating";
 import {
@@ -138,13 +139,14 @@ export default function AnnotationInspector({ tabId, adapter }: { tabId: string;
       toast("当前模式暂不支持导出");
       return;
     }
-    const base = adapter.handle.path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") || "文档";
-    const target = await pickSavePath(`${base}-摘录.md`);
+    const target = await pickSavePath(defaultMarkdownExcerptName(adapter.handle.path), [
+      { name: "Markdown", extensions: ["md"] },
+    ]);
     if (!target) return;
     setExporting(true);
     try {
       const res = await exportDocAnnotationsMarkdown(docKey, ids, target, filtered, overwrite);
-      toast(`已导出 ${res.annotationCount} 条批注`);
+      toast(exportDoneMessage("已导出 Markdown 摘录", target, `${res.annotationCount} 条批注`));
     } catch (e) {
       if (m2ErrorCode(e) === "TARGET_EXISTS") {
         const dlg = showDialog({

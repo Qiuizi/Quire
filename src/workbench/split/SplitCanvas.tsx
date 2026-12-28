@@ -8,12 +8,16 @@ export default function SplitCanvas({
   leftPercent,
   onLeftPercent,
   syncScroll,
+  onToggleSyncScroll,
+  onCloseSplit,
   primary,
   secondary,
 }: {
   leftPercent: number;
   onLeftPercent: (p: number) => void;
   syncScroll: boolean;
+  onToggleSyncScroll: () => void;
+  onCloseSplit: () => void;
   primary: ReactNode;
   secondary: ReactNode;
 }) {
@@ -42,7 +46,7 @@ export default function SplitCanvas({
     const root = rootRef.current;
     if (!root) return;
     const panes = Array.from(root.querySelectorAll<HTMLElement>(".m2-split-pane"));
-    const scrollers = panes.map((p) => p.querySelector<HTMLElement>(".flow-scroll, .flow-edit-scroll, .pdf-scroll, .pdf-viewer-scroll, .office-scroll, .canvas-scroll"));
+    const scrollers = panes.map((p) => p.querySelector<HTMLElement>(".pdf-viewer-scroll, .pdf-scroll, .flow-scroll, .flow-edit-scroll, [data-xlsx-viewport-input], .pageops-grid-scroll, .canvas-scroll, .office-host, .office-scroll"));
     if (scrollers.length < 2) return;
     let lock = false;
     const handlers: Array<() => void> = [];
@@ -66,6 +70,22 @@ export default function SplitCanvas({
 
   return (
     <div className="m2-split" ref={rootRef}>
+      <div className="m2-split-microbar glass" role="toolbar" aria-label="分屏对照">
+        <button
+          type="button"
+          className={`m2-split-microbtn${syncScroll ? " is-active" : ""}`}
+          aria-pressed={syncScroll}
+          title={syncScroll ? "同步滚动：开（跨格式按进度同步）" : "同步滚动：关"}
+          onClick={onToggleSyncScroll}
+        >
+          <span className="m2-split-dot" aria-hidden="true" />
+          同步滚动
+        </button>
+        <span className="m2-split-microsep" aria-hidden="true" />
+        <button type="button" className="m2-split-microbtn" title="退出分屏" onClick={onCloseSplit}>
+          退出分屏
+        </button>
+      </div>
       <div className="m2-split-pane is-primary" style={{ flexBasis: `${leftPercent}%` }}>{primary}</div>
       <div
         className="m2-split-handle"

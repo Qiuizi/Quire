@@ -25,6 +25,14 @@ export interface OfficeJumpRequest {
   searchText?: string;
 }
 
+export interface OfficeXlsxViewer extends OfficeViewerLike {
+  getCellViewportRect(cell: string | { row: number; col: number }): { x: number; y: number; width: number; height: number } | null;
+  getCellAt(clientX: number, clientY: number): { row: number; col: number } | null;
+  getScale(): number;
+  setSelectionColor(color: string): void;
+  canvasElement: HTMLCanvasElement;
+}
+
 interface OfficeViewerLike {
   load(source: string | ArrayBuffer): Promise<void>;
   destroy?: () => void;
@@ -39,6 +47,11 @@ interface OfficeViewerLike {
   goToSheet?: (index: number) => Promise<void> | void;
   scrollToCell?: (ref: string, opts?: { align?: "nearest" | "start" | "center" | "end" }) => Promise<void> | void;
   setSelection?: (input: string) => void;
+  getCellViewportRect?: (cell: string | { row: number; col: number }) => { x: number; y: number; width: number; height: number } | null;
+  getCellAt?: (clientX: number, clientY: number) => { row: number; col: number } | null;
+  getScale?: () => number;
+  setSelectionColor?: (color: string) => void;
+  canvasElement?: HTMLCanvasElement;
   findText?: (
     query: string,
     opts?: { caseSensitive?: boolean },
@@ -69,6 +82,7 @@ export interface UseOfficeDocumentOptions {
   onNotice?: (message: string) => void;
   onContext?: OfficeContextCallback;
   onPartial?: (partial: boolean, message?: string) => void;
+  onXlsxViewer?: (viewer: OfficeXlsxViewer | null) => void;
 }
 
 export function useOfficeDocument(opts: UseOfficeDocumentOptions) {
@@ -293,6 +307,7 @@ export function useOfficeDocument(opts: UseOfficeDocumentOptions) {
         if (cancelledRef.current) return;
         viewerRef.current = viewer;
         readyRef.current = true;
+        if (kind === "xlsx") callbacksRef.current.onXlsxViewer?.(viewer as OfficeXlsxViewer);
         callbacksRef.current.onContext?.(currentCtx());
         const pending = pendingJumpRef.current;
         let applied = false;
@@ -330,6 +345,7 @@ export function useOfficeDocument(opts: UseOfficeDocumentOptions) {
     return () => {
       cancelledRef.current = true;
       ctrl.abort();
+      if (kind === "xlsx") callbacksRef.current.onXlsxViewer?.(null);
       if (saveTimerRef.current != null) window.clearTimeout(saveTimerRef.current);
       try {
         viewer?.destroy?.();

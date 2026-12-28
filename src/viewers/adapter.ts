@@ -60,6 +60,8 @@ export interface AdapterCapabilities {
   pageNavigation: boolean;
   typography: boolean;
   edit: boolean;
+  /** M2: XLSX lightweight cell editing (value / simple formula / save-as). */
+  cellEdit?: boolean;
 }
 
 export interface OutlineNode {

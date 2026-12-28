@@ -261,3 +261,89 @@ export interface FileChangedEventM2 {
   fingerprint: string;
   selfWrite: boolean;
 }
+
+/* --------------------------- T5: PDF page operations --------------------------- */
+export type PdfPageOpM2 =
+  | { type: "reorder"; order: number[] }
+  | { type: "rotate"; pages: number[]; delta: number }
+  | { type: "delete"; pages: number[] }
+  | { type: "insert"; at: number; sourcePath: string; sourcePages?: number[] | null };
+
+export interface PdfPermissionsM2 {
+  encrypted: boolean;
+  signed: boolean;
+  pageOpsAllowed: boolean;
+  overwriteAllowed: boolean;
+  reason: string | null;
+}
+
+export interface PdfOpsResultM2 {
+  targetPath: string;
+  pageCount: number;
+  fingerprint: string;
+  backupPath: string | null;
+  warnings: string[];
+}
+
+/* ------------------------- T6: XLSX lightweight cell editing ------------------------- */
+export interface SheetInfoM2 {
+  name: string;
+  rowCount: number;
+  colCount: number;
+  hidden: boolean;
+}
+
+export interface XlsxCellStyleM2 {
+  bold: boolean;
+  italic: boolean;
+  numberFormat: string;
+  fillColor: string | null;
+  fontColor: string | null;
+  horizontalAlign: string | null;
+}
+
+export interface XlsxCellM2 {
+  address: string;
+  valueType: "empty" | "string" | "number" | "bool" | "error" | "date";
+  value: unknown;
+  display: string;
+  formula: string | null;
+  style: XlsxCellStyleM2 | null;
+}
+
+export interface XlsxWindowM2 {
+  sheetIndex: number;
+  rowStart: number;
+  colStart: number;
+  cells: XlsxCellM2[][];
+}
+
+export interface XlsxEditSessionM2 {
+  sessionId: string;
+  fingerprint: string;
+  sheets: SheetInfoM2[];
+  warnings: string[];
+  overwriteRecommended: boolean;
+  editable: boolean;
+  readOnlyReason: string | null;
+}
+
+export type XlsxPatchM2 =
+  | { kind: "string"; sheetIndex: number; address: string; value: string }
+  | { kind: "number"; sheetIndex: number; address: string; value: number }
+  | { kind: "bool"; sheetIndex: number; address: string; value: boolean }
+  | { kind: "formula"; sheetIndex: number; address: string; value: string }
+  | { kind: "clear"; sheetIndex: number; address: string };
+
+export interface XlsxPatchResultM2 {
+  applied: number;
+  changed: XlsxCellM2[];
+}
+
+export interface XlsxSaveResultM2 {
+  targetPath: string;
+  fingerprint: string;
+  backupPath: string | null;
+  validated: boolean;
+  warnings: string[];
+}

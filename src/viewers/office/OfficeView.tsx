@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import type { OfficeContextCallback, OfficeDocKind, OfficeLocation } from "../../lib/officePosition";
-import { useOfficeDocument, type OfficeJumpRequest } from "./useOfficeDocument";
+import { useOfficeDocument, type OfficeJumpRequest, type OfficeXlsxViewer } from "./useOfficeDocument";
 import type { OfficeLegacyDoc } from "./legacyDoc";
 
 export interface OfficeViewProps {
@@ -14,6 +15,8 @@ export interface OfficeViewProps {
   jumpRequest?: OfficeJumpRequest | null;
   onContext?: OfficeContextCallback;
   onPartial?: (partial: boolean, message?: string) => void;
+  onXlsxViewer?: (viewer: OfficeXlsxViewer | null) => void;
+  overlay?: ReactNode;
 }
 
 export default function OfficeView({
@@ -28,6 +31,8 @@ export default function OfficeView({
   jumpRequest,
   onContext,
   onPartial,
+  onXlsxViewer,
+  overlay,
 }: OfficeViewProps) {
   const { hostRef, loading, partial } = useOfficeDocument({
     doc,
@@ -40,10 +45,12 @@ export default function OfficeView({
     jumpRequest,
     onContext,
     onPartial,
+    onXlsxViewer,
   });
   return (
     <div className={`office-view ${active ? "" : "is-hidden"}`}>
       <div className="office-host" ref={hostRef} />
+      {overlay}
       {partial ? (
         <div className="office-partial-notice" data-testid="office-partial-notice" role="status">
           <span>部分内容未能完整加载，可能存在缺失。</span>

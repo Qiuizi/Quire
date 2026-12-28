@@ -121,6 +121,19 @@ export async function pickFiles(): Promise<string[]> {
   });
 }
 
+/** Native open dialog restricted to PDF files (used by PDF page-management merge). */
+export async function pickPdfFiles(): Promise<string[]> {
+  if (!isTauri) return [];
+  try {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const picked = await open({ multiple: true, directory: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    if (!picked) return [];
+    return Array.isArray(picked) ? picked : [picked];
+  } catch {
+    return [];
+  }
+}
+
 /** Native save dialog for M2 exports (annotations Markdown). Returns null when cancelled or in browser preview. */
 export async function pickSavePath(defaultName: string, filters?: Array<{ name: string; extensions: string[] }>): Promise<string | null> {
   if (!isTauri) return null;

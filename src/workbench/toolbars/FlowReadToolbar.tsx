@@ -11,7 +11,6 @@ import { RightActions, ToolbarBtn, ToolbarSep } from "./ToolbarBits";
 import { useEditState } from "../../stores/editStore";
 import ModeSwitch from "./ModeSwitch";
 import MarkdownEditToolbar from "./MarkdownEditToolbar";
-import { closeSplit, toggleSyncScroll, useSplit } from "../../stores/splitStore";
 
 export default function FlowReadToolbar({
   tabId,
@@ -25,7 +24,6 @@ export default function FlowReadToolbar({
   const layout = useLayout();
   const appearance = useAppearance();
   const edit = useEditState(tabId);
-  const split = useSplit();
   if (edit.editing) {
     return <MarkdownEditToolbar tabId={tabId} adapter={adapter} onOpenSettings={onOpenSettings} />;
   }
@@ -49,14 +47,6 @@ export default function FlowReadToolbar({
         <IconPlus size={14} />
       </ToolbarBtn>
       <div className="wb-tb-spacer" />
-      {split.splitTabId ? (
-        <>
-          <ToolbarBtn active={split.syncScroll} title={split.syncScroll ? "同步滚动：开" : "同步滚动：关"} onClick={toggleSyncScroll}>
-            同步滚动
-          </ToolbarBtn>
-          <ToolbarBtn title="退出分屏" onClick={closeSplit}>退出分屏</ToolbarBtn>
-        </>
-      ) : null}
       <ModeSwitch tabId={tabId} adapter={adapter} />
       <RightActions tabId={tabId} adapter={adapter} onOpenSettings={onOpenSettings} />
     </>

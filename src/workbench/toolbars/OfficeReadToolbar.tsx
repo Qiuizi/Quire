@@ -2,7 +2,10 @@ import { IconChevronLeft, IconChevronRight, IconSidebar } from "../../components
 import { toggleLeft, useLayout } from "../../stores/layoutStore";
 import { useTabView } from "../../stores/viewerStore";
 import type { AdapterRuntime } from "../../viewers/adapter";
+import { useEditState } from "../../stores/editStore";
 import { RightActions, ToolbarBtn, ToolbarSep } from "./ToolbarBits";
+import ModeSwitch from "./ModeSwitch";
+import XlsxEditToolbar from "./XlsxEditToolbar";
 
 export default function OfficeReadToolbar({
   tabId,
@@ -15,9 +18,14 @@ export default function OfficeReadToolbar({
 }) {
   const layout = useLayout();
   const view = useTabView(tabId);
+  const edit = useEditState(tabId);
   const pageNav = adapter.capabilities.pageNavigation;
   const page = view.page ?? 0;
   const total = view.pageCount ?? 0;
+
+  if (adapter.capabilities.cellEdit && edit.editing) {
+    return <XlsxEditToolbar tabId={tabId} adapter={adapter} onOpenSettings={onOpenSettings} />;
+  }
 
   return (
     <>
@@ -38,6 +46,7 @@ export default function OfficeReadToolbar({
         </>
       ) : null}
       <div className="wb-tb-spacer" />
+      <ModeSwitch tabId={tabId} adapter={adapter} />
       <RightActions tabId={tabId} adapter={adapter} onOpenSettings={onOpenSettings} />
     </>
   );

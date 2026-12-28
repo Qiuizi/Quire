@@ -29,11 +29,28 @@ export interface TabEditState {
   viewMode: EditViewMode;
   anchorRatio: number;
   previewOnly: boolean;
+  /** External editors (XLSX / PDF page ops) mirror their counters here for shared UI. */
+  changedCellCount: number;
+  externalKind: "xlsx" | "pdfPageOps" | null;
+}
+
+export type GuardKind = "text" | "xlsx" | "pdfPageOps";
+export type CloseGuardMode = "tab" | "window";
+
+export interface ExternalDirtyHandler {
+  kind: "xlsx" | "pdfPageOps";
+  isDirty(): boolean;
+  save(): Promise<boolean>;
+  discard(): void;
+  dispose?(): void;
+  onExternalChange?(ev: FileChangedEventM2): void;
 }
 
 export interface PendingClose {
   tabId: string;
   tabName: string;
+  kind: GuardKind;
+  mode: CloseGuardMode;
   resolve: (choice: "save" | "discard" | "cancel") => void;
 }
 
@@ -44,6 +61,7 @@ interface EditGlobal {
 }
 
 const states = new Map<string, TabEditState>();
+const externalHandlers = new Map<string, ExternalDirtyHandler>();
 const listeners = new Set<() => void>();
 const draftTimers = new Map<string, { timer: number; lastWrite: number }>();
 const autoTimers = new Map<string, number>();
@@ -69,6 +87,7 @@ function ensure(tabId: string): TabEditState {
       encoding: "UTF-8", bom: false, newline: "lf", baseFingerprint: "", readOnly: false,
       dirty: false, saveState: "idle", error: null, conflictDiskFingerprint: null,
       externalFingerprint: null, viewMode: "split", anchorRatio: 0, previewOnly: false,
+      changedCellCount: 0, externalKind: null,
     };
     states.set(tabId, s);
   }
@@ -352,16 +371,67 @@ export function onFileChangedEvent(ev: FileChangedEventM2): void {
     if (ev.fingerprint === s.baseFingerprint) continue;
     patch(s.tabId, { externalFingerprint: ev.fingerprint, saveState: s.dirty ? "conflict" : s.saveState, conflictDiskFingerprint: ev.fingerprint });
   }
+  for (const [tabId, handler] of externalHandlers) {
+    if (ev.selfWrite) continue;
+    const adapter = currentAdapter(tabId);
+    if (!adapter || adapter.handle.docId !== ev.docId) continue;
+    try { handler.onExternalChange?.(ev); } catch { /* ignore */ }
+  }
 }
 
-/** 关闭脏标签前的三选一；返回最终选择。 */
-export function requestCloseGuard(tabId: string, tabName: string): Promise<"save" | "discard" | "cancel"> {
-  const s = ensure(tabId);
-  if (!s.dirty) return Promise.resolve("discard");
+export function patchExternalEdit(tabId: string, p: Partial<TabEditState>): TabEditState {
+  return patch(tabId, p);
+}
+
+/** Notify shared dirty consumers (tab dots, close guard) after an external model changes. */
+export function notifyExternalDirty(): void {
+  emit();
+}
+
+export function registerDirtyHandler(tabId: string, handler: ExternalDirtyHandler): void {
+  externalHandlers.set(tabId, handler);
+  emit();
+}
+
+export function unregisterDirtyHandler(tabId: string, handler?: ExternalDirtyHandler): void {
+  if (handler && externalHandlers.get(tabId) !== handler) return;
+  externalHandlers.delete(tabId);
+  emit();
+}
+
+export function isTabDirty(tabId: string): boolean {
+  const h = externalHandlers.get(tabId);
+  if (h) return h.isDirty();
+  const s = states.get(tabId);
+  return !!s?.dirty;
+}
+
+/** Close guard: reuse the shared UnsavedChangesDialog for text, XLSX and PDF page operations. */
+export function requestCloseGuard(
+  tabId: string,
+  tabName: string,
+  mode: CloseGuardMode = "tab",
+): Promise<"save" | "discard" | "cancel"> {
+  const handler = externalHandlers.get(tabId);
+  const kind: GuardKind = handler?.kind ?? "text";
+  const dirty = handler ? handler.isDirty() : ensure(tabId).dirty;
+  if (!dirty) return Promise.resolve("discard");
   return new Promise((resolve) => {
-    global = { ...global, pendingClose: { tabId, tabName, resolve } };
+    global = { ...global, pendingClose: { tabId, tabName, kind, mode, resolve } };
     emit();
   });
+}
+
+export async function saveGuardedPending(p: PendingClose): Promise<boolean> {
+  if (p.kind === "text") return saveTab(p.tabId, "normal");
+  const handler = externalHandlers.get(p.tabId);
+  if (!handler) return false;
+  try { return await handler.save(); } catch { return false; }
+}
+
+export function discardGuardedPending(p: PendingClose): void {
+  if (p.kind === "text") { discardChanges(p.tabId); return; }
+  externalHandlers.get(p.tabId)?.discard();
 }
 
 export function resolveCloseGuard(choice: "save" | "discard" | "cancel"): void {
@@ -372,23 +442,34 @@ export function resolveCloseGuard(choice: "save" | "discard" | "cancel"): void {
 }
 
 export async function cleanupEditTab(tabId: string): Promise<void> {
-  const s = states.get(tabId);
-  if (!s) return;
-  const adapter = currentAdapter(tabId);
-  if (adapter && isTauri && !s.previewOnly) {
-    await ipcM2.unwatchDocument(adapter.handle.docId, adapter.handle.rev).catch(() => undefined);
+  const handler = externalHandlers.get(tabId);
+  if (handler) {
+    externalHandlers.delete(tabId);
+    try { handler.dispose?.(); } catch { /* ignore */ }
   }
-  const t = draftTimers.get(tabId);
-  if (t) window.clearTimeout(t.timer);
-  draftTimers.delete(tabId);
-  const a = autoTimers.get(tabId);
-  if (a) window.clearTimeout(a);
-  autoTimers.delete(tabId);
-  states.delete(tabId);
+  const s = states.get(tabId);
+  if (s) {
+    const adapter = currentAdapter(tabId);
+    if (adapter && isTauri && !s.previewOnly) {
+      await ipcM2.unwatchDocument(adapter.handle.docId, adapter.handle.rev).catch(() => undefined);
+    }
+    const t = draftTimers.get(tabId);
+    if (t) window.clearTimeout(t.timer);
+    draftTimers.delete(tabId);
+    const a = autoTimers.get(tabId);
+    if (a) window.clearTimeout(a);
+    autoTimers.delete(tabId);
+    states.delete(tabId);
+  }
   emit();
 }
 
 export function resetEditOnReopen(tabId: string): void {
   states.delete(tabId);
+  const handler = externalHandlers.get(tabId);
+  if (handler) {
+    externalHandlers.delete(tabId);
+    try { handler.dispose?.(); } catch { /* ignore */ }
+  }
   emit();
 }

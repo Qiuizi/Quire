@@ -156,4 +156,106 @@ export const ipcM2 = {
   restoreBackup(docId: number, rev: number, expectedFingerprint: string): Promise<{ fingerprint: string; restoredFrom: string }> {
     return invoke<{ fingerprint: string; restoredFrom: string }>("restore_backup", { docId, rev, expectedFingerprint });
   },
+  /* ------------------------------ T5: PDF page ops ------------------------------ */
+  pdfPermissions(docId: number, rev: number): Promise<import("./contractM2").PdfPermissionsM2> {
+    return invoke<import("./contractM2").PdfPermissionsM2>("pdf_permissions", { docId, rev });
+  },
+  pdfPageOpsExport(
+    docId: number,
+    rev: number,
+    ops: import("./contractM2").PdfPageOpM2[],
+    targetPath: string,
+    overwriteExisting = false,
+  ): Promise<import("./contractM2").PdfOpsResultM2> {
+    return invoke<import("./contractM2").PdfOpsResultM2>("pdf_page_ops_export", {
+      docId,
+      rev,
+      ops,
+      targetPath,
+      overwriteExisting,
+    });
+  },
+  pdfPageOpsOverwrite(
+    docId: number,
+    rev: number,
+    ops: import("./contractM2").PdfPageOpM2[],
+    expectedFingerprint: string,
+  ): Promise<import("./contractM2").PdfOpsResultM2> {
+    return invoke<import("./contractM2").PdfOpsResultM2>("pdf_page_ops_overwrite", {
+      docId,
+      rev,
+      ops,
+      expectedFingerprint,
+    });
+  },
+  pdfExtractPages(
+    docId: number,
+    rev: number,
+    pages: number[],
+    targetPath: string,
+    overwriteExisting = false,
+  ): Promise<import("./contractM2").PdfOpsResultM2> {
+    return invoke<import("./contractM2").PdfOpsResultM2>("pdf_extract_pages", {
+      docId,
+      rev,
+      pages,
+      targetPath,
+      overwriteExisting,
+    });
+  },
+  /* ----------------------------- T6: XLSX edit ----------------------------- */
+  xlsxEditOpen(docId: number, rev: number): Promise<import("./contractM2").XlsxEditSessionM2> {
+    return invoke<import("./contractM2").XlsxEditSessionM2>("xlsx_edit_open", { docId, rev });
+  },
+  xlsxReadWindow(
+    sessionId: string,
+    sheetIndex: number,
+    rowStart: number,
+    rowCount: number,
+    colStart: number,
+    colCount: number,
+  ): Promise<import("./contractM2").XlsxWindowM2> {
+    return invoke<import("./contractM2").XlsxWindowM2>("xlsx_read_window", {
+      sessionId,
+      sheetIndex,
+      rowStart,
+      rowCount,
+      colStart,
+      colCount,
+    });
+  },
+  xlsxCellGet(sessionId: string, sheetIndex: number, address: string): Promise<import("./contractM2").XlsxCellM2> {
+    return invoke<import("./contractM2").XlsxCellM2>("xlsx_cell_get", { sessionId, sheetIndex, address });
+  },
+  xlsxApplyPatches(
+    sessionId: string,
+    patches: import("./contractM2").XlsxPatchM2[],
+  ): Promise<import("./contractM2").XlsxPatchResultM2> {
+    return invoke<import("./contractM2").XlsxPatchResultM2>("xlsx_apply_patches", { sessionId, patches });
+  },
+  xlsxSaveAs(
+    sessionId: string,
+    targetPath: string,
+    overwriteExisting = false,
+  ): Promise<import("./contractM2").XlsxSaveResultM2> {
+    return invoke<import("./contractM2").XlsxSaveResultM2>("xlsx_save_as", {
+      sessionId,
+      targetPath,
+      overwriteExisting,
+    });
+  },
+  xlsxOverwrite(
+    sessionId: string,
+    expectedFingerprint: string,
+    acknowledgeWarnings = false,
+  ): Promise<import("./contractM2").XlsxSaveResultM2> {
+    return invoke<import("./contractM2").XlsxSaveResultM2>("xlsx_overwrite", {
+      sessionId,
+      expectedFingerprint,
+      acknowledgeWarnings,
+    });
+  },
+  xlsxEditClose(sessionId: string): Promise<void> {
+    return invoke<void>("xlsx_edit_close", { sessionId });
+  },
 };
