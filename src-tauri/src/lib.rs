@@ -15,6 +15,7 @@ mod commands_m2_search;
 mod commands_m2_store;
 mod commands_m2_xlsx_edit;
 mod commands_m3_library;
+mod commands_m3_pdf_annot;
 mod commands_v2;
 mod m2_index;
 mod m2_state;
@@ -33,6 +34,8 @@ mod tests_m2_store;
 mod tests_m2_xlsx_edit;
 #[cfg(test)]
 mod tests_m3_t1;
+#[cfg(test)]
+mod tests_m3_t2;
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
@@ -235,6 +238,9 @@ pub fn run() {
             commands_m3_library::companion_note_unbind,
             commands_m3_library::edit_lease_acquire,
             commands_m3_library::edit_lease_release,
+            commands_m3_pdf_annot::pdf_annotations_inspect,
+            commands_m3_pdf_annot::pdf_annotations_export,
+            commands_m3_pdf_annot::pdf_annotations_export_cancel,
             commands::defaults_status,
             commands::register_associations,
             commands::open_default_apps_settings,

@@ -10,6 +10,7 @@ mod text;
 
 pub mod engine;
 pub mod page_ops;
+pub mod pdf_annot;
 pub mod pure_rust;
 pub mod render_pool;
 pub mod text_adapter;
