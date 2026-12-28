@@ -7,13 +7,7 @@ import OfficeReadToolbar from "./toolbars/OfficeReadToolbar";
 import { usePageOps } from "../viewers/pdf/pageops/pageOpsModel";
 
 /** Row 2: toolbar groups are selected from adapter capabilities, never from format-specific logic here. */
-export default function ContextToolbar({
-  tabId,
-  onOpenSettings,
-}: {
-  tabId: string | null;
-  onOpenSettings: () => void;
-}) {
+export default function ContextToolbar({ tabId }: { tabId: string | null }) {
   const ws = useWorkspace();
   const pageOps = usePageOps(tabId ?? "__none__");
   const rec = tabId ? (ws.tabs.find((t) => t.id === tabId) ?? getTabRecord(tabId)) : null;
@@ -29,11 +23,11 @@ export default function ContextToolbar({
     if (caps.pageNavigation && caps.rotation) {
       content = pageOps.active
         ? <PdfPageOpsToolbar tabId={tabId} adapter={adapter} />
-        : <PdfReadToolbar tabId={tabId} adapter={adapter} onOpenSettings={onOpenSettings} />;
+        : <PdfReadToolbar tabId={tabId} adapter={adapter} />;
     } else if (caps.typography) {
-      content = <FlowReadToolbar tabId={tabId} adapter={adapter} onOpenSettings={onOpenSettings} />;
+      content = <FlowReadToolbar tabId={tabId} adapter={adapter} />;
     } else {
-      content = <OfficeReadToolbar tabId={tabId} adapter={adapter} onOpenSettings={onOpenSettings} />;
+      content = <OfficeReadToolbar tabId={tabId} adapter={adapter} />;
     }
   }
 

@@ -25,11 +25,10 @@ function pillText(state: EditSaveState, dirty: boolean, readOnly: boolean): stri
 
 /** M2-B Row 2 编辑态单行精简格式栏（总控件 ≤ 18，不换行）。 */
 export default function MarkdownEditToolbar({
-  tabId, adapter, onOpenSettings,
+  tabId, adapter,
 }: {
   tabId: string;
   adapter: AdapterRuntime;
-  onOpenSettings: () => void;
 }) {
   const edit = useEditState(tabId);
   const isMd = adapter.kind === "markdown";
@@ -155,7 +154,6 @@ export default function MarkdownEditToolbar({
         {pill}
       </button>
       <ModeSwitch tabId={tabId} adapter={adapter} />
-      <button type="button" className="wb-tb-btn" title="设置" onClick={onOpenSettings} aria-label="设置">⚙</button>
     </>
   );
 }

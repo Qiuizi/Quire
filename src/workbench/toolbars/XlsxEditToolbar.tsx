@@ -1,7 +1,6 @@
 import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { AdapterRuntime } from "../../viewers/adapter";
-import { setDrawerSegment, setLeftOpen, toggleLeft, useLayout } from "../../stores/layoutStore";
-import { ToolbarBtn, ToolbarSep } from "./ToolbarBits";
+import { ToolbarBtn } from "./ToolbarBits";
 import ModeSwitch from "./ModeSwitch";
 import {
   cellInputText,
@@ -32,14 +31,11 @@ function savePillText(m: ReturnType<typeof useXlsxModel>): string {
 export default function XlsxEditToolbar({
   tabId,
   adapter,
-  onOpenSettings,
 }: {
   tabId: string;
   adapter: AdapterRuntime;
-  onOpenSettings: () => void;
 }) {
   const m = useXlsxModel(tabId);
-  const layout = useLayout();
   const [narrow, setNarrow] = useState(false);
   const [veryNarrow, setVeryNarrow] = useState(false);
 
@@ -53,7 +49,6 @@ export default function XlsxEditToolbar({
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  const sheetName = m.session?.sheets[m.activeSheet]?.name ?? "工作表";
   const barValue = m.editingCell ? m.draft : cellInputText(m.cell);
   const locked = m.readOnly || !m.session || m.loading;
   const alignValue = (m.cell?.style?.horizontalAlign as string | null | undefined) ?? "left";
@@ -78,18 +73,6 @@ export default function XlsxEditToolbar({
 
   return (
     <>
-      <ToolbarBtn active={layout.leftOpen} title={layout.leftOpen ? "收起左侧抽屉" : "展开工作表列表"} onClick={toggleLeft}>
-        ☰
-      </ToolbarBtn>
-      <button
-        type="button"
-        className="wb-tb-title xlsx-sheet-btn"
-        title="展开左侧工作表列表"
-        onClick={() => { setLeftOpen(true); setDrawerSegment("outline"); }}
-      >
-        {sheetName}
-      </button>
-      <ToolbarSep />
       <span className="xlsx-addr-badge" title="当前单元格地址">{m.activeCell}</span>
       <span className="xlsx-fx-label" aria-hidden="true">fx</span>
       <input
@@ -153,7 +136,6 @@ export default function XlsxEditToolbar({
         {pill}
       </button>
       <ModeSwitch tabId={tabId} adapter={adapter} />
-      <button type="button" className="wb-tb-btn" title="设置" onClick={onOpenSettings} aria-label="设置">⚙</button>
     </>
   );
 }

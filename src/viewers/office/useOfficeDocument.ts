@@ -59,13 +59,26 @@ interface OfficeViewerLike {
   clearFind?: () => void;
 }
 
-/** M2: hide the built-in bottom sheet tab bar of XlsxViewer (sheets are listed in the left drawer instead). */
+/**
+ * M2: XLSX 的 Sheet 切换统一在左抽屉里完成，隐藏底部内置 Sheet 条（含左右翻页钮与标签条），
+ * 但保留右下角缩放滑块，并把它收成悬浮圆角缩放坞，避免占掉 30px 网格高度。
+ */
 function hideXlsxSheetTabs(host: HTMLElement): void {
+  const strip = host.querySelector<HTMLElement>(".xlsx-tab-strip");
   const nav = host.querySelector<HTMLElement>('[data-xlsx-tab-nav="prev"]');
-  const bar = nav?.parentElement;
+  const bar = strip?.parentElement ?? nav?.parentElement?.parentElement;
   if (!bar) return;
+  if (nav?.parentElement) nav.parentElement.style.display = "none";
+  if (strip) strip.style.display = "none";
+  if (bar.dataset.qxSheetTabs === "hidden") return;
   bar.dataset.qxSheetTabs = "hidden";
-  bar.style.display = "none";
+  bar.classList.add("qx-xlsx-zoom-dock");
+  bar.style.position = "absolute";
+  bar.style.right = "16px";
+  bar.style.bottom = "14px";
+  bar.style.height = "32px";
+  bar.style.zIndex = "8";
+  bar.style.pointerEvents = "auto";
 }
 
 const SAVE_DEBOUNCE_MS = 350;

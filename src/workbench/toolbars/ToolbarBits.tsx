@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { AdapterRuntime } from "../../viewers/adapter";
-import { IconClose, IconInfo, IconSearch, IconSettings } from "../../components/icons";
+import { IconClose, IconInfo, IconSearch } from "../../components/icons";
 import { useLayout, toggleInspectorTab } from "../../stores/layoutStore";
 import { setSearch, useTabView } from "../../stores/viewerStore";
 import TypographyPanel from "../TypographyPanel";
@@ -42,11 +42,9 @@ export function ToolbarSep() {
 export function RightActions({
   tabId,
   adapter,
-  onOpenSettings,
 }: {
   tabId: string;
   adapter: AdapterRuntime;
-  onOpenSettings: () => void;
 }) {
   const view = useTabView(tabId);
   const layout = useLayout();
@@ -117,9 +115,6 @@ export function RightActions({
         onClick={() => toggleInspectorTab("info")}
       >
         <IconInfo size={15} />
-      </ToolbarBtn>
-      <ToolbarBtn title="设置" onClick={onOpenSettings}>
-        <IconSettings size={15} />
       </ToolbarBtn>
 
       {aaOpen

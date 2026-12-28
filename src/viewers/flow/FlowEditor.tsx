@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FlowAdapter } from "../shared/flowAdapter";
 import { renderMarkdown } from "../markdown/markdown";
+import { highlightMarkdownSource } from "./mdSource";
 import { getEditState, setEditViewMode, updateEditText, useEditState } from "../../stores/editStore";
 import ExternalChangeBanner from "../../workbench/overlays/ExternalChangeBanner";
 
@@ -8,8 +9,22 @@ import ExternalChangeBanner from "../../workbench/overlays/ExternalChangeBanner"
 export default function FlowEditor({ tabId, adapter }: { tabId: string; adapter: FlowAdapter }) {
   const edit = useEditState(tabId);
   const taRef = useRef<HTMLTextAreaElement>(null);
+  const hlRef = useRef<HTMLPreElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const [previewHtml, setPreviewHtml] = useState("");
+  const [composing, setComposing] = useState(false);
+
+  /* 双栏源码着色层与透明 textarea 同步滚动，保证字形位置完全一致。 */
+  const syncSourceScroll = (): void => {
+    const ta = taRef.current;
+    const hl = hlRef.current;
+    if (!ta || !hl) return;
+    hl.scrollTop = ta.scrollTop;
+    hl.scrollLeft = ta.scrollLeft;
+  };
+  useEffect(() => {
+    syncSourceScroll();
+  }, [edit.viewMode, edit.text]);
 
   /* 进入编辑态时还原阅读锚点比例（±2px 目标）。 */
   useEffect(() => {
@@ -104,6 +119,11 @@ export default function FlowEditor({ tabId, adapter }: { tabId: string; adapter:
 
   const isMarkdown = adapter.kind === "markdown";
   const mode = edit.viewMode;
+  const richSource = isMarkdown && mode === "split";
+  const sourceHighlight = useMemo(
+    () => (richSource ? highlightMarkdownSource(edit.text) : null),
+    [richSource, edit.text],
+  );
   const preview = useMemo(() => {
     if (!isMarkdown) return null;
     return <div className="md-content" dangerouslySetInnerHTML={{ __html: previewHtml }} />;
@@ -124,19 +144,30 @@ export default function FlowEditor({ tabId, adapter }: { tabId: string; adapter:
       {!isMarkdown && edit.viewMode !== "source" ? (
         <div className="flow-edit-hint">TXT 编辑使用纯文本模式</div>
       ) : null}
-      <div className={`flow-edit-layout mode-${mode}`}>
+      <div className={`flow-edit-layout mode-${mode}${isMarkdown ? " is-md" : ""}`}>
         {mode !== "wysiwyg" ? (
-          <div className="flow-edit-pane">
+          <div className="flow-edit-pane flow-edit-source-pane">
             {mode === "split" && isMarkdown ? <div className="flow-edit-pane-label">Markdown 源码</div> : null}
-            <textarea
-              ref={taRef}
-              className={`flow-edit-textarea ${mode === "source" ? "is-source" : "is-edit"} ${adapter.kind === "text" ? "is-plain" : ""}`}
-              value={edit.text}
-              spellCheck={false}
-              readOnly={edit.readOnly}
-              aria-label="文档编辑区"
-              onChange={(e) => updateEditText(tabId, e.target.value)}
-            />
+            <div className={`flow-edit-source${composing ? " is-composing" : ""}`}>
+              {richSource ? (
+                <pre ref={hlRef} className="flow-edit-highlight" aria-hidden="true">
+                  {sourceHighlight}
+                  {"\n"}
+                </pre>
+              ) : null}
+              <textarea
+                ref={taRef}
+                className={`flow-edit-textarea ${mode === "source" ? "is-source" : "is-edit"} ${adapter.kind === "text" ? "is-plain" : ""}${richSource ? " is-overlay-source" : ""}`}
+                value={edit.text}
+                spellCheck={false}
+                readOnly={edit.readOnly}
+                aria-label="文档编辑区"
+                onChange={(e) => updateEditText(tabId, e.target.value)}
+                onScroll={richSource ? syncSourceScroll : undefined}
+                onCompositionStart={richSource ? () => setComposing(true) : undefined}
+                onCompositionEnd={richSource ? () => setComposing(false) : undefined}
+              />
+            </div>
           </div>
         ) : null}
         {isMarkdown && (mode === "split" || mode === "wysiwyg") ? (

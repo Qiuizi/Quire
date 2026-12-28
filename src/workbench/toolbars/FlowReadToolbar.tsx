@@ -15,17 +15,15 @@ import MarkdownEditToolbar from "./MarkdownEditToolbar";
 export default function FlowReadToolbar({
   tabId,
   adapter,
-  onOpenSettings,
 }: {
   tabId: string;
   adapter: AdapterRuntime;
-  onOpenSettings: () => void;
 }) {
   const layout = useLayout();
   const appearance = useAppearance();
   const edit = useEditState(tabId);
   if (edit.editing) {
-    return <MarkdownEditToolbar tabId={tabId} adapter={adapter} onOpenSettings={onOpenSettings} />;
+    return <MarkdownEditToolbar tabId={tabId} adapter={adapter} />;
   }
   const setFont = (delta: number) => {
     const next = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, appearance.fontSize + delta));
@@ -48,7 +46,7 @@ export default function FlowReadToolbar({
       </ToolbarBtn>
       <div className="wb-tb-spacer" />
       <ModeSwitch tabId={tabId} adapter={adapter} />
-      <RightActions tabId={tabId} adapter={adapter} onOpenSettings={onOpenSettings} />
+      <RightActions tabId={tabId} adapter={adapter} />
     </>
   );
 }

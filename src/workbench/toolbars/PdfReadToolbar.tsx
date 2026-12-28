@@ -23,11 +23,9 @@ function clampZoom(z: number): number {
 export default function PdfReadToolbar({
   tabId,
   adapter,
-  onOpenSettings,
 }: {
   tabId: string;
   adapter: AdapterRuntime;
-  onOpenSettings: () => void;
 }) {
   const view = useTabView(tabId);
   const layout = useLayout();
@@ -132,11 +130,8 @@ export default function PdfReadToolbar({
       <ToolbarBtn title="添加书签" onClick={addMark}>
         <IconBookmark size={15} />
       </ToolbarBtn>
-      <ToolbarBtn disabled title="编辑模式即将推出（M1 为只读）">
-        <span className="wb-tb-text">阅读</span>
-      </ToolbarBtn>
       <div className="wb-tb-spacer" />
-      <RightActions tabId={tabId} adapter={adapter} onOpenSettings={onOpenSettings} />
+      <RightActions tabId={tabId} adapter={adapter} />
     </>
   );
 }

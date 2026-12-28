@@ -10,11 +10,9 @@ import XlsxEditToolbar from "./XlsxEditToolbar";
 export default function OfficeReadToolbar({
   tabId,
   adapter,
-  onOpenSettings,
 }: {
   tabId: string;
   adapter: AdapterRuntime;
-  onOpenSettings: () => void;
 }) {
   const layout = useLayout();
   const view = useTabView(tabId);
@@ -24,7 +22,7 @@ export default function OfficeReadToolbar({
   const total = view.pageCount ?? 0;
 
   if (adapter.capabilities.cellEdit && edit.editing) {
-    return <XlsxEditToolbar tabId={tabId} adapter={adapter} onOpenSettings={onOpenSettings} />;
+    return <XlsxEditToolbar tabId={tabId} adapter={adapter} />;
   }
 
   return (
@@ -47,7 +45,7 @@ export default function OfficeReadToolbar({
       ) : null}
       <div className="wb-tb-spacer" />
       <ModeSwitch tabId={tabId} adapter={adapter} />
-      <RightActions tabId={tabId} adapter={adapter} onOpenSettings={onOpenSettings} />
+      <RightActions tabId={tabId} adapter={adapter} />
     </>
   );
 }

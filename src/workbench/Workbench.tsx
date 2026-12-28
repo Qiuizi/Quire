@@ -94,7 +94,7 @@ export default function Workbench() {
       style={vars}
     >
       <TitleTabBar />
-      <ContextToolbar tabId={activeId} onOpenSettings={() => setSettingsOpen(true)} />
+      <ContextToolbar tabId={activeId} />
       <div className="wb-body">
         {layout.leftOpen ? <LeftDrawer tabId={showLib ? null : activeTab!.id} onOpenSettings={() => setSettingsOpen(true)} /> : null}
         <div

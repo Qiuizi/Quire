@@ -347,6 +347,15 @@
 .doc-card:hover .doc-card-fav, .doc-card.is-selected .doc-card-fav, .doc-card-fav.is-on { opacity: 1; }
 .doc-card-fav.is-on { color: var(--status-warning); }
 .doc-card-fav:hover { color: var(--text-primary); transform: scale(1.06); }
+/* 深色书库：收藏圆钮改为半透深色玻璃圆 + 浅色星标，避免纯白实心圆在深色卡片上过亮。 */
+:root[data-theme="dark"] .doc-card-fav {
+  background: rgba(255, 255, 255, 0.14);
+  color: #E6EAF2;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 12px rgba(0, 0, 0, 0.28);
+}
+:root[data-theme="dark"] .doc-card-fav:hover { background: rgba(255, 255, 255, 0.22); color: #FFFFFF; }
+:root[data-theme="dark"] .doc-card-fav.is-on,
+:root[data-theme="dark"] .doc-card-fav.is-on:hover { color: var(--status-warning); }
 .doc-card-open {
   position: absolute;
   top: 10px;

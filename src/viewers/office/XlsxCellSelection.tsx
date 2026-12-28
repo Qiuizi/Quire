@@ -122,7 +122,7 @@ export default function XlsxCellSelection({
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0 || modalOpen() || !inRoot(e.clientX, e.clientY)) return;
       const t = e.target as HTMLElement | null;
-      if (t?.closest(".xlsx-cell-input, .xlsx-cell-tag, .m2-confirm-bar, .m2-modal-backdrop, .xlsx-conflict-banner")) return;
+      if (t?.closest(".xlsx-cell-input, .m2-confirm-bar, .m2-modal-backdrop, .xlsx-conflict-banner")) return;
       e.stopPropagation();
       const cur = stateRef.current;
       if (cur.editingCell) void xlsxCommitEdit(tabId);
@@ -239,7 +239,6 @@ export default function XlsxCellSelection({
         <>
           <div className="xlsx-cell-hdr-col" style={{ left: a.x, top: 0, width: a.w, height: Math.max(0, a.y) }} />
           <div className="xlsx-cell-hdr-row" style={{ left: 0, top: a.y, width: Math.max(0, a.x), height: a.h }} />
-          <div className="xlsx-cell-tag" style={{ left: a.x, top: Math.max(0, a.y - 16) }}>{m.activeCell}</div>
           <div className={`xlsx-cell-box${m.editingCell ? " is-editing" : ""}`} style={{ left: a.x, top: a.y, width: a.w, height: a.h }} />
         </>
       ) : null}
