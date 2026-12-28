@@ -78,7 +78,7 @@ export default function App() {
             if (choice !== "discard") return;
           }
           allowCloseRef.current = true;
-          await win.close();
+          await win.destroy();
         } finally {
           closingRef.current = false;
         }

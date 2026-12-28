@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { closePalette, setPaletteQuery, setPaletteScope, useCommandPalette, type PaletteScope } from "../../stores/commandPaletteStore";
 import { getWorkspace, openPath, activateTab, showLibrary, useWorkspace } from "../../stores/workspaceStore";
-import { setLeftOpen, toggleLeft, toggleRight, useLayout } from "../../stores/layoutStore";
+import { setDrawerSegment, setLeftOpen, toggleLeft, toggleRight, useLayout } from "../../stores/layoutStore";
 import { useTheme } from "../../stores/appearanceStore";
 import { useLibraryItems } from "../../library/model";
 import { useRecentEntries } from "../../stores/recentStore";
@@ -216,6 +216,7 @@ export default function CommandPalette({ onOpenSettings }: { onOpenSettings: () 
                 const adapter = activeTab?.adapter;
                 if (!adapter) return;
                 setLeftOpen(true);
+                setDrawerSegment("thumbnails");
                 await enterPageOps(activeId, adapter);
               },
             }]
@@ -251,6 +252,13 @@ export default function CommandPalette({ onOpenSettings }: { onOpenSettings: () 
     setActive(0);
   }, [entries.length, q, state.scope]);
 
+  /* Hooks must run unconditionally: this effect has to stay above the early return. */
+  useEffect(() => {
+    if (!state.open) return;
+    const el = listRef.current?.querySelector<HTMLElement>(".wb-cmd-row.is-active");
+    el?.scrollIntoView({ block: "nearest" });
+  }, [active, state.open]);
+
   if (!state.open) return null;
 
   const runEntry = (e: Entry | undefined) => {
@@ -282,11 +290,6 @@ export default function CommandPalette({ onOpenSettings }: { onOpenSettings: () 
       runEntry(entries[active]);
     }
   };
-
-  useEffect(() => {
-    const el = listRef.current?.querySelector<HTMLElement>(".wb-cmd-row.is-active");
-    el?.scrollIntoView({ block: "nearest" });
-  }, [active]);
 
   let lastGroup: Entry["group"] | null = null;
   let runningIndex = -1;

@@ -69,27 +69,28 @@ function DocLeftDrawer({ tabId, onOpenSettings }: { tabId: string; onOpenSetting
   const navKind =
     adapter?.navigationKind ?? (caps?.outline ? "outline" : caps?.thumbnails ? "thumbnails" : "none");
 
-  /* M2: segment set follows adapter.navigationKind (大纲 / 缩略图 / 幻灯片 / 工作表 / 批注入口). */
+  /* M2: segment set follows adapter.navigationKind (大纲 / 缩略图 / 幻灯片 / 工作表 / 批注入口).
+     PDF exposes both outline and thumbnails (thumbnail tab hosts the 页面管理 switch), so build
+     segments from the capability flags instead of choosing only one primary surface. */
   const segments = useMemo<SegmentDef[]>(() => {
     const out: SegmentDef[] = [];
-    if (navKind === "outline") {
-      out.push(
-        officeKind === "xlsx"
-          ? { id: "outline", label: "工作表", icon: <IconSheet size={14} /> }
-          : { id: "outline", label: "大纲", icon: <IconOutline size={14} /> },
-      );
-    } else if (navKind === "sheets") {
+    if (officeKind === "xlsx") {
       out.push({ id: "outline", label: "工作表", icon: <IconSheet size={14} /> });
     } else if (navKind === "slides") {
       out.push({ id: "thumbnails", label: "幻灯片", icon: <IconSlide size={14} /> });
-    } else if (navKind === "thumbnails") {
-      out.push({ id: "thumbnails", label: "缩略图", icon: <IconGrid size={14} /> });
+    } else {
+      if (caps?.outline || navKind === "outline") {
+        out.push({ id: "outline", label: "大纲", icon: <IconOutline size={14} /> });
+      }
+      if (caps?.thumbnails) {
+        out.push({ id: "thumbnails", label: "缩略图", icon: <IconGrid size={14} /> });
+      }
     }
     if (caps?.annotations) {
       out.push({ id: "annotations", label: "批注", icon: <IconBookmark size={14} /> });
     }
     return out;
-  }, [navKind, officeKind, caps?.annotations]);
+  }, [navKind, officeKind, caps?.outline, caps?.thumbnails, caps?.annotations]);
 
   const preferredSeg = (): DrawerSegment => {
     if (navKind === "slides" || navKind === "thumbnails") return "thumbnails";

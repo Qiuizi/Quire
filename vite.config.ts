@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
 // Tauri 期望固定端口，且不要清屏；其余按普通 Vite 应用配置。
@@ -18,5 +18,9 @@ export default defineConfig({
   },
   optimizeDeps: {
     exclude: ["@silurus/ooxml"],
+  },
+  test: {
+    include: ["src/**/*.test.{ts,tsx}"],
+    environment: "jsdom",
   },
 });

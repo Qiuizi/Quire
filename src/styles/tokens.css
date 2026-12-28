@@ -179,6 +179,9 @@
 
   --library-paper-bg: #171C27;
   --pdf-sheet-bg: #1B202B;
+  /* Dark-theme PDF paper: hayro bitmaps are transparent with black glyphs, so the sheet
+     must stay a soft low-glare paper (per paper grade, further dimmed to ~86%) instead of the dark surface. */
+  --pdf-dark-paper: #DFE4EC;
   --paper-floating-shadow: 0 20px 48px -20px rgba(0, 0, 0, 0.72), 0 4px 14px rgba(0, 0, 0, 0.36);
   --office-loading-bg: rgba(19, 23, 34, 0.92);
   --count-zero: #9AA5B8;
@@ -235,6 +238,12 @@
   --paper-code-bg: #D8DED4;
 }
 
+/* Dark theme: pair the 4 paper grades with matching low-glare PDF sheets (dimmed in workbench.css). */
+:root[data-theme="dark"] [data-paper="white"] { --pdf-dark-paper: #DFE4EC; }
+:root[data-theme="dark"] [data-paper="ivory"] { --pdf-dark-paper: #E8E2D6; }
+:root[data-theme="dark"] [data-paper="almond"] { --pdf-dark-paper: #E6DAC0; }
+:root[data-theme="dark"] [data-paper="sage"] { --pdf-dark-paper: #D9E0D7; }
+
 :root[data-theme="dark"] [data-doc-invert="true"] {
   --paper-bg: #1E2129;
   --paper-ink: #D8DCE3;
@@ -247,7 +256,7 @@
 
 :root {
   --font-ui: "IBM Plex Sans", "Inter", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei UI", "Segoe UI", sans-serif;
-  --font-reading-serif: "Source Serif 4", "Literata", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+  --font-reading-serif: "Source Serif 4", "Literata", "Noto Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun", serif;
   --font-reading-sans: "IBM Plex Sans", "Inter", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei UI", sans-serif;
   --font-mono: "IBM Plex Mono", "JetBrains Mono", "Noto Sans Mono CJK SC", "Cascadia Mono", "Consolas", monospace;
 

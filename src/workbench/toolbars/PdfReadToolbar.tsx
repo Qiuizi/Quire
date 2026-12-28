@@ -20,6 +20,13 @@ function clampZoom(z: number): number {
   return Math.min(4, Math.max(0.25, Math.round(z * 100) / 100));
 }
 
+/** Single source of truth for the Row 2 view-mode labels (no theme-dependent mapping). */
+const PDF_VIEW_MODES = [
+  { id: "continuous", label: "连续", title: "连续滚动" },
+  { id: "single", label: "单页", title: "单页" },
+  { id: "double", label: "双页", title: "双页" },
+] as const;
+
 export default function PdfReadToolbar({
   tabId,
   adapter,
@@ -111,14 +118,14 @@ export default function PdfReadToolbar({
         <span className="wb-tb-text">整页</span>
       </ToolbarBtn>
       <ToolbarSep />
-      {(["continuous", "single", "double"] as const).map((m) => (
+      {PDF_VIEW_MODES.map((m) => (
         <ToolbarBtn
-          key={m}
-          active={view.viewMode === m}
-          title={m === "continuous" ? "连续滚动" : m === "single" ? "单页" : "双页"}
-          onClick={() => patchTab(tabId, { viewMode: m })}
+          key={m.id}
+          active={view.viewMode === m.id}
+          title={m.title}
+          onClick={() => patchTab(tabId, { viewMode: m.id })}
         >
-          <span className="wb-tb-text">{m === "continuous" ? "连续" : m === "single" ? "单页" : "双页"}</span>
+          <span className="wb-tb-text">{m.label}</span>
         </ToolbarBtn>
       ))}
       <ToolbarBtn
