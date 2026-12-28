@@ -10,6 +10,7 @@ mod associations;
 mod commands;
 mod commands_m2_edit;
 mod commands_m2_outline;
+mod commands_m2_pdf_ops;
 mod commands_m2_search;
 mod commands_m2_store;
 mod commands_v2;
@@ -198,6 +199,10 @@ pub fn run() {
             commands_m2_edit::unwatch_document,
             commands_m2_edit::edit_settings_get,
             commands_m2_edit::edit_settings_set,
+            commands_m2_pdf_ops::pdf_page_ops_export,
+            commands_m2_pdf_ops::pdf_page_ops_overwrite,
+            commands_m2_pdf_ops::pdf_extract_pages,
+            commands_m2_pdf_ops::pdf_permissions,
             commands::defaults_status,
             commands::register_associations,
             commands::open_default_apps_settings,

@@ -447,6 +447,11 @@ fn backup_current(app_data_dir: &Path, doc_key: &str, bytes: &[u8]) -> Result<Pa
 }
 
 #[allow(dead_code)]
+/// 供 M2-T5/T6 覆盖场景复用：把当前原文件字节备份到 backups/<doc_key>/ 并保留最近 5 份。
+pub fn backup_current_file(app_data_dir: &Path, doc_key: &str, bytes: &[u8]) -> Result<PathBuf, AppError> {
+    backup_current(app_data_dir, doc_key, bytes)
+}
+
 fn remove_drafts(app_data_dir: &Path, doc_key: &str) -> bool {
     let dir = app_data_dir.join("drafts");
     let a = dir.join(format!("{doc_key}.draft"));
