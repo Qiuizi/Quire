@@ -5,6 +5,7 @@
 //!   超限返回 `BUDGET_EXCEEDED`；损坏容器或 XML 返回 `PARSE_FAILED`。
 
 pub mod docx;
+pub mod docx_edit;
 pub mod limits;
 pub mod outline;
 pub mod pptx;
