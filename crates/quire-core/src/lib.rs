@@ -325,7 +325,8 @@ mod tests {
         assert_eq!(DocumentKind::from_extension("md"), DocumentKind::Markdown);
         assert_eq!(DocumentKind::from_extension("markdown"), DocumentKind::Markdown);
         assert_eq!(DocumentKind::from_extension("docx"), DocumentKind::Docx);
-        assert_eq!(DocumentKind::from_extension("rs"), DocumentKind::Unknown);
+        assert_eq!(DocumentKind::from_extension("rs"), DocumentKind::Code);
+        assert_eq!(DocumentKind::from_extension("exe"), DocumentKind::Unknown);
     }
 
     #[test]
