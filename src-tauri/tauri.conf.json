@@ -93,6 +93,57 @@
         "name": "Text Document",
         "description": "纯文本",
         "mimeType": "text/plain"
+      },
+      {
+        "ext": [
+          "epub"
+        ],
+        "name": "EPUB Book",
+        "description": "EPUB 电子书",
+        "mimeType": "application/epub+zip"
+      },
+      {
+        "ext": [
+          "csv"
+        ],
+        "name": "CSV Table",
+        "description": "CSV 表格",
+        "mimeType": "text/csv"
+      },
+      {
+        "ext": [
+          "tsv"
+        ],
+        "name": "TSV Table",
+        "description": "TSV 表格",
+        "mimeType": "text/tab-separated-values"
+      },
+      {
+        "ext": [
+          "rs",
+          "py",
+          "ts",
+          "tsx",
+          "js",
+          "jsx",
+          "json",
+          "yaml",
+          "yml",
+          "toml",
+          "xml",
+          "html",
+          "css",
+          "sh",
+          "sql",
+          "go",
+          "java",
+          "c",
+          "cpp",
+          "h"
+        ],
+        "name": "Source Code",
+        "description": "代码文本",
+        "mimeType": "text/plain"
       }
     ],
     "windows": {

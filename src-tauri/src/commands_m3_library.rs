@@ -233,8 +233,22 @@ pub async fn workspace_layout_get_impl(
         .unwrap_or("main")
         .to_string();
     blocking(move || {
-        m2.library
-            .with_conn(|conn| Ok(m3_library::workspace_layout_get(conn, &key)?.map(|(l, _)| l)))
+        m2.library.with_conn(|conn| {
+            let layout = m3_library::workspace_layout_get(conn, &key)?.map(|(l, _)| l);
+            // M3-T6：启动恢复布局时对找不到原文件的文档安全标记 missing = 1，不因缺文件报错。
+            if let Some(l) = &layout {
+                for pane in [l.primary.as_ref(), l.secondary.as_ref()].into_iter().flatten() {
+                    if let Some(doc_key) = pane.doc_key.as_deref() {
+                        if let Ok(Some(doc)) = identity::find_document(conn, doc_key) {
+                            if !std::path::Path::new(&doc.canonical_path).exists() {
+                                let _ = identity::mark_missing(conn, doc_key);
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(layout)
+        })
     })
     .await
 }

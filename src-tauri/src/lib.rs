@@ -15,11 +15,13 @@ mod commands_m2_search;
 mod commands_m2_store;
 mod commands_m2_xlsx_edit;
 mod commands_m3_csv;
+mod commands_m3_desktop;
 mod commands_m3_docx_edit;
 mod commands_m3_epub;
 mod commands_m3_library;
 mod commands_m3_pdf_annot;
 mod commands_v2;
+mod desktop;
 mod m2_index;
 mod m2_state;
 mod protocol;
@@ -37,6 +39,8 @@ mod tests_m2_store;
 mod tests_m2_xlsx_edit;
 #[cfg(test)]
 mod tests_m3_csv;
+#[cfg(test)]
+mod tests_m3_desktop;
 #[cfg(test)]
 mod tests_m3_docx_edit;
 #[cfg(test)]
@@ -133,6 +137,7 @@ fn push_pending(app: &tauri::AppHandle, files: &[String]) -> bool {
 pub fn run() {
     let builder = tauri::Builder::default()
         .manage(PendingFiles::default())
+        .manage(desktop::PendingOpenQueue::default())
         .manage(commands_m2_xlsx_edit::XlsxEditState::default())
         .manage(commands_m3_docx_edit::DocxEditState::default())
         .manage(commands_m3_csv::CsvEditState::default())
@@ -140,9 +145,20 @@ pub fn run() {
         .manage(AppState::new(QuireLimits::load()))
         // 单实例插件必须第一个注册：第二次双击文件时把参数转给已开的窗口
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            // M3-T6：解析并路由到进程内 PendingOpenQueue（未就绪入队，已就绪发 quire://open-files 事件）。
+            let paths = desktop::extract_open_file_paths(&argv, Path::new(&cwd));
+            if !paths.is_empty() {
+                let queue = app.state::<desktop::PendingOpenQueue>();
+                if let Some(requests) = queue.enqueue_second_instance(&paths) {
+                    let _ = app.emit(
+                        "quire://open-files",
+                        desktop::OpenFilesPayload { requests },
+                    );
+                }
+            }
+            // 兼容 M1/M2 旧前端的待打开文件通道。
             let files = files_from_args(&argv, Some(Path::new(&cwd)));
             if !files.is_empty() && push_pending(app, &files) {
-                // 只发唤醒信号，不带路径：前端收到后调用 take_pending_files 取走队列。
                 let _ = app.emit("quire:open-files", ());
             }
             if let Some(window) = app.get_webview_window("main") {
@@ -157,6 +173,12 @@ pub fn run() {
             let files = files_from_args(&args, None);
             if !files.is_empty() {
                 push_pending(app.handle(), &files);
+            }
+            // M3-T6：冷启动文件进入 PendingOpenQueue（前端挂载后调用 pending_open_take 取走）。
+            if let Ok(cwd) = std::env::current_dir() {
+                let paths = desktop::extract_open_file_paths(&args, &cwd);
+                app.state::<desktop::PendingOpenQueue>()
+                    .enqueue_cold_start(&paths);
             }
             // M2：在 app_data_dir 下打开真相库（失败不崩溃，命令返回 DB_ERROR）。
             let data_dir = app
@@ -250,6 +272,8 @@ pub fn run() {
             commands_m3_csv::csv_overwrite,
             commands_m3_csv::csv_close,
             commands_m3_csv::code_detect,
+            commands_m3_desktop::pending_open_take,
+            commands_m3_desktop::print_capabilities,
             commands_m3_library::library_list,
             commands_m3_library::library_set_starred,
             commands_m3_library::library_tags_list,
