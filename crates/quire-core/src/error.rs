@@ -1,10 +1,10 @@
-//! 类型化错误（M1 契约）：命令 reject 与 `quire-asset` 协议错误响应体共用同一份 JSON。
+//! 类型化错误（M1 契约 + M2 扩展）：命令 reject 与 `quire-asset` 协议错误响应体共用同一份 JSON。
 //!
 //! 序列化形状：`{ code, message, retryable, details? }`。
 
 use serde::{Serialize, Serializer};
 
-/// 10 个稳定的错误码。
+/// 稳定的错误码（M1 10 个 + M2 10 个）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ErrorCode {
@@ -18,6 +18,17 @@ pub enum ErrorCode {
     IoError,
     EncodingError,
     InvalidArgument,
+    // ---- M2 ----
+    Conflict,
+    SaveFailed,
+    ReadOnly,
+    DiskFull,
+    TargetExists,
+    NotFound,
+    DbError,
+    IndexNotReady,
+    XlsxValidationFailed,
+    XlsxFeatureRisk,
 }
 
 /// 前端 / 协议共用的错误载荷。
@@ -59,10 +70,47 @@ pub enum AppError {
     IoError { message: String },
 
     #[error("{message}")]
-    EncodingError { message: String },
+    EncodingError {
+        message: String,
+        reason: Option<String>,
+    },
 
     #[error("{message}")]
-    InvalidArgument { message: String },
+    InvalidArgument {
+        message: String,
+        reason: Option<String>,
+    },
+
+    // ---- M2 新增 ----
+    #[error("文件已被外部修改，请先确认如何处理")]
+    Conflict { disk_fingerprint: String },
+
+    #[error("{message}")]
+    SaveFailed { message: String },
+
+    #[error("{message}")]
+    ReadOnly { message: String },
+
+    #[error("{message}")]
+    DiskFull { message: String },
+
+    #[error("目标文件已存在：{target_path}")]
+    TargetExists { target_path: String },
+
+    #[error("{message}")]
+    NotFound { message: String },
+
+    #[error("{message}")]
+    DbError { message: String },
+
+    #[error("{message}")]
+    IndexNotReady { message: String },
+
+    #[error("{message}")]
+    XlsxValidationFailed { message: String },
+
+    #[error("{message}")]
+    XlsxFeatureRisk { message: String, warnings: Vec<String> },
 }
 
 impl AppError {
@@ -80,6 +128,13 @@ impl AppError {
         }
     }
 
+    pub fn unsupported_format_reason(message: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self::UnsupportedFormat {
+            message: message.into(),
+            reason: Some(reason.into()),
+        }
+    }
+
     /// 需要密码的加密 PDF（M1 不支持）。
     pub fn encrypted_pdf() -> Self {
         Self::UnsupportedFormat {
@@ -92,6 +147,13 @@ impl AppError {
         Self::ParseFailed {
             message: message.into(),
             reason: None,
+        }
+    }
+
+    pub fn parse_failed_reason(message: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self::ParseFailed {
+            message: message.into(),
+            reason: Some(reason.into()),
         }
     }
 
@@ -131,12 +193,89 @@ impl AppError {
     pub fn encoding(message: impl Into<String>) -> Self {
         Self::EncodingError {
             message: message.into(),
+            reason: None,
+        }
+    }
+
+    pub fn encoding_reason(message: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self::EncodingError {
+            message: message.into(),
+            reason: Some(reason.into()),
         }
     }
 
     pub fn invalid_argument(message: impl Into<String>) -> Self {
         Self::InvalidArgument {
             message: message.into(),
+            reason: None,
+        }
+    }
+
+    pub fn invalid_argument_reason(message: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self::InvalidArgument {
+            message: message.into(),
+            reason: Some(reason.into()),
+        }
+    }
+
+    pub fn conflict(disk_fingerprint: impl Into<String>) -> Self {
+        Self::Conflict {
+            disk_fingerprint: disk_fingerprint.into(),
+        }
+    }
+
+    pub fn save_failed(message: impl Into<String>) -> Self {
+        Self::SaveFailed {
+            message: message.into(),
+        }
+    }
+
+    pub fn read_only(message: impl Into<String>) -> Self {
+        Self::ReadOnly {
+            message: message.into(),
+        }
+    }
+
+    pub fn disk_full(message: impl Into<String>) -> Self {
+        Self::DiskFull {
+            message: message.into(),
+        }
+    }
+
+    pub fn target_exists(target_path: impl Into<String>) -> Self {
+        Self::TargetExists {
+            target_path: target_path.into(),
+        }
+    }
+
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::NotFound {
+            message: message.into(),
+        }
+    }
+
+    pub fn db_error(message: impl Into<String>) -> Self {
+        Self::DbError {
+            message: message.into(),
+        }
+    }
+
+    pub fn index_not_ready(message: impl Into<String>) -> Self {
+        Self::IndexNotReady {
+            message: message.into(),
+        }
+    }
+
+    pub fn xlsx_validation_failed(message: impl Into<String>) -> Self {
+        Self::XlsxValidationFailed {
+            message: message.into(),
+        }
+    }
+
+    pub fn xlsx_feature_risk(message: impl Into<String>, warnings: Vec<String>) -> Self {
+        Self::XlsxFeatureRisk {
+            message: message.into(),
+            warnings,
         }
     }
 
@@ -152,10 +291,21 @@ impl AppError {
             Self::IoError { .. } => ErrorCode::IoError,
             Self::EncodingError { .. } => ErrorCode::EncodingError,
             Self::InvalidArgument { .. } => ErrorCode::InvalidArgument,
+            Self::Conflict { .. } => ErrorCode::Conflict,
+            Self::SaveFailed { .. } => ErrorCode::SaveFailed,
+            Self::ReadOnly { .. } => ErrorCode::ReadOnly,
+            Self::DiskFull { .. } => ErrorCode::DiskFull,
+            Self::TargetExists { .. } => ErrorCode::TargetExists,
+            Self::NotFound { .. } => ErrorCode::NotFound,
+            Self::DbError { .. } => ErrorCode::DbError,
+            Self::IndexNotReady { .. } => ErrorCode::IndexNotReady,
+            Self::XlsxValidationFailed { .. } => ErrorCode::XlsxValidationFailed,
+            Self::XlsxFeatureRisk { .. } => ErrorCode::XlsxFeatureRisk,
         }
     }
 
-    /// 仅 RENDER_TIMEOUT / BUDGET_EXCEEDED / SNAPSHOT_GONE / IO_ERROR 可重试。
+    /// 可重试：RENDER_TIMEOUT / BUDGET_EXCEEDED / SNAPSHOT_GONE / IO_ERROR /
+    /// SAVE_FAILED / DB_ERROR / INDEX_NOT_READY。
     pub fn retryable(&self) -> bool {
         matches!(
             self,
@@ -163,6 +313,9 @@ impl AppError {
                 | Self::BudgetExceeded { .. }
                 | Self::SnapshotGone { .. }
                 | Self::IoError { .. }
+                | Self::SaveFailed { .. }
+                | Self::DbError { .. }
+                | Self::IndexNotReady { .. }
         )
     }
 
@@ -175,9 +328,10 @@ impl AppError {
                 "sizeBytes": size_bytes,
                 "limitBytes": limit_bytes,
             })),
-            Self::UnsupportedFormat { reason: Some(r), .. } | Self::ParseFailed { reason: Some(r), .. } => {
-                Some(serde_json::json!({ "reason": r }))
-            }
+            Self::UnsupportedFormat { reason: Some(r), .. }
+            | Self::ParseFailed { reason: Some(r), .. }
+            | Self::EncodingError { reason: Some(r), .. }
+            | Self::InvalidArgument { reason: Some(r), .. } => Some(serde_json::json!({ "reason": r })),
             Self::BudgetExceeded {
                 pinned_bytes,
                 limit_bytes,
@@ -191,6 +345,15 @@ impl AppError {
             })),
             Self::RenderTimeout { timeout_ms } => Some(serde_json::json!({
                 "timeoutMs": timeout_ms,
+            })),
+            Self::Conflict { disk_fingerprint } => Some(serde_json::json!({
+                "diskFingerprint": disk_fingerprint,
+            })),
+            Self::TargetExists { target_path } => Some(serde_json::json!({
+                "targetPath": target_path,
+            })),
+            Self::XlsxFeatureRisk { warnings, .. } => Some(serde_json::json!({
+                "warnings": warnings,
             })),
             _ => None,
         }
@@ -209,5 +372,62 @@ impl AppError {
 impl Serialize for AppError {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.to_payload().serialize(serializer)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn m2_error_codes_serialize_to_screaming_snake_case() {
+        let cases = [
+            (ErrorCode::Conflict, "CONFLICT"),
+            (ErrorCode::SaveFailed, "SAVE_FAILED"),
+            (ErrorCode::ReadOnly, "READ_ONLY"),
+            (ErrorCode::DiskFull, "DISK_FULL"),
+            (ErrorCode::TargetExists, "TARGET_EXISTS"),
+            (ErrorCode::NotFound, "NOT_FOUND"),
+            (ErrorCode::DbError, "DB_ERROR"),
+            (ErrorCode::IndexNotReady, "INDEX_NOT_READY"),
+            (ErrorCode::XlsxValidationFailed, "XLSX_VALIDATION_FAILED"),
+            (ErrorCode::XlsxFeatureRisk, "XLSX_FEATURE_RISK"),
+        ];
+        for (code, expected) in cases {
+            assert_eq!(serde_json::to_string(&code).unwrap(), format!("\"{expected}\""));
+        }
+    }
+
+    #[test]
+    fn m2_error_payload_snapshots() {
+        let conflict = AppError::conflict("abc123").to_payload();
+        let v = serde_json::to_value(&conflict).unwrap();
+        assert_eq!(v["code"], "CONFLICT");
+        assert_eq!(v["retryable"], false);
+        assert_eq!(v["details"]["diskFingerprint"], "abc123");
+
+        let save = AppError::save_failed("替换失败").to_payload();
+        let v = serde_json::to_value(&save).unwrap();
+        assert_eq!(v["code"], "SAVE_FAILED");
+        assert_eq!(v["retryable"], true);
+
+        let exists = AppError::target_exists("D:/out.md").to_payload();
+        let v = serde_json::to_value(&exists).unwrap();
+        assert_eq!(v["code"], "TARGET_EXISTS");
+        assert_eq!(v["details"]["targetPath"], "D:/out.md");
+
+        let risk = AppError::xlsx_feature_risk("含宏", vec!["macros".into()]).to_payload();
+        let v = serde_json::to_value(&risk).unwrap();
+        assert_eq!(v["code"], "XLSX_FEATURE_RISK");
+        assert_eq!(v["details"]["warnings"][0], "macros");
+
+        let invalid = AppError::invalid_argument_reason("全部删除", "would_delete_all").to_payload();
+        let v = serde_json::to_value(&invalid).unwrap();
+        assert_eq!(v["code"], "INVALID_ARGUMENT");
+        assert_eq!(v["details"]["reason"], "would_delete_all");
+
+        let enc = AppError::encoding_reason("无法表示", "unmappable").to_payload();
+        let v = serde_json::to_value(&enc).unwrap();
+        assert_eq!(v["details"]["reason"], "unmappable");
     }
 }

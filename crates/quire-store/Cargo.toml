@@ -1,0 +1,21 @@
+[package]
+name = "quire-store"
+description = "Quire M2 本地真相库：SQLite 批注 / 书签 / 进度 / 文档身份，以及 FTS5 索引与检索"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+quire-core = { path = "../quire-core" }
+rusqlite = { version = "0.44", features = ["bundled"] }
+blake3 = "1"
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[dev-dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }

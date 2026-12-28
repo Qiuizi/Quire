@@ -5,6 +5,7 @@ members = [
     "crates/quire-md",
     "crates/quire-pdf",
     "crates/quire-docs",
+    "crates/quire-store",
     "crates/quire-automation",
     "src-tauri",
 ]

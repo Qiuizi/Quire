@@ -8,12 +8,16 @@
 
 mod associations;
 mod commands;
+mod commands_m2_store;
 mod commands_v2;
+mod m2_state;
 mod protocol;
 mod state;
 
 #[cfg(test)]
 mod tests_m1;
+#[cfg(test)]
+mod tests_m2_store;
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
@@ -123,6 +127,19 @@ pub fn run() {
             if !files.is_empty() {
                 push_pending(app.handle(), &files);
             }
+            // M2：在 app_data_dir 下打开真相库（失败不崩溃，命令返回 DB_ERROR）。
+            let data_dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("Quire"));
+            let backend = match m2_state::M2Backend::open(&data_dir) {
+                Ok(b) => Ok(std::sync::Arc::new(b)),
+                Err(e) => {
+                    eprintln!("[quire][m2] 打开本地数据库失败：{e}");
+                    Err(e.to_string())
+                }
+            };
+            app.manage(m2_state::M2State(backend));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -140,6 +157,17 @@ pub fn run() {
             commands_v2::cancel_render_generation,
             commands_v2::decode_text_document,
             commands_v2::get_memory_stats,
+            commands_m2_store::document_resolve,
+            commands_m2_store::annotations_list,
+            commands_m2_store::annotations_put,
+            commands_m2_store::annotations_delete,
+            commands_m2_store::annotations_restore,
+            commands_m2_store::annotations_export_markdown,
+            commands_m2_store::bookmarks_list,
+            commands_m2_store::bookmarks_put,
+            commands_m2_store::bookmarks_delete,
+            commands_m2_store::reading_progress_get,
+            commands_m2_store::reading_progress_put,
             commands::defaults_status,
             commands::register_associations,
             commands::open_default_apps_settings,

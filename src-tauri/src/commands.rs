@@ -111,6 +111,16 @@ fn code_str(code: ErrorCode) -> &'static str {
         ErrorCode::IoError => "IO_ERROR",
         ErrorCode::EncodingError => "ENCODING_ERROR",
         ErrorCode::InvalidArgument => "INVALID_ARGUMENT",
+        ErrorCode::Conflict => "CONFLICT",
+        ErrorCode::SaveFailed => "SAVE_FAILED",
+        ErrorCode::ReadOnly => "READ_ONLY",
+        ErrorCode::DiskFull => "DISK_FULL",
+        ErrorCode::TargetExists => "TARGET_EXISTS",
+        ErrorCode::NotFound => "NOT_FOUND",
+        ErrorCode::DbError => "DB_ERROR",
+        ErrorCode::IndexNotReady => "INDEX_NOT_READY",
+        ErrorCode::XlsxValidationFailed => "XLSX_VALIDATION_FAILED",
+        ErrorCode::XlsxFeatureRisk => "XLSX_FEATURE_RISK",
     }
 }
 

@@ -370,8 +370,14 @@ pub fn status_for_code(code: ErrorCode) -> u16 {
         ErrorCode::BudgetExceeded => 507,
         ErrorCode::SnapshotGone => 404,
         ErrorCode::RenderCancelled => 409,
-        ErrorCode::InvalidArgument | ErrorCode::EncodingError => 400,
-        ErrorCode::IoError => 500,
+        ErrorCode::InvalidArgument
+        | ErrorCode::EncodingError
+        | ErrorCode::TargetExists
+        | ErrorCode::XlsxValidationFailed
+        | ErrorCode::XlsxFeatureRisk => 400,
+        ErrorCode::IoError | ErrorCode::DbError => 500,
+        ErrorCode::Conflict | ErrorCode::ReadOnly | ErrorCode::NotFound => 409,
+        ErrorCode::SaveFailed | ErrorCode::DiskFull | ErrorCode::IndexNotReady => 503,
     }
 }
 
