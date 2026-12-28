@@ -18,18 +18,19 @@ export default function Inspector({ tabId }: { tabId: string | null }) {
   const adapter: AdapterRuntime | null = rec?.adapter ?? null;
   const item = !tabId ? (items.find((i) => i.path === lib.selectedPath) ?? null) : null;
   let activeTab: InspectorTab = layout.inspectorTab;
-  if (tabId && !adapter?.capabilities.annotations && activeTab === "annotations") activeTab = "info";
+  if (tabId && !adapter?.capabilities.annotations && activeTab === "annotations") activeTab = "typography";
 
   useEffect(() => {
     if (tabId && adapter && !adapter.capabilities.annotations && layout.inspectorTab === "annotations") {
-      setInspLayoutTab("info");
+      setInspLayoutTab("typography");
     }
   }, [tabId, adapter, layout.inspectorTab]);
 
+  /* M2 reading-mode tab order is fixed: 排印 Aa / 批注与摘录 / 文档信息. */
   const tabs: Array<{ id: InspectorTab; label: string; disabled?: boolean }> = [
-    { id: "info", label: "信息" },
     { id: "typography", label: "排印 Aa" },
-    { id: "annotations", label: "批注", disabled: !adapter?.capabilities.annotations },
+    { id: "annotations", label: "批注与摘录", disabled: !adapter?.capabilities.annotations },
+    { id: "info", label: "文档信息" },
   ];
 
   return (

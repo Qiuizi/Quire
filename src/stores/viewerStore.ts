@@ -18,6 +18,13 @@ export interface TabViewState {
   searchHits: SearchHit[];
   searchIndex: number;
   searchPartial: boolean;
+  /** M2 find bar options forwarded to document_search. */
+  searchCaseSensitive: boolean;
+  searchWholeWord: boolean;
+  /** Scrollbar tick ratios (0..1) derived from M2 hit.ratio. */
+  searchTicks: number[];
+  searchPageOnly: boolean;
+  searchTruncated: boolean;
   generation: number;
 }
 
@@ -35,6 +42,11 @@ const EMPTY: TabViewState = {
   searchHits: [],
   searchIndex: 0,
   searchPartial: false,
+  searchCaseSensitive: false,
+  searchWholeWord: false,
+  searchTicks: [],
+  searchPageOnly: false,
+  searchTruncated: false,
   generation: 0,
 };
 
@@ -95,7 +107,23 @@ export function setPage(tabId: string, page: number): void {
   if (cur.page !== page) patchTab(tabId, { page });
 }
 
-export function setSearch(tabId: string, p: Partial<Pick<TabViewState, "searchOpen" | "searchQuery" | "searchHits" | "searchIndex" | "searchPartial">>): void {
+export type SearchPatch = Partial<
+  Pick<
+    TabViewState,
+    | "searchOpen"
+    | "searchQuery"
+    | "searchHits"
+    | "searchIndex"
+    | "searchPartial"
+    | "searchCaseSensitive"
+    | "searchWholeWord"
+    | "searchTicks"
+    | "searchPageOnly"
+    | "searchTruncated"
+  >
+>;
+
+export function setSearch(tabId: string, p: SearchPatch): void {
   patchTab(tabId, p);
 }
 

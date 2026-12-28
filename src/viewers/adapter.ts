@@ -8,6 +8,19 @@ import type {
 
 export type ViewerMode = "read" | "edit";
 export type DrawerSegment = "outline" | "thumbnails" | "annotations";
+/** M2 navigation surface used by the left drawer (docs/m2 frontend plan §2.4). */
+export type NavigationKind = "outline" | "thumbnails" | "slides" | "sheets" | "none";
+export type HighlightColor = "amber" | "mist" | "sage" | "lotus";
+export type LegacyHighlightColor = "blue" | "rose";
+export type AnchorState = "ok" | "reanchored" | "orphaned";
+
+/** Viewport-space rectangle (clientX/clientY basis) for floating toolbar positioning. */
+export interface SelectionRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 export interface DocumentHandle {
   tabId: string;
@@ -78,6 +91,14 @@ export interface SearchHit {
   page: number | null;
   snippet: string;
   quads: Array<{ x: number; y: number; w: number; h: number }>;
+  /** M2 backend PDF hit: normalized rects relative to the displayed page box (0..1). */
+  rects?: Array<{ x: number; y: number; w: number; h: number }>;
+  /** Document scroll ratio (M2 backend hit.ratio) used for scrollbar ticks. */
+  ratio?: number;
+  pageOnly?: boolean;
+  locator?: unknown;
+  /** Matched text slice (used by Office findText approximation). */
+  matchText?: string;
 }
 
 export interface SearchState {
@@ -92,17 +113,31 @@ export interface SelectionInfo {
   page: number | null;
   rects: DOMRect[];
   anchor: unknown;
+  /** Per-line rects in viewport coordinates, top → bottom. */
+  lineRects?: SelectionRect[];
+  firstLineRect?: SelectionRect | null;
+  lastLineRect?: SelectionRect | null;
+  quotePrefix?: string;
+  quoteSuffix?: string;
 }
 
 export interface Annotation {
   id: string;
   kind: "highlight" | "underline" | "note";
-  color: "blue" | "amber" | "rose";
+  /** M2 palette (amber/mist/sage/lotus); legacy blue/rose only appear on un-migrated M1 rows. */
+  color: HighlightColor | LegacyHighlightColor;
   quote: string;
   note?: string;
+  /** 0-based page/slide index (adapter convention; backend stores 1-based). */
   page: number | null;
+  /** M2 anchor JSON kept verbatim so updates can round-trip all anchor fields. */
   anchor: unknown;
   createdAt: string;
+  updatedAt?: string;
+  quotePrefix?: string;
+  quoteSuffix?: string;
+  anchorState?: AnchorState;
+  orphaned?: boolean;
 }
 
 export interface LocationState {
@@ -165,6 +200,14 @@ export interface AdapterRuntime extends DocumentAdapter {
   retryRender?(): void;
   getCurrentAnchor?(): { anchor: import("../lib/bookmarks").BookmarkAnchor; title: string } | null;
   jumpToAnchor?(anchor: import("../lib/bookmarks").BookmarkAnchor): void;
+  /** M2: left drawer navigation surface for this document. */
+  navigationKind?: NavigationKind;
+  /** M2: locate an annotation (page / slide / sheet) and let the view pulse the mark. */
+  locateAnnotation?(a: Annotation): void;
+  /** M2: jump from a command-palette / fulltext hit locator. */
+  focusLocator?(anchor: unknown): void;
+  /** M2: restore a soft-deleted annotation (undo). */
+  restoreAnnotation?(id: string): Promise<Annotation | null>;
 }
 
 export const adapterHooks: {

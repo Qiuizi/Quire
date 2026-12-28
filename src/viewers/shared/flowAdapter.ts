@@ -15,6 +15,7 @@ import type {
   DocumentAdapter,
   DocumentHandle,
   LocationState,
+  NavigationKind,
   OutlineNode,
   SearchHit,
   SelectionInfo,
@@ -22,7 +23,9 @@ import type {
   ThumbnailResult,
 } from "../adapter";
 import { EMPTY_CAPABILITIES } from "../adapter";
-import { LocalAnnotationStore } from "../shared/annotations";
+import { createAnnotationRepository, type AnnotationRepository } from "./annotationRepository";
+import { quoteAnchorInSource, textLineFrac } from "./anchorMapping";
+import { readSelectionGeometry } from "./domSelection";
 import { renderMarkdown, type MarkdownRenderResult } from "../markdown/markdown";
 
 export interface FlowBridgeState {
@@ -59,13 +62,14 @@ const TEXT_CAPS: AdapterCapabilities = {
 export class FlowAdapter implements AdapterRuntime {
   readonly kind: DocumentKind;
   readonly capabilities: AdapterCapabilities;
+  readonly navigationKind: NavigationKind;
   private _handle: DocumentHandle;
   private status: AdapterStatus = { state: "idle" };
   private listeners = new Set<() => void>();
   private version = 0;
   private decoded: DecodedText | null = null;
   private md: MarkdownRenderResult | null = null;
-  private annotationsStore: LocalAnnotationStore;
+  private annRepo: AnnotationRepository;
   private bridge: FlowViewBridge | null = null;
   private closed = false;
   private openCtrl: AbortController | null = null;
@@ -76,8 +80,9 @@ export class FlowAdapter implements AdapterRuntime {
     this._handle = handle;
     this.kind = handle.kind === "markdown" ? "markdown" : "text";
     this.capabilities = this.kind === "markdown" ? MARKDOWN_CAPS : TEXT_CAPS;
+    this.navigationKind = this.kind === "markdown" ? "outline" : "none";
     this.View = view;
-    this.annotationsStore = new LocalAnnotationStore(handle.path);
+    this.annRepo = createAnnotationRepository(() => this._handle, () => this.notify());
   }
 
   get handle(): DocumentHandle {
@@ -127,6 +132,7 @@ export class FlowAdapter implements AdapterRuntime {
     generations.dispose(h.tabId);
     bitmapCache.releaseTab(h.tabId);
     this.bridge = null;
+    this.annRepo.dispose();
     try {
       await ipc.releaseDocument(h.docId, h.rev, h.tabId).catch(() => undefined);
     } finally {
@@ -199,31 +205,79 @@ export class FlowAdapter implements AdapterRuntime {
     if (!sel || sel.rangeCount === 0) return null;
     const text = sel.toString().trim();
     if (!text) return null;
-    const rects: DOMRect[] = [];
-    for (let i = 0; i < sel.rangeCount; i++) {
-      const rc = sel.getRangeAt(i);
-      for (const r of Array.from(rc.getClientRects())) rects.push(r);
+    const geom = readSelectionGeometry(sel);
+    if (!geom) return null;
+    const source = this.decoded?.text ?? "";
+    let anchor = null;
+    let quotePrefix: string | undefined;
+    let quoteSuffix: string | undefined;
+    if (source) {
+      let exactOffset: number | undefined;
+      const node = sel.anchorNode;
+      const el = node && node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node?.parentElement ?? null;
+      const pre = el?.closest<HTMLElement>(".plain-text");
+      if (pre && node) {
+        try {
+          const probe = document.createRange();
+          probe.setStart(pre, 0);
+          probe.setEnd(node, sel.anchorOffset);
+          exactOffset = probe.toString().length;
+        } catch {
+          exactOffset = undefined;
+        }
+      }
+      const mapped = quoteAnchorInSource(source, text, exactOffset);
+      anchor = mapped.anchor;
+      quotePrefix = mapped.quotePrefix;
+      quoteSuffix = mapped.quoteSuffix;
     }
-    return { text, page: null, rects, anchor: null };
+    return {
+      text,
+      page: null,
+      rects: geom.rects,
+      anchor,
+      lineRects: geom.lineRects,
+      firstLineRect: geom.firstLineRect,
+      lastLineRect: geom.lastLineRect,
+      ...(quotePrefix ? { quotePrefix } : {}),
+      ...(quoteSuffix ? { quoteSuffix } : {}),
+    };
   }
 
   annotations = {
-    list: async (): Promise<Annotation[]> => this.annotationsStore.list(),
-    add: async (input: Omit<Annotation, "id" | "createdAt">): Promise<Annotation> => {
-      const created = await this.annotationsStore.add(input);
-      this.notify();
-      return created;
-    },
-    update: async (id: string, patch: Partial<Annotation>): Promise<Annotation> => {
-      const updated = await this.annotationsStore.update(id, patch);
-      this.notify();
-      return updated;
-    },
-    remove: async (id: string): Promise<void> => {
-      await this.annotationsStore.remove(id);
-      this.notify();
-    },
+    list: (): Promise<Annotation[]> => this.annRepo.list(),
+    add: (input: Omit<Annotation, "id" | "createdAt">): Promise<Annotation> => this.annRepo.add(input),
+    update: (id: string, patch: Partial<Annotation>): Promise<Annotation> => this.annRepo.update(id, patch),
+    remove: (id: string): Promise<void> => this.annRepo.remove(id),
   };
+
+  restoreAnnotation(id: string): Promise<Annotation> {
+    return this.annRepo.restore(id);
+  }
+
+  locateAnnotation(a: Annotation): void {
+    const anchor = a.anchor as { kind?: string; lineStart?: number } | null;
+    if (anchor?.kind === "text" && typeof anchor.lineStart === "number" && this.decoded) {
+      this.bridge?.scrollToFrac(textLineFrac(this.decoded.text, anchor.lineStart));
+    }
+  }
+
+  focusLocator(anchor: unknown): void {
+    const a = anchor as { kind?: string; lineStart?: number; charStart?: number; ratio?: number } | null;
+    if (!this.decoded || !a) return;
+    if (a.kind === "ratio" && typeof a.ratio === "number") {
+      this.bridge?.scrollToFrac(Math.min(1, Math.max(0, a.ratio)));
+      return;
+    }
+    if (a.kind === "text") {
+      if (typeof a.lineStart === "number") {
+        this.bridge?.scrollToFrac(textLineFrac(this.decoded.text, a.lineStart));
+      } else if (typeof a.charStart === "number") {
+        const line = this.decoded.text.slice(0, a.charStart).split("\n").length;
+        this.bridge?.scrollToFrac(textLineFrac(this.decoded.text, line));
+      }
+    }
+  }
 
   location(): LocationState {
     const st = this.bridge?.getState();

@@ -398,3 +398,74 @@ export function IconEye(p: IconProps) {
     </Svg>
   );
 }
+
+/* ---------------- M2 icons ---------------- */
+
+export function IconCopy(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <rect x="6.2" y="6.2" width="8.2" height="8.6" rx="1.6" />
+      <path d="M11.8 6.2V4.6a1.4 1.4 0 0 0-1.4-1.4H4.6a1.4 1.4 0 0 0-1.4 1.4v5.2a1.4 1.4 0 0 0 1.4 1.4h1.6" />
+    </Svg>
+  );
+}
+
+export function IconTrash(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M3.6 5.2h10.8M7.2 5.2V3.9h3.6v1.3M5.1 5.2l.6 8.3a1.2 1.2 0 0 0 1.2 1.1h4.2a1.2 1.2 0 0 0 1.2-1.1l.6-8.3M7.6 7.6v4.4M10.4 7.6v4.4" />
+    </Svg>
+  );
+}
+
+export function IconNote(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M3.4 13.8l.7-2.9 7.4-7.4a1.35 1.35 0 0 1 1.9 0l1.1 1.1a1.35 1.35 0 0 1 0 1.9l-7.4 7.4-3.1.5z" />
+      <path d="M10.4 4.6l3 3" />
+    </Svg>
+  );
+}
+
+export function IconHighlighter(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M4.2 10.6l5.9-5.9 2.9 2.9-5.9 5.9H4.2v-2.9z" />
+      <path d="M8.4 13.5h6" />
+    </Svg>
+  );
+}
+
+export function IconSnowflake(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M9 2.6v12.8M3.4 5.8l11.2 6.4M14.6 5.8L3.4 12.2M7.2 3.7L9 5.5l1.8-1.8M7.2 14.3L9 12.5l1.8 1.8" />
+    </Svg>
+  );
+}
+
+export function IconSlide(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <rect x="2.4" y="3.8" width="13.2" height="8.6" rx="1.4" />
+      <path d="M9 12.4v2.2M6.4 15h5.2" />
+    </Svg>
+  );
+}
+
+export function IconSheet(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <rect x="3" y="3" width="12" height="12" rx="1.6" />
+      <path d="M3 7.4h12M3 11h12M7.2 3v12M11 3v12" />
+    </Svg>
+  );
+}
+
+export function IconCommand(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M7.2 3.6a1.7 1.7 0 1 0 0 3.4h3.6a1.7 1.7 0 1 0 0-3.4v3.6a1.7 1.7 0 1 0 3.4 0H10.8v3.6a1.7 1.7 0 1 0 3.4 0v-3.6a1.7 1.7 0 1 0-3.4 0v3.6H7.2v3.6a1.7 1.7 0 1 0 0-3.6" />
+    </Svg>
+  );
+}

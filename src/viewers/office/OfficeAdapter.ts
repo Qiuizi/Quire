@@ -9,6 +9,7 @@ import {
   anchorFromLocation,
   describeLocation,
   isOfficeKind,
+  normalizeCellAddress,
   type OfficeContext,
   type OfficeDocKind,
   type OfficeLocation,
@@ -20,6 +21,7 @@ import type {
   Annotation,
   DocumentHandle,
   LocationState,
+  NavigationKind,
   OutlineNode,
   SearchHit,
   SelectionInfo,
@@ -27,6 +29,8 @@ import type {
   ThumbnailResult,
 } from "../adapter";
 import { EMPTY_CAPABILITIES } from "../adapter";
+import { createAnnotationRepository, type AnnotationRepository } from "../shared/annotationRepository";
+import { readSelectionGeometry } from "../shared/domSelection";
 import { getTab, patchTab, requestJump } from "../../stores/viewerStore";
 import type { OfficeJumpRequest } from "./useOfficeDocument";
 import OfficeAdapterView from "./OfficeAdapterView";
@@ -35,6 +39,7 @@ export class OfficeAdapter implements AdapterRuntime {
   readonly kind: DocumentKind;
   readonly officeKind: OfficeDocKind;
   readonly capabilities: AdapterCapabilities;
+  readonly navigationKind: NavigationKind;
   readonly handle: DocumentHandle;
   readonly View: React.ComponentType<{ tabId: string }> = OfficeAdapterView;
   mode: "read" | "edit" = "read";
@@ -45,13 +50,22 @@ export class OfficeAdapter implements AdapterRuntime {
   private jumpNonce = 0;
   private lastLoc: OfficeLocation | null = null;
   private ctx: OfficeContext | null = null;
+  private annRepo: AnnotationRepository;
 
   constructor(handle: DocumentHandle) {
     this.handle = handle;
     const k: OfficeDocKind = handle.kind === "pptx" ? "pptx" : handle.kind === "xlsx" ? "xlsx" : "docx";
     this.officeKind = k;
     this.kind = k;
-    this.capabilities = { ...EMPTY_CAPABILITIES, pageNavigation: k === "pptx", selection: true };
+    this.navigationKind = k === "pptx" ? "slides" : k === "xlsx" ? "sheets" : "outline";
+    this.capabilities = {
+      ...EMPTY_CAPABILITIES,
+      pageNavigation: k === "pptx",
+      selection: true,
+      search: true,
+      annotations: true,
+    };
+    this.annRepo = createAnnotationRepository(() => this.handle, () => this.notify());
   }
 
   async open(): Promise<void> {
@@ -91,9 +105,9 @@ export class OfficeAdapter implements AdapterRuntime {
     }
   }
 
-  requestJump(anchor: BookmarkAnchor): void {
+  requestJump(anchor: BookmarkAnchor, searchText?: string): void {
     this.jumpNonce += 1;
-    this.jumpReq = { anchor, nonce: this.jumpNonce };
+    this.jumpReq = { anchor, nonce: this.jumpNonce, ...(searchText ? { searchText } : {}) };
     this.notify();
   }
 
@@ -101,9 +115,30 @@ export class OfficeAdapter implements AdapterRuntime {
     return this.jumpReq;
   }
 
+  getLastLocation(): OfficeLocation | null {
+    return this.lastLoc;
+  }
+
+  /** DOCX outline heading → approximate scroll via viewer.findText(title). */
+  jumpToHeading(title: string): void {
+    if (this.officeKind !== "docx" || !title.trim()) return;
+    this.requestJump({ page: 0 }, title.trim());
+  }
+
+  jumpToSlide(slide0: number): void {
+    if (this.officeKind !== "pptx") return;
+    this.requestJump({ slide: Math.max(0, Math.round(slide0)) });
+  }
+
+  jumpToSheet(sheet: string): void {
+    if (this.officeKind !== "xlsx" || !sheet) return;
+    this.requestJump({ sheet });
+  }
+
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.annRepo.dispose();
     generations.bump(this.handle.tabId, this.handle.docId, true);
     generations.dispose(this.handle.tabId);
     bitmapCache.releaseTab(this.handle.tabId);
@@ -148,28 +183,71 @@ export class OfficeAdapter implements AdapterRuntime {
     if (!sel || sel.rangeCount === 0) return null;
     const text = sel.toString().trim();
     if (!text) return null;
-    const rects: DOMRect[] = [];
-    for (let i = 0; i < sel.rangeCount; i++) {
-      for (const r of Array.from(sel.getRangeAt(i).getClientRects())) rects.push(r);
+    const geom = readSelectionGeometry(sel);
+    if (!geom) return null;
+    const page = this.location().page;
+    let anchor: unknown = null;
+    if (this.officeKind === "pptx" && page != null && Number.isFinite(page)) {
+      anchor = { kind: "pptx", slideIndex: page + 1, charStart: 0, charEnd: Array.from(text).length };
+    } else if (this.officeKind === "xlsx" && this.lastLoc?.kind === "xlsx" && this.lastLoc.sheet) {
+      const idx = this.ctx?.sheetNames?.indexOf(this.lastLoc.sheet) ?? 0;
+      anchor = {
+        kind: "xlsx",
+        sheetName: this.lastLoc.sheet,
+        sheetIndex: Math.max(0, idx),
+        range: normalizeCellAddress(this.lastLoc.cell) ?? "A1",
+      };
     }
-    return { text, page: this.location().page, rects, anchor: null };
+    return {
+      text,
+      page,
+      rects: geom.rects,
+      anchor,
+      lineRects: geom.lineRects,
+      firstLineRect: geom.firstLineRect,
+      lastLineRect: geom.lastLineRect,
+    };
   }
 
-  annotations: {
-    list(): Promise<Annotation[]>;
-    add(input: Omit<Annotation, "id" | "createdAt">): Promise<Annotation>;
-    update(id: string, patch: Partial<Annotation>): Promise<Annotation>;
-    remove(id: string): Promise<void>;
-  } = {
-    list: async () => [],
-    add: async () => {
-      throw new Error("annotations not supported");
-    },
-    update: async () => {
-      throw new Error("annotations not supported");
-    },
-    remove: async () => undefined,
+  annotations = {
+    list: (): Promise<Annotation[]> => this.annRepo.list(),
+    add: (input: Omit<Annotation, "id" | "createdAt">): Promise<Annotation> => this.annRepo.add(input),
+    update: (id: string, patch: Partial<Annotation>): Promise<Annotation> => this.annRepo.update(id, patch),
+    remove: (id: string): Promise<void> => this.annRepo.remove(id),
   };
+
+  restoreAnnotation(id: string): Promise<Annotation> {
+    return this.annRepo.restore(id);
+  }
+
+  locateAnnotation(a: Annotation): void {
+    const anchor = a.anchor as { kind?: string; slideIndex?: number; sheetName?: string } | null;
+    if (anchor?.kind === "pptx" && typeof anchor.slideIndex === "number") this.jumpToSlide(anchor.slideIndex - 1);
+    else if (anchor?.kind === "xlsx" && anchor.sheetName) this.jumpToSheet(anchor.sheetName);
+    else if (a.page != null && this.officeKind === "pptx") this.goToPage(a.page);
+  }
+
+  focusLocator(locator: unknown): void {
+    const anchor = locator as { kind?: string; slideIndex?: number; sheetName?: string; range?: string } | null;
+    if (!anchor) return;
+    if (anchor.kind === "pptx" && typeof anchor.slideIndex === "number") this.jumpToSlide(anchor.slideIndex - 1);
+    else if (anchor.kind === "xlsx" && anchor.sheetName) {
+      const cell = anchor.range ? normalizeCellAddress(anchor.range.split(":")[0]) : undefined;
+      this.requestJump({ sheet: anchor.sheetName, ...(cell ? { cell } : {}) });
+    } else if (anchor.kind === "docx") {
+      /* paragraph index has no exact viewer jump target yet — stay on current page */
+    }
+  }
+
+  focusSearchHit(hit: SearchHit): void {
+    const loc = hit.locator as { kind?: string } | null;
+    if (loc?.kind === "docx") {
+      if (hit.matchText) this.requestJump({ page: 0 }, hit.matchText);
+      return;
+    }
+    if (hit.locator) this.focusLocator(hit.locator);
+    if (this.officeKind === "pptx" && hit.page != null) this.goToPage(hit.page);
+  }
 
   location(): LocationState {
     const st = getTab(this.handle.tabId);

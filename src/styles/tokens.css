@@ -290,3 +290,88 @@
 @media (prefers-reduced-motion: reduce) {
   :root { --motion-fast: 0ms; --motion-base: 0ms; --motion-panel: 0ms; }
 }
+
+/* ==========================================================================
+   M2 Deep-reading floating layer tokens (appended; M1 shell tokens untouched)
+   Overlay budget: at most 3 backdrop-filter layers visible at once.
+   ========================================================================== */
+:root,
+:root[data-theme="light"] {
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-bg-strong: rgba(250, 252, 255, 0.94);
+  --glass-border: rgba(255, 255, 255, 0.58);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.90);
+  --glass-inner-shade: inset 0 -1px 0 rgba(20, 32, 60, 0.05);
+  --glass-fallback-bg: #F7F9FD;
+  --glass-blur: blur(20px) saturate(140%);
+  --glass-radius-bar: 10px;
+  --glass-radius-panel: 14px;
+  --glass-radius-menu: 10px;
+
+  /* 4-color deep-reading highlight palette */
+  --hl-amber-dot: #C9A24A;
+  --hl-amber-mark: rgba(201, 162, 74, 0.32);
+  --hl-amber-ink: #8A6420;
+  --hl-mist-dot: #5B8DB8;
+  --hl-mist-mark: rgba(91, 141, 184, 0.26);
+  --hl-mist-ink: #3E6A8F;
+  --hl-sage-dot: #6E9B6A;
+  --hl-sage-mark: rgba(110, 155, 106, 0.30);
+  --hl-sage-ink: #4A7346;
+  --hl-lotus-dot: #C07A9B;
+  --hl-lotus-mark: rgba(192, 122, 155, 0.28);
+  --hl-lotus-ink: #8F4F6E;
+
+  /* find hit marks on regular pages */
+  --find-hit-bg: rgba(201, 162, 74, 0.32);
+  --find-hit-current-bg: rgba(232, 146, 60, 0.55);
+  --find-hit-current-ring: #B8702A;
+}
+
+:root[data-theme="dark"] {
+  --glass-bg: rgba(30, 35, 47, 0.68);
+  --glass-bg-strong: rgba(28, 33, 45, 0.94);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --glass-inner-shade: inset 0 -1px 0 rgba(0, 0, 0, 0.30);
+  --glass-fallback-bg: #1C212D;
+
+  --hl-amber-dot: #D6B468;
+  --hl-amber-mark: rgba(226, 194, 122, 0.26);
+  --hl-amber-ink: #E8D19A;
+  --hl-mist-dot: #8FB3E6;
+  --hl-mist-mark: rgba(123, 164, 224, 0.26);
+  --hl-mist-ink: #B5D0F2;
+  --hl-sage-dot: #8FBE8A;
+  --hl-sage-mark: rgba(143, 190, 138, 0.26);
+  --hl-sage-ink: #B7D9B4;
+  --hl-lotus-dot: #D99BB8;
+  --hl-lotus-mark: rgba(217, 155, 184, 0.26);
+  --hl-lotus-ink: #F0C3D8;
+
+  --find-hit-bg: rgba(201, 162, 74, 0.32);
+  --find-hit-current-bg: rgba(232, 146, 60, 0.55);
+  --find-hit-current-ring: #B8702A;
+}
+
+/* Inverted (dark) PDF pages: warmer, lower-glow mark variants */
+:root[data-theme="dark"] [data-doc-invert="true"] {
+  --hl-amber-mark: rgba(226, 194, 122, 0.26);
+  --hl-mist-mark: rgba(143, 179, 230, 0.24);
+  --hl-sage-mark: rgba(160, 200, 155, 0.24);
+  --hl-lotus-mark: rgba(225, 170, 195, 0.24);
+  --find-hit-bg: rgba(226, 194, 122, 0.26);
+  --find-hit-current-bg: rgba(240, 168, 84, 0.50);
+  --find-hit-current-ring: #F0A854;
+}
+
+.glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-inner-shade), 0 12px 32px rgba(20, 34, 68, 0.14);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: var(--glass-fallback-bg); }
+}

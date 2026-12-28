@@ -22,6 +22,7 @@ import type {
   Annotation,
   DocumentHandle,
   LocationState,
+  NavigationKind,
   OutlineNode,
   SearchHit,
   SelectionInfo,
@@ -29,7 +30,8 @@ import type {
   ThumbnailResult,
 } from "../adapter";
 import { adapterHooks, EMPTY_CAPABILITIES } from "../adapter";
-import { LocalAnnotationStore } from "../shared/annotations";
+import { createAnnotationRepository, type AnnotationRepository } from "../shared/annotationRepository";
+import { readSelectionGeometry } from "../shared/domSelection";
 import { PriorityQueue, TextLayerCache } from "../shared/textCache";
 import PdfViewer from "./PdfViewer";
 import { clampPage, defaultPageSize, round2, thumbScale } from "./pageWindow";
@@ -67,6 +69,7 @@ function mapOutline(items: OutlineItem[], depth: number, path: string): OutlineN
 export class PdfAdapter implements AdapterRuntime {
   readonly kind: DocumentKind = "pdf";
   readonly capabilities = PDF_CAPS;
+  readonly navigationKind: NavigationKind = "outline";
   readonly View: React.ComponentType<{ tabId: string }> = PdfViewer;
   mode: "read" | "edit" = "read";
   private _handle: DocumentHandle;
@@ -76,7 +79,7 @@ export class PdfAdapter implements AdapterRuntime {
   private version = 0;
   private closed = false;
   private recovering = false;
-  private annStore: LocalAnnotationStore;
+  private annRepo: AnnotationRepository;
   private textCache = new TextLayerCache(40);
   private pageQueue = new PriorityQueue(4);
   private textQueue = new PriorityQueue(2);
@@ -92,7 +95,7 @@ export class PdfAdapter implements AdapterRuntime {
   constructor(handle: DocumentHandle) {
     this._handle = handle;
     this.pdf = pdfMetaOf(handle.meta);
-    this.annStore = new LocalAnnotationStore(handle.path);
+    this.annRepo = createAnnotationRepository(() => this._handle, () => this.notify());
     // 初始 generation 与全局计数器/标签视图对齐，且保持单调递增，绝不回退到小于后端视口账本的值。
     this.currentGen = Math.max(generations.current(handle.tabId), getTab(handle.tabId).generation || 0);
     if (getTab(handle.tabId).generation !== this.currentGen) {
@@ -187,6 +190,7 @@ export class PdfAdapter implements AdapterRuntime {
     this.inflightText.clear();
     this.outlineCache = null;
     this.outlinePromise = null;
+    this.annRepo.dispose();
     await ipc.releaseDocument(h.docId, h.rev, h.tabId).catch(() => undefined);
     this.setStatus({ state: "idle" });
   }
@@ -438,31 +442,68 @@ export class PdfAdapter implements AdapterRuntime {
     if (!sel || sel.rangeCount === 0) return null;
     const text = sel.toString().trim();
     if (!text) return null;
-    const rects: DOMRect[] = [];
-    for (let i = 0; i < sel.rangeCount; i++) {
-      for (const r of Array.from(sel.getRangeAt(i).getClientRects())) rects.push(r);
+    const geom = readSelectionGeometry(sel);
+    if (!geom) return null;
+    const node = sel.anchorNode;
+    const el = node && node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node?.parentElement ?? null;
+    const pageEl = el?.closest<HTMLElement>(".pdf-page") ?? null;
+    const attr = pageEl?.dataset.page;
+    const page = attr != null && attr !== "" ? parseInt(attr, 10) : getTab(this._handle.tabId).page;
+    if (page == null || !Number.isFinite(page) || this.fallbackPages.has(page)) return null;
+    const box = pageEl?.getBoundingClientRect();
+    const rects: Array<[number, number, number, number]> = [];
+    if (box && box.width > 0 && box.height > 0) {
+      for (const r of geom.rects) {
+        const x = Math.min(1, Math.max(0, (r.left - box.left) / box.width));
+        const y = Math.min(1, Math.max(0, (r.top - box.top) / box.height));
+        const w = Math.min(1 - x, Math.max(0, r.width / box.width));
+        const h = Math.min(1 - y, Math.max(0, r.height / box.height));
+        if (w > 0.0005 && h > 0.0005) rects.push([+x.toFixed(5), +y.toFixed(5), +w.toFixed(5), +h.toFixed(5)]);
+      }
     }
-    const page = getTab(this._handle.tabId).page;
-    return { text, page, rects, anchor: { page } };
+    const anchor = rects.length
+      ? { kind: "pdf", page: page + 1, rects, rotation: getTab(this._handle.tabId).rotation }
+      : null;
+    let quotePrefix: string | undefined;
+    let quoteSuffix: string | undefined;
+    const plain = this.textCache.get(page)?.plainText ?? "";
+    const at = plain.indexOf(text);
+    if (at >= 0) {
+      quotePrefix = at > 0 ? plain.slice(Math.max(0, at - 24), at) : undefined;
+      quoteSuffix = at + text.length < plain.length ? plain.slice(at + text.length, at + text.length + 24) : undefined;
+    }
+    return {
+      text,
+      page,
+      rects: geom.rects,
+      anchor,
+      lineRects: geom.lineRects,
+      firstLineRect: geom.firstLineRect,
+      lastLineRect: geom.lastLineRect,
+      ...(quotePrefix ? { quotePrefix } : {}),
+      ...(quoteSuffix ? { quoteSuffix } : {}),
+    };
   }
 
   annotations = {
-    list: async (): Promise<Annotation[]> => this.annStore.list(),
-    add: async (input: Omit<Annotation, "id" | "createdAt">): Promise<Annotation> => {
-      const a = await this.annStore.add(input);
-      this.notify();
-      return a;
-    },
-    update: async (id: string, patch: Partial<Annotation>): Promise<Annotation> => {
-      const a = await this.annStore.update(id, patch);
-      this.notify();
-      return a;
-    },
-    remove: async (id: string): Promise<void> => {
-      await this.annStore.remove(id);
-      this.notify();
-    },
+    list: (): Promise<Annotation[]> => this.annRepo.list(),
+    add: (input: Omit<Annotation, "id" | "createdAt">): Promise<Annotation> => this.annRepo.add(input),
+    update: (id: string, patch: Partial<Annotation>): Promise<Annotation> => this.annRepo.update(id, patch),
+    remove: (id: string): Promise<void> => this.annRepo.remove(id),
   };
+
+  restoreAnnotation(id: string): Promise<Annotation> {
+    return this.annRepo.restore(id);
+  }
+
+  locateAnnotation(a: Annotation): void {
+    if (a.page != null) this.goToPage(a.page);
+  }
+
+  focusLocator(anchor: unknown): void {
+    const a = anchor as { kind?: string; page?: number } | null;
+    if (a?.kind === "pdf" && typeof a.page === "number") this.goToPage(Math.max(0, a.page - 1));
+  }
 
   location(): LocationState {
     const st = getTab(this._handle.tabId);

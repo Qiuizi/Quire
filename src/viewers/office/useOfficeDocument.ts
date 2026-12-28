@@ -21,6 +21,8 @@ import type { OfficeLegacyDoc } from "./legacyDoc";
 export interface OfficeJumpRequest {
   anchor: BookmarkAnchor;
   nonce: number;
+  /** DOCX outline/search approximation: scroll to first page containing this text. */
+  searchText?: string;
 }
 
 interface OfficeViewerLike {
@@ -37,6 +39,20 @@ interface OfficeViewerLike {
   goToSheet?: (index: number) => Promise<void> | void;
   scrollToCell?: (ref: string, opts?: { align?: "nearest" | "start" | "center" | "end" }) => Promise<void> | void;
   setSelection?: (input: string) => void;
+  findText?: (
+    query: string,
+    opts?: { caseSensitive?: boolean },
+  ) => Promise<Array<{ matchIndex: number; text: string; location?: { page?: number } }>>;
+  clearFind?: () => void;
+}
+
+/** M2: hide the built-in bottom sheet tab bar of XlsxViewer (sheets are listed in the left drawer instead). */
+function hideXlsxSheetTabs(host: HTMLElement): void {
+  const nav = host.querySelector<HTMLElement>('[data-xlsx-tab-nav="prev"]');
+  const bar = nav?.parentElement;
+  if (!bar) return;
+  bar.dataset.qxSheetTabs = "hidden";
+  bar.style.display = "none";
 }
 
 const SAVE_DEBOUNCE_MS = 350;
@@ -69,6 +85,7 @@ export function useOfficeDocument(opts: UseOfficeDocumentOptions) {
   const noticeSetRef = useRef<Set<string>>(new Set());
   const partialRef = useRef(false);
   const applyAnchorRef = useRef<(anchor: BookmarkAnchor, nonce?: number) => Promise<void>>(async () => {});
+  const applyJumpRef = useRef<(req: OfficeJumpRequest) => Promise<void>>(async () => {});
   const loadBytesRef = useRef(opts.loadBytes);
   loadBytesRef.current = opts.loadBytes;
   const callbacksRef = useRef(opts);
@@ -81,8 +98,8 @@ export function useOfficeDocument(opts: UseOfficeDocumentOptions) {
       return;
     }
     latestJumpRef.current = jumpRequest;
-    if (readyRef.current) void applyAnchorRef.current(jumpRequest.anchor, jumpRequest.nonce);
-    else pendingJumpRef.current = { anchor: jumpRequest.anchor, nonce: jumpRequest.nonce };
+    if (readyRef.current) void applyJumpRef.current(jumpRequest);
+    else pendingJumpRef.current = { anchor: jumpRequest.anchor, nonce: jumpRequest.nonce, searchText: jumpRequest.searchText };
   }, [jumpRequest]);
 
   useEffect(() => {
@@ -203,6 +220,23 @@ export function useOfficeDocument(opts: UseOfficeDocumentOptions) {
       if (validation.location) await applyLocation(validation.location);
     };
     applyAnchorRef.current = applyAnchor;
+    const applyJump = async (req: OfficeJumpRequest): Promise<void> => {
+      if (cancelledRef.current || !viewer) return;
+      if (req.searchText) {
+        if (!viewer.findText) return;
+        try {
+          const matches = await viewer.findText(req.searchText, { caseSensitive: false });
+          const page = matches?.[0]?.location?.page;
+          viewer.clearFind?.();
+          if (typeof page === "number") viewer.scrollToPage?.(page, { behavior: "smooth" });
+        } catch {
+          /* best-effort heading/search jump */
+        }
+        return;
+      }
+      await applyAnchor(req.anchor, req.nonce);
+    };
+    applyJumpRef.current = applyJump;
 
     (async () => {
       try {
@@ -251,6 +285,10 @@ export function useOfficeDocument(opts: UseOfficeDocumentOptions) {
           viewer = v as unknown as OfficeViewerLike;
           await v.load(bytes);
           await Promise.race([readyPromise, new Promise((r) => window.setTimeout(r, 200))]);
+          hideXlsxSheetTabs(host);
+          requestAnimationFrame(() => {
+            if (!cancelledRef.current) hideXlsxSheetTabs(host);
+          });
         }
         if (cancelledRef.current) return;
         viewerRef.current = viewer;
@@ -259,7 +297,7 @@ export function useOfficeDocument(opts: UseOfficeDocumentOptions) {
         const pending = pendingJumpRef.current;
         let applied = false;
         if (pending) {
-          await applyAnchor(pending.anchor, pending.nonce);
+          await applyJump(pending);
           applied = true;
         } else {
           const restore = restoreTargetFromRecord(record, kind, currentCtx());

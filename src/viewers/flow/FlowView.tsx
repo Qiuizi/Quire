@@ -6,7 +6,9 @@ import { updateRecentPositionEntry } from "../../stores/recentStore";
 import { useTabView } from "../../stores/viewerStore";
 import { showDialog } from "../../stores/notificationStore";
 import { api as systemApi } from "../../services/system";
-import { applyFlowHighlights } from "./domHighlight";
+import { useAnnotationPulse } from "../../stores/annotationStore";
+import type { Annotation } from "../adapter";
+import { applyFlowAnnotations, applyFlowHighlights } from "./domHighlight";
 
 const SAVE_DELAY = 350;
 
@@ -19,6 +21,8 @@ export default function FlowView({ tabId }: { tabId: string }) {
   const restoredRef = useRef(false);
   const saveTimer = useRef<number | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  const [annotations, setAnnotations] = useState<Annotation[]>([]);
+  const pulse = useAnnotationPulse();
 
   useEffect(() => {
     const off = adapter.subscribe(force);
@@ -31,6 +35,19 @@ export default function FlowView({ tabId }: { tabId: string }) {
   const md = adapter.getMarkdown();
   const version = adapter.getVersion();
   const htmlKey = `${adapter.handle.docId}:${adapter.handle.rev}:${decoded?.text.length ?? 0}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    adapter.annotations
+      .list()
+      .then((list) => {
+        if (!cancelled) setAnnotations(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [adapter, version]);
 
   /* Scroll → progress save + recent position. */
   useEffect(() => {
@@ -136,12 +153,41 @@ export default function FlowView({ tabId }: { tabId: string }) {
     return () => adapter.bindView(null);
   }, [adapter]);
 
-  /* Search highlights follow viewerStore query/index. */
+  /* M2 annotation marks + pulse scroll; re-painted after search marks change so quotes stay visible. */
   useEffect(() => {
     const root = articleRef.current;
     if (!root) return;
-    applyFlowHighlights(root, view.searchOpen ? view.searchQuery : "", view.searchIndex);
-  }, [view.searchOpen, view.searchQuery, view.searchIndex, version, decoded, htmlKey]);
+    applyFlowAnnotations(root, annotations, pulse?.id ?? null);
+    if (pulse?.id) {
+      const mark = root.querySelector<HTMLElement>(`mark.flow-ann[data-ann-id="${CSS.escape(pulse.id)}"]`);
+      mark?.scrollIntoView({ block: "center", inline: "nearest" });
+    }
+  }, [annotations, pulse, version, decoded, htmlKey, view.searchOpen, view.searchQuery]);
+
+  /* Search highlights follow viewerStore query/index + M2 case/whole-word options. */
+  useEffect(() => {
+    const root = articleRef.current;
+    if (!root) return;
+    applyFlowHighlights(root, view.searchOpen ? view.searchQuery : "", view.searchIndex, {
+      caseSensitive: view.searchCaseSensitive,
+      wholeWord: view.searchWholeWord,
+    });
+    if (view.searchOpen && view.searchHits.length > 0 && !root.querySelector("mark.flow-hit.current")) {
+      const hit = view.searchHits[Math.min(view.searchIndex, view.searchHits.length - 1)];
+      if (hit && typeof hit.ratio === "number") adapter.focusLocator({ kind: "ratio", ratio: hit.ratio });
+    }
+  }, [
+    view.searchOpen,
+    view.searchQuery,
+    view.searchIndex,
+    view.searchCaseSensitive,
+    view.searchWholeWord,
+    view.searchHits,
+    version,
+    decoded,
+    htmlKey,
+    adapter,
+  ]);
 
   const onArticleClick = (e: MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;

@@ -12,6 +12,8 @@ import {
 } from "../services/system";
 import { activateTab, closeTab, getWorkspace, openPath } from "../stores/workspaceStore";
 import { setSearch } from "../stores/viewerStore";
+import { togglePalette } from "../stores/commandPaletteStore";
+import { libraryStore, setLibraryQuery } from "../stores/libraryStore";
 
 const ACCEPT = ".pdf,.docx,.pptx,.xlsx,.md,.markdown,.mdown,.mkd,.txt";
 
@@ -20,6 +22,11 @@ export default function App() {
   const [booted, setBooted] = useState(() => !isTauri);
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
+
+  /* M2: library search box is now a command-palette entry; clear any stale persisted filter query. */
+  useEffect(() => {
+    if (libraryStore.get().query) setLibraryQuery("");
+  }, []);
 
   /* Startup: pending open queue, second-instance wake, Tauri drag-drop. */
   useEffect(() => {
@@ -90,14 +97,17 @@ export default function App() {
     };
   }, []);
 
-  /* Global shortcuts: Ctrl+O, Ctrl+W, Ctrl+Tab, Ctrl+F. */
+  /* Global shortcuts: Ctrl+O, Ctrl+W, Ctrl+Tab, Ctrl+F, Ctrl+K. */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return;
       const mod = e.ctrlKey || e.metaKey;
       if (!mod || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (k === "o") {
+      if (k === "k" && !e.shiftKey) {
+        e.preventDefault();
+        togglePalette();
+      } else if (k === "o") {
         e.preventDefault();
         void pickFiles().then(async (paths) => {
           for (const p of paths) await openPath(p);
@@ -119,6 +129,7 @@ export default function App() {
         const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
         if (tab?.adapter?.capabilities.search && !ws.showLibrary) {
           e.preventDefault();
+          window.dispatchEvent(new CustomEvent("quire:close-transient-overlays"));
           setSearch(tab.id, { searchOpen: true });
         }
       }

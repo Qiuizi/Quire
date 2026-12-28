@@ -121,6 +121,21 @@ export async function pickFiles(): Promise<string[]> {
   });
 }
 
+/** Native save dialog for M2 exports (annotations Markdown). Returns null when cancelled or in browser preview. */
+export async function pickSavePath(defaultName: string, filters?: Array<{ name: string; extensions: string[] }>): Promise<string | null> {
+  if (!isTauri) return null;
+  try {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const picked = await save({
+      defaultPath: defaultName,
+      filters: filters ?? [{ name: "Markdown", extensions: ["md"] }],
+    });
+    return typeof picked === "string" && picked ? picked : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Register browser-preview dropped files; returns synthetic paths usable by workspaceStore.openPath. */
 export function registerDroppedFiles(files: File[]): string[] {
   return files.map((f) => registerPreviewFile(f));

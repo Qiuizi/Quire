@@ -5,7 +5,9 @@ import LeftDrawer from "./LeftDrawer";
 import Inspector from "./Inspector";
 import CanvasHost from "./CanvasHost";
 import FindBar from "./overlays/FindBar";
+import FindTicks from "./overlays/FindTicks";
 import SelectionToolbar from "./overlays/SelectionToolbar";
+import CommandPalette from "./overlays/CommandPalette";
 import ToastHost from "./overlays/ToastHost";
 import DialogHost from "./overlays/DialogHost";
 import StorageBanner from "./StorageBanner";
@@ -16,6 +18,7 @@ import { useWorkspace } from "../stores/workspaceStore";
 import { useLibrary } from "../stores/libraryStore";
 import { useTabView } from "../stores/viewerStore";
 import { useTheme } from "../stores/appearanceStore";
+import { openPalette } from "../stores/commandPaletteStore";
 import { useViewportWidth } from "./useViewportWidth";
 
 /** Five-slot workbench shell: Row1 tabs + Row2 context toolbar + left drawer + canvas + right inspector. */
@@ -38,6 +41,13 @@ export default function Workbench() {
     if (width < 1024 && prevW.current >= 1024) setLeftOpen(false);
     prevW.current = width;
   }, [width]);
+
+  /* Legacy "搜索标签页" entry points now open the unified M2 command palette. */
+  useEffect(() => {
+    const onOpenPalette = () => openPalette();
+    window.addEventListener("quire:open-tab-search", onOpenPalette);
+    return () => window.removeEventListener("quire:open-tab-search", onOpenPalette);
+  }, []);
 
   const activeTab = ws.showLibrary ? null : (ws.tabs.find((t) => t.id === ws.activeTabId) ?? ws.tabs[0] ?? null);
   const showLib = ws.showLibrary || !activeTab;
@@ -81,6 +91,12 @@ export default function Workbench() {
               ))}
             </div>
           )}
+          {searchOpen && adapter && activeId ? (
+            <>
+              <FindBar tabId={activeId} adapter={adapter} />
+              <FindTicks tabId={activeId} />
+            </>
+          ) : null}
         </div>
         {rightVisible ? <Inspector tabId={showLib ? null : activeTab!.id} /> : null}
         {overlayLeft || overlayRight ? (
@@ -88,8 +104,8 @@ export default function Workbench() {
         ) : null}
       </div>
 
-      {searchOpen && adapter && activeId ? <FindBar tabId={activeId} adapter={adapter} /> : null}
       <SelectionToolbar tabId={activeId} />
+      <CommandPalette onOpenSettings={() => setSettingsOpen(true)} />
       <ToastHost />
       <DialogHost />
       <StorageBanner />

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import LibraryNav from "../library/LibraryNav";
 import type { AdapterRuntime, DrawerSegment, OutlineNode } from "../viewers/adapter";
 import { layoutStore, useLayout, setDrawerSegment, setLeftWidth } from "../stores/layoutStore";
@@ -7,14 +7,9 @@ import { useTabView } from "../stores/viewerStore";
 import OutlinePanel from "./OutlinePanel";
 import ThumbnailPanel from "./ThumbnailPanel";
 import AnnotationPanel from "./AnnotationPanel";
-import { IconBookmark, IconGrid, IconMoon, IconOutline, IconSettings, IconSun } from "../components/icons";
+import { DocxOutlineTab, SheetTab, SlidesTab } from "./drawers/OfficeMetaTabs";
+import { IconBookmark, IconGrid, IconMoon, IconOutline, IconSettings, IconSheet, IconSlide, IconSun } from "../components/icons";
 import { useTheme } from "../stores/appearanceStore";
-
-const SEGMENTS: Array<{ id: DrawerSegment; label: string; icon: ReactNode }> = [
-  { id: "outline", label: "大纲", icon: <IconOutline size={14} /> },
-  { id: "thumbnails", label: "缩略图", icon: <IconGrid size={14} /> },
-  { id: "annotations", label: "批注", icon: <IconBookmark size={14} /> },
-];
 
 export default function LeftDrawer({
   tabId,
@@ -49,18 +44,18 @@ function DrawerFooter({ onOpenSettings }: { onOpenSettings?: () => void }) {
       </button>
       <span className="wb-drawer-footer-spacer" />
       {onOpenSettings ? (
-        <button
-          type="button"
-          className="wb-footer-btn"
-          title="设置"
-          aria-label="设置"
-          onClick={onOpenSettings}
-        >
+        <button type="button" className="wb-footer-btn" title="设置" aria-label="设置" onClick={onOpenSettings}>
           <IconSettings size={15} />
         </button>
       ) : null}
     </div>
   );
+}
+
+interface SegmentDef {
+  id: DrawerSegment;
+  label: string;
+  icon: ReactNode;
 }
 
 function DocLeftDrawer({ tabId, onOpenSettings }: { tabId: string; onOpenSettings?: () => void }) {
@@ -70,33 +65,64 @@ function DocLeftDrawer({ tabId, onOpenSettings }: { tabId: string; onOpenSetting
   const rec = ws.tabs.find((t) => t.id === tabId);
   const adapter: AdapterRuntime | null = rec?.adapter ?? null;
   const caps = adapter?.capabilities;
-  const available: Record<DrawerSegment, boolean> = {
-    outline: !!caps?.outline,
-    thumbnails: !!caps?.thumbnails,
-    annotations: !!caps?.annotations,
+  const officeKind = adapter && (adapter.kind === "docx" || adapter.kind === "pptx" || adapter.kind === "xlsx") ? adapter.kind : null;
+  const navKind =
+    adapter?.navigationKind ?? (caps?.outline ? "outline" : caps?.thumbnails ? "thumbnails" : "none");
+
+  /* M2: segment set follows adapter.navigationKind (大纲 / 缩略图 / 幻灯片 / 工作表 / 批注入口). */
+  const segments = useMemo<SegmentDef[]>(() => {
+    const out: SegmentDef[] = [];
+    if (navKind === "outline") {
+      out.push(
+        officeKind === "xlsx"
+          ? { id: "outline", label: "工作表", icon: <IconSheet size={14} /> }
+          : { id: "outline", label: "大纲", icon: <IconOutline size={14} /> },
+      );
+    } else if (navKind === "sheets") {
+      out.push({ id: "outline", label: "工作表", icon: <IconSheet size={14} /> });
+    } else if (navKind === "slides") {
+      out.push({ id: "thumbnails", label: "幻灯片", icon: <IconSlide size={14} /> });
+    } else if (navKind === "thumbnails") {
+      out.push({ id: "thumbnails", label: "缩略图", icon: <IconGrid size={14} /> });
+    }
+    if (caps?.annotations) {
+      out.push({ id: "annotations", label: "批注", icon: <IconBookmark size={14} /> });
+    }
+    return out;
+  }, [navKind, officeKind, caps?.annotations]);
+
+  const preferredSeg = (): DrawerSegment => {
+    if (navKind === "slides" || navKind === "thumbnails") return "thumbnails";
+    if (navKind === "outline" || navKind === "sheets") return "outline";
+    return segments[0]?.id ?? "annotations";
   };
 
   useEffect(() => {
-    if (!caps) return;
-    if (!available[seg]) {
-      const first = (Object.keys(available) as DrawerSegment[]).find((k) => available[k]);
-      if (first) setDrawerSegment(first);
-    }
+    if (!adapter) return;
+    setDrawerSegment(preferredSeg());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [caps, seg]);
+  }, [adapter, navKind]);
+
+  useEffect(() => {
+    if (!adapter) return;
+    if (!segments.some((s) => s.id === seg) && segments.length > 0) {
+      setDrawerSegment(segments[0].id);
+    }
+  }, [adapter, seg, segments]);
+
+  const currentAvailable = segments.some((s) => s.id === seg);
 
   return (
     <aside className="wb-left" aria-label="左侧抽屉">
       <div className="wb-drawer-tabs" role="tablist">
-        {SEGMENTS.map((s) => (
+        {segments.map((s) => (
           <button
             key={s.id}
             type="button"
             role="tab"
             aria-selected={seg === s.id}
             className={`wb-drawer-tab${seg === s.id ? " is-active" : ""}`}
-            disabled={!available[s.id]}
-            title={available[s.id] ? s.label : `当前文档不支持${s.label}`}
+            title={s.label}
             onClick={() => setDrawerSegment(s.id)}
           >
             {s.icon}
@@ -107,14 +133,22 @@ function DocLeftDrawer({ tabId, onOpenSettings }: { tabId: string; onOpenSetting
       <div className="wb-drawer-body">
         {!adapter || !caps ? (
           <div className="wb-drawer-empty">正在打开…</div>
-        ) : seg === "outline" && available.outline ? (
+        ) : !currentAvailable ? (
+          <div className="wb-drawer-empty">当前文档没有可显示的目录或批注</div>
+        ) : seg === "outline" && officeKind === "docx" ? (
+          <DocxOutlineTab adapter={adapter} />
+        ) : seg === "outline" && officeKind === "xlsx" ? (
+          <SheetTab tabId={tabId} adapter={adapter} />
+        ) : seg === "outline" && caps.outline ? (
           <OutlineTab tabId={tabId} adapter={adapter} />
-        ) : seg === "thumbnails" && available.thumbnails ? (
+        ) : seg === "thumbnails" && navKind === "slides" ? (
+          <SlidesTab tabId={tabId} adapter={adapter} />
+        ) : seg === "thumbnails" && caps.thumbnails ? (
           <ThumbnailPanel tabId={tabId} adapter={adapter} />
-        ) : seg === "annotations" && available.annotations ? (
-          <AnnotationPanel tabId={tabId} adapter={adapter} />
+        ) : seg === "annotations" && caps.annotations ? (
+          <AnnotationPanel />
         ) : (
-          <div className="wb-drawer-empty">切换上方标签查看大纲、缩略图或批注</div>
+          <div className="wb-drawer-empty">当前文档不支持此视图</div>
         )}
       </div>
       <DrawerFooter onOpenSettings={onOpenSettings} />

@@ -18,7 +18,7 @@ const DEFAULTS: LayoutState = {
   leftWidth: 240,
   rightWidth: 264,
   drawerSegment: "outline",
-  inspectorTab: "info",
+  inspectorTab: "typography",
 };
 
 function clamp(n: number, lo: number, hi: number): number {

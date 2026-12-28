@@ -1,37 +1,21 @@
-import { useEffect, useRef } from "react";
 import {
   IconChevronDown,
-  IconClose,
   IconGrid,
   IconList,
   IconSearch,
 } from "../../components/icons";
 import { pickFiles } from "../../services/system";
 import {
-  setLibraryQuery,
   setLibrarySort,
   setLibraryViewMode,
   useLibrary,
   type LibrarySort,
 } from "../../stores/libraryStore";
+import { openPalette } from "../../stores/commandPaletteStore";
 import { openPath } from "../../stores/workspaceStore";
 
 export default function LibraryToolbar() {
   const lib = useLibrary();
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   const openFiles = async () => {
     const paths = await pickFiles();
@@ -40,23 +24,17 @@ export default function LibraryToolbar() {
 
   return (
     <>
-      <div className="wb-lib-search">
+      <button
+        type="button"
+        className="wb-lib-search wb-lib-search-btn"
+        title="搜索文档、全文或命令 (Ctrl+K)"
+        aria-label="打开命令面板"
+        onClick={() => openPalette()}
+      >
         <IconSearch size={14} />
-        <input
-          ref={inputRef}
-          className="wb-lib-search-input"
-          placeholder="搜索文档名称或文件夹…"
-          value={lib.query}
-          onChange={(e) => setLibraryQuery(e.target.value)}
-        />
-        {lib.query ? (
-          <button type="button" className="wb-lib-search-clear" aria-label="清除搜索" onClick={() => setLibraryQuery("")}>
-            <IconClose size={11} />
-          </button>
-        ) : (
-          <kbd className="wb-lib-kbd" aria-hidden="true">Ctrl K</kbd>
-        )}
-      </div>
+        <span className="wb-lib-search-placeholder">搜索文档、全文或命令…</span>
+        <kbd className="wb-lib-kbd" aria-hidden="true">Ctrl K</kbd>
+      </button>
 
       <span className="wb-lib-sort-wrap">
         <select

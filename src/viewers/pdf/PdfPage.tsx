@@ -4,6 +4,8 @@ import { makeError, toAppError } from "../../services/errors";
 import { IconAlert } from "../../components/icons";
 import type { Annotation } from "../adapter";
 import { getTab, patchTab, useTabView } from "../../stores/viewerStore";
+import { useAnnotationPulse } from "../../stores/annotationStore";
+import type { PdfAnchor } from "../../services/contractM2";
 import type { PdfAdapter } from "./PdfAdapter";
 import PdfTextLayer, { PdfCopyPageButton } from "./PdfTextLayer";
 import { hitsOnPage } from "./pdfSearch";
@@ -36,6 +38,7 @@ export default function PdfPage({
 }: Props) {
   const tabId = adapter.handle.tabId;
   const view = useTabView(tabId);
+  const pulse = useAnnotationPulse();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<BitmapState>("loading");
   const [error, setError] = useState<AppErrorPayload | null>(null);
@@ -168,6 +171,10 @@ export default function PdfPage({
   const pageHits = hitsOnPage(view.searchOpen ? view.searchHits : [], page);
   const pageAnns = annotations.filter((a) => a.page === page);
   const fallbackCopy = layer && layer.spans.length === 0 && layer.plainText.trim().length > 0;
+  /** M2 annotations: anchor { kind:"pdf", page(1-based), rects normalized to displayed page box }. */
+  const m2Anns = pageAnns
+    .map((a) => ({ a, anchor: a.anchor as Partial<PdfAnchor> | null }))
+    .filter(({ anchor }) => anchor?.kind === "pdf" && Array.isArray(anchor.rects) && anchor.rects.length > 0);
 
   return (
     <div
@@ -207,7 +214,8 @@ export default function PdfPage({
             return quads.map((q, qi) => (
               <div
                 key={`${a.id}-${qi}`}
-                className={`pdf-ann-mark ann-${a.color} ann-${a.kind}`}
+                data-ann-id={a.id}
+                className={`pdf-ann-mark ann-${a.color} ann-${a.kind}${pulse?.id === a.id ? " is-pulse" : ""}`}
                 title={a.note || a.quote}
                 style={{
                   left: `${q.x * cssScale}px`,
@@ -219,6 +227,38 @@ export default function PdfPage({
             ));
           })}
         </div>
+      </div>
+      <div className="pdf-m2-layer">
+        {pageHits.map(({ hit, index }) =>
+          (hit.rects ?? []).map((r, ri) => (
+            <div
+              key={`m2-${hit.id}-${ri}`}
+              className={`pdf-search-hit${index === view.searchIndex ? " current" : ""}`}
+              style={{
+                left: `${r.x * dims.width}px`,
+                top: `${r.y * dims.height}px`,
+                width: `${r.w * dims.width}px`,
+                height: `${r.h * dims.height}px`,
+              }}
+            />
+          )),
+        )}
+        {m2Anns.map(({ a, anchor }) =>
+          (anchor?.rects ?? []).map((q, qi) => (
+            <div
+              key={`m2-${a.id}-${qi}`}
+              data-ann-id={a.id}
+              className={`pdf-ann-mark ann-${a.color} ann-${a.kind}${pulse?.id === a.id ? " is-pulse" : ""}`}
+              title={a.note || a.quote}
+              style={{
+                left: `${q[0] * dims.width}px`,
+                top: `${q[1] * dims.height}px`,
+                width: `${q[2] * dims.width}px`,
+                height: `${q[3] * dims.height}px`,
+              }}
+            />
+          )),
+        )}
       </div>
       {fallbackCopy && layer ? <PdfCopyPageButton text={layer.plainText} /> : null}
       {state === "loading" && !adapter.isPreview ? <div className="pdf-page-loading" aria-hidden="true" /> : null}
