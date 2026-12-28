@@ -198,6 +198,11 @@ pub fn location_label(unit_kind: &str, unit_index: u32, locator: Option<&Anchor>
         }
         return "正文".to_string();
     }
+    if let Some(rest) = unit_kind.strip_prefix("chapter:") {
+        if !rest.is_empty() {
+            return rest.to_string();
+        }
+    }
     match unit_kind {
         "page" => match locator {
             Some(Anchor::Pdf { page, .. }) => format!("第 {page} 页"),

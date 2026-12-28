@@ -18,7 +18,7 @@ use quire_store::identity::{
     ResolveInput,
 };
 use quire_store::progress::{get_progress, put_progress, ReadingProgress};
-use quire_store::reanchor::{reanchor_office, reanchor_pdf, reanchor_text};
+use quire_store::reanchor::{reanchor_epub, reanchor_office, reanchor_pdf, reanchor_text};
 use quire_store::{Anchor, LibraryDb};
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -115,6 +115,9 @@ fn load_reanchor_source(ctx: &AppCtx, snap: &Arc<quire_docs::pool::Snapshot>) ->
                 .ok()
                 .map(ReanchorSource::OfficeText)
         }
+        DocumentKind::Epub => quire_store::text_source::epub_reanchor_chapters(&snap.bytes)
+            .ok()
+            .map(ReanchorSource::EpubChapters),
         _ => None,
     }
 }
@@ -123,6 +126,7 @@ enum ReanchorSource {
     Text(String),
     PdfPages(Vec<String>),
     OfficeText(String),
+    EpubChapters(Vec<(u32, String, String)>),
 }
 
 fn run_reanchor(library: &LibraryDb, doc_key: &str, fingerprint: &str, source: &Option<ReanchorSource>) {
@@ -177,6 +181,17 @@ fn run_reanchor(library: &LibraryDb, doc_key: &str, fingerprint: &str, source: &
                         Some((None, "orphaned"))
                     }
                 }
+            },
+            Some(ReanchorSource::EpubChapters(chapters)) => match item.anchor.as_ref() {
+                Some(a @ Anchor::Epub { .. }) => reanchor_epub(
+                    a,
+                    &item.quote,
+                    item.quote_prefix.as_deref(),
+                    item.quote_suffix.as_deref(),
+                    chapters,
+                )
+                .map(|r| (r.anchor, r.state)),
+                _ => Some((item.anchor.clone(), "orphaned")),
             },
             None => item
                 .anchor
@@ -331,10 +346,21 @@ pub async fn annotations_export_markdown_impl(
         } else {
             None
         };
+        let epub_titles: Option<Vec<String>> = if doc.kind == "epub" {
+            std::fs::read(&doc.canonical_path)
+                .ok()
+                .and_then(|bytes| quire_store::text_source::epub_chapter_titles(&bytes).ok())
+        } else {
+            None
+        };
         let group_for = |a: &Annotation| -> Option<String> {
-            let text = markdown_text.as_deref()?;
             match &a.anchor {
-                Some(Anchor::Text { line_start, .. }) => nearest_markdown_heading(text, *line_start),
+                Some(Anchor::Text { line_start, .. }) => markdown_text
+                    .as_deref()
+                    .and_then(|text| nearest_markdown_heading(text, *line_start)),
+                Some(Anchor::Epub { spine_index, .. }) => epub_titles
+                    .as_deref()
+                    .and_then(|titles| titles.get(*spine_index as usize).cloned()),
                 _ => None,
             }
         };

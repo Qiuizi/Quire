@@ -185,6 +185,79 @@ fn markdown_outline_items(text: &str) -> (Vec<MetaOutlineItem>, bool) {
     (build_outline_tree(flat), truncated)
 }
 
+/* ------------------------------ EPUB ------------------------------ */
+
+fn convert_epub_nav(
+    entries: &[quire_office_meta::epub::EpubNavEntry],
+    book: &quire_office_meta::epub::EpubBook,
+    depth: u8,
+    max_items: usize,
+    count: &mut usize,
+    truncated: &mut bool,
+) -> Vec<MetaOutlineItem> {
+    let mut out = Vec::new();
+    for entry in entries {
+        if entry.spine_index.is_none() && entry.children.is_empty() {
+            continue;
+        }
+        if *count >= max_items {
+            *truncated = true;
+            break;
+        }
+        *count += 1;
+        let locator = match entry.spine_index {
+            Some(spine_index) => {
+                let href = entry
+                    .href
+                    .clone()
+                    .or_else(|| {
+                        book.spine
+                            .get(spine_index as usize)
+                            .map(|s| s.href.clone())
+                    })
+                    .unwrap_or_default();
+                if href.is_empty() {
+                    serde_json::Value::Null
+                } else {
+                    serde_json::to_value(Anchor::Epub {
+                        spine_index,
+                        href,
+                        char_start: Some(0),
+                        char_end: Some(0),
+                        element_path: None,
+                    })
+                    .unwrap_or(serde_json::Value::Null)
+                }
+            }
+            None => serde_json::Value::Null,
+        };
+        let title = if entry.title.trim().is_empty() {
+            entry
+                .spine_index
+                .and_then(|idx| book.spine.get(idx as usize))
+                .and_then(|s| s.title.clone())
+                .unwrap_or_else(|| "未命名章节".to_string())
+        } else {
+            entry.title.clone()
+        };
+        let children = convert_epub_nav(
+            &entry.children,
+            book,
+            depth.saturating_add(1),
+            max_items,
+            count,
+            truncated,
+        );
+        out.push(MetaOutlineItem {
+            level: depth.clamp(1, 6),
+            title,
+            locator,
+            children,
+        });
+    }
+    out
+}
+
 /* ------------------------------ Office ------------------------------ */
 
 fn office_kind_str(kind: DocumentKind) -> Option<&'static str> {
@@ -255,6 +328,32 @@ pub async fn get_document_outline_impl(
                         truncated: false,
                     })
                 }
+            })
+            .await
+        }
+        DocumentKind::Epub => {
+            blocking(move || {
+                let snap = ctx.snapshot(doc_id, rev)?;
+                let limits = OfficeLimits::default();
+                let book = quire_office_meta::epub::parse_epub(&snap.bytes, &limits)?;
+                let nav = quire_office_meta::epub::filter_nav_entries(&book.nav);
+                let mut count = 0usize;
+                let mut truncated = false;
+                let items = convert_epub_nav(
+                    &nav,
+                    &book,
+                    1,
+                    limits.max_outline_items as usize,
+                    &mut count,
+                    &mut truncated,
+                );
+                Ok(DocumentOutline {
+                    kind: "epub".into(),
+                    items,
+                    slides: None,
+                    sheets: None,
+                    truncated,
+                })
             })
             .await
         }

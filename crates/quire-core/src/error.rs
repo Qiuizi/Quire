@@ -38,6 +38,7 @@ pub enum ErrorCode {
     CsvValidationFailed,
     TagExists,
     EditLeaseConflict,
+    EpubResourceDenied,
 }
 
 /// 前端 / 协议共用的错误载荷。
@@ -148,6 +149,9 @@ pub enum AppError {
         message: String,
         current_holder_id: String,
     },
+
+    #[error("{message}")]
+    EpubResourceDenied { message: String },
 }
 
 impl AppError {
@@ -367,6 +371,12 @@ impl AppError {
         }
     }
 
+    pub fn epub_resource_denied(message: impl Into<String>) -> Self {
+        Self::EpubResourceDenied {
+            message: message.into(),
+        }
+    }
+
     pub fn code(&self) -> ErrorCode {
         match self {
             Self::FileTooLarge { .. } => ErrorCode::FileTooLarge,
@@ -397,6 +407,7 @@ impl AppError {
             Self::CsvValidationFailed { .. } => ErrorCode::CsvValidationFailed,
             Self::TagExists { .. } => ErrorCode::TagExists,
             Self::EditLeaseConflict { .. } => ErrorCode::EditLeaseConflict,
+            Self::EpubResourceDenied { .. } => ErrorCode::EpubResourceDenied,
         }
     }
 

@@ -9,13 +9,22 @@
 //! 这里把「解析 + 响应构造」做成不依赖 Tauri 运行时的纯函数/异步函数，便于离线单测；
 //! 只有 [`register`] 依赖 Tauri 的协议回调。
 
+use std::sync::Arc;
+
 use quire_core::{AppError, DocId, ErrorCode, Rev};
+use quire_office_meta::epub::{
+    content_type_for, is_html_resource, parse_epub, percent_decode_strict, read_epub_resource,
+    sanitize_epub_xhtml, validate_decoded_resource_path, validate_resource_path, EPUB_CSP,
+};
+use quire_office_meta::OfficeLimits;
 use quire_pdf::engine::{
     BitmapFormat, PageSize, RectPt, RenderRequest, Rotation, rotated_page_size,
 };
+use quire_store::LibraryDb;
 use tauri::Manager;
 
 use crate::commands_v2::render_bitmap;
+use crate::m2_state::M2State;
 use crate::state::{AppCtx, AppState};
 
 /// 未显式携带 `tab` 查询参数的旧版 URL 使用的回退资源视口键；前端页面/缩略图 URL 均带真实 `tab` 参数。
@@ -55,6 +64,14 @@ pub struct PageRoute {
 pub enum AssetRoute {
     Page(PageRoute),
     Raw { doc_id: u64, rev: u32 },
+    /// EPUB 包内资源：`/epub/{docId}/{rev}/res/{path}`（path 相对 OPF 根）。
+    EpubRes {
+        doc_id: u64,
+        rev: u32,
+        rel_path: String,
+    },
+    /// 书库封面临时路由：`/epub/key/{docKey}/cover`（供 library_preview 无 docId/rev 时使用）。
+    EpubKeyCover { doc_key: String },
 }
 
 /// 协议层的请求快照（与 Tauri / http crate 解耦，方便单测）。
@@ -298,9 +315,107 @@ fn parse_generation(value: Option<&str>) -> Result<u64, AppError> {
     }
 }
 
+fn epub_denied(message: impl Into<String>) -> AppError {
+    AppError::epub_resource_denied(message)
+}
+
+fn epub_request_like(path: &str) -> bool {
+    let raw = path.trim_start_matches('/');
+    let first = raw.split('/').next().unwrap_or("");
+    first.eq_ignore_ascii_case("epub") || first.to_ascii_lowercase().starts_with("epub%2f")
+}
+
+fn validate_doc_key(raw: &str) -> Result<String, AppError> {
+    let decoded = percent_decode_strict(raw)
+        .ok_or_else(|| epub_denied("EPUB_RESOURCE_DENIED: docKey 百分号编码非法"))?;
+    if decoded.is_empty()
+        || decoded.len() > 160
+        || decoded.contains('/')
+        || decoded.contains('\\')
+        || decoded.contains(':')
+        || decoded.contains("..")
+        || decoded.chars().any(|c| c.is_control() || c == '\0')
+    {
+        return Err(epub_denied("EPUB_RESOURCE_DENIED: docKey 非法"));
+    }
+    Ok(decoded)
+}
+
+fn parse_epub_route_normal(raw: &str) -> Result<AssetRoute, AppError> {
+    let segs: Vec<&str> = raw.split('/').collect();
+    match segs.as_slice() {
+        ["epub", doc, rev, "res", rest @ ..] => {
+            if rest.is_empty() {
+                return Err(epub_denied("EPUB_RESOURCE_DENIED: 资源路径为空"));
+            }
+            let doc_id = parse_digits_u64(doc)
+                .ok_or_else(|| invalid("EPUB docId 必须是数字"))?;
+            let rev = parse_digits_u32(rev)
+                .ok_or_else(|| invalid("EPUB rev 必须是数字"))?;
+            let rel_path = validate_resource_path(&rest.join("/"))?;
+            Ok(AssetRoute::EpubRes {
+                doc_id,
+                rev,
+                rel_path,
+            })
+        }
+        ["epub", "key", key, "cover"] => Ok(AssetRoute::EpubKeyCover {
+            doc_key: validate_doc_key(key)?,
+        }),
+        _ => Err(epub_denied("EPUB_RESOURCE_DENIED: 无法识别的 EPUB 资源路径")),
+    }
+}
+
+fn parse_epub_route_decoded(decoded_path: &str) -> Result<AssetRoute, AppError> {
+    let trimmed = decoded_path.trim_start_matches('/');
+    let segs: Vec<&str> = trimmed.split('/').collect();
+    match segs.as_slice() {
+        ["epub", doc, rev, "res", rest @ ..] => {
+            if rest.is_empty() {
+                return Err(epub_denied("EPUB_RESOURCE_DENIED: 资源路径为空"));
+            }
+            let doc_id = parse_digits_u64(doc)
+                .ok_or_else(|| invalid("EPUB docId 必须是数字"))?;
+            let rev = parse_digits_u32(rev)
+                .ok_or_else(|| invalid("EPUB rev 必须是数字"))?;
+            let rel_path = validate_decoded_resource_path(&rest.join("/"))?;
+            Ok(AssetRoute::EpubRes {
+                doc_id,
+                rev,
+                rel_path,
+            })
+        }
+        ["epub", "key", key, "cover"] => Ok(AssetRoute::EpubKeyCover {
+            doc_key: validate_doc_key(key)?,
+        }),
+        _ => Err(epub_denied("EPUB_RESOURCE_DENIED: 无法识别的 EPUB 资源路径")),
+    }
+}
+
+/// 解析 EPUB 专属路径；非 EPUB 路径返回 `Ok(None)`，交给通用路径解析。
+fn parse_epub_asset_path(path: &str) -> Result<Option<AssetRoute>, AppError> {
+    if !epub_request_like(path) {
+        return Ok(None);
+    }
+    let raw = path.trim_start_matches('/');
+    let first = raw.split('/').next().unwrap_or("");
+    if first.eq_ignore_ascii_case("epub") && raw.contains('/') {
+        // 正常按段路径：保留资源后缀原始编码，交给 validate_resource_path 单次解码。
+        parse_epub_route_normal(raw).map(Some)
+    } else {
+        let decoded = percent_decode_strict(raw)
+            .ok_or_else(|| epub_denied("EPUB_RESOURCE_DENIED: 非法百分号编码"))?;
+        parse_epub_route_decoded(&decoded).map(Some)
+    }
+}
+
 /// 解析逻辑路径 + 查询串。路径只接受纯数字的 docId / rev / page / col / row，
 /// 任何非数字、`..` 或文件路径一律返回 `INVALID_ARGUMENT`（HTTP 400）。
+/// EPUB 资源路径先独立分流：越界/非法一律 `EPUB_RESOURCE_DENIED`（HTTP 403）。
 pub fn parse_asset_path(path: &str, query: Option<&str>) -> Result<AssetRoute, AppError> {
+    if let Some(route) = parse_epub_asset_path(path)? {
+        return Ok(route);
+    }
     // 兼容两种来源：
     // 1. 按段编码的正常 URL：/pdf/7/3/page/0；
     // 2. 旧版 convertFileSrc(整串) 产生 /pdf%2F7%2F3%2Fpage%2F0（http::Uri::path 保留 %2F）。
@@ -383,6 +498,7 @@ pub fn status_for_code(code: ErrorCode) -> u16 {
         | ErrorCode::DocxReadOnlyNode
         | ErrorCode::EditLeaseConflict => 409,
         ErrorCode::PdfSigned => 409,
+        ErrorCode::EpubResourceDenied => 403,
         ErrorCode::IoError | ErrorCode::DbError => 500,
         ErrorCode::Conflict | ErrorCode::ReadOnly | ErrorCode::NotFound => 409,
         ErrorCode::SaveFailed | ErrorCode::DiskFull | ErrorCode::IndexNotReady => 503,
@@ -399,6 +515,9 @@ pub fn error_response(err: &AppError, origin: Option<&str>) -> AssetResponse {
         .header("Cache-Control", NO_STORE_CACHE)
         .header("Content-Length", body.len().to_string())
         .body(body);
+    if err.code() == ErrorCode::EpubResourceDenied {
+        resp = resp.header("X-Quire-Error", "EPUB_RESOURCE_DENIED");
+    }
     apply_cors(&mut resp, origin);
     resp
 }
@@ -606,9 +725,77 @@ fn handle_raw(ctx: &AppCtx, doc_id: u64, rev: u32, range: Option<&str>) -> Resul
         .body(bytes[start as usize..=end as usize].to_vec()))
 }
 
+fn with_epub_security(resp: AssetResponse) -> AssetResponse {
+    resp.header("Content-Security-Policy", EPUB_CSP)
+        .header("X-Content-Type-Options", "nosniff")
+}
+
+fn handle_epub_resource(
+    ctx: &AppCtx,
+    doc_id: u64,
+    rev: u32,
+    rel_path: &str,
+) -> Result<AssetResponse, AppError> {
+    let snap = ctx.snapshot(doc_id, rev)?;
+    let limits = OfficeLimits::default();
+    let book = parse_epub(&snap.bytes, &limits)?;
+    let declared = book.manifest_by_href(rel_path).map(|m| m.media_type.as_str());
+    let raw = read_epub_resource(&snap.bytes, &book, rel_path, &limits)?
+        .ok_or_else(|| epub_denied("EPUB_RESOURCE_DENIED: 资源不存在"))?;
+    let content_type = content_type_for(rel_path, declared);
+    let body = if is_html_resource(rel_path, declared) {
+        sanitize_epub_xhtml(&raw, &limits)?
+    } else {
+        raw
+    };
+    let resp = AssetResponse::new(200)
+        .header("Content-Type", content_type)
+        .header("Cache-Control", "private, max-age=300")
+        .header("Content-Length", body.len().to_string())
+        .body(body);
+    Ok(with_epub_security(resp))
+}
+
+fn handle_epub_cover_by_key(
+    library: Option<&Arc<LibraryDb>>,
+    doc_key: &str,
+) -> Result<AssetResponse, AppError> {
+    let library = library.ok_or_else(|| epub_denied("EPUB_RESOURCE_DENIED: 书库不可用"))?;
+    let canonical_path = library.with_conn(|conn| {
+        quire_store::identity::get_document(conn, doc_key).map(|d| d.canonical_path)
+    })?;
+    let bytes = std::fs::read(&canonical_path)
+        .map_err(|e| epub_denied(format!("EPUB_RESOURCE_DENIED: 无法读取 EPUB 文件：{e}")))?;
+    let limits = OfficeLimits::default();
+    let book = parse_epub(&bytes, &limits)?;
+    let cover_href = book
+        .cover_href
+        .clone()
+        .ok_or_else(|| epub_denied("EPUB_RESOURCE_DENIED: 该书没有封面"))?;
+    let body = read_epub_resource(&bytes, &book, &cover_href, &limits)?
+        .ok_or_else(|| epub_denied("EPUB_RESOURCE_DENIED: 封面资源不存在"))?;
+    let content_type = content_type_for(&cover_href, book.cover_media_type.as_deref());
+    let resp = AssetResponse::new(200)
+        .header("Content-Type", content_type)
+        .header("Cache-Control", "private, max-age=300")
+        .header("Content-Length", body.len().to_string())
+        .body(body);
+    Ok(with_epub_security(resp))
+}
+
 /// 处理一个 `quire-asset` 请求（不依赖 Tauri 运行时）。
 pub async fn handle_asset(ctx: AppCtx, req: AssetRequest) -> AssetResponse {
+    handle_asset_with_library(ctx, req, None).await
+}
+
+/// 带书库上下文的协议处理入口（书库封面 `/epub/key/{docKey}/cover` 需要查询真相库）。
+pub async fn handle_asset_with_library(
+    ctx: AppCtx,
+    req: AssetRequest,
+    library: Option<Arc<LibraryDb>>,
+) -> AssetResponse {
     let origin = req.origin.as_deref();
+    let epub_like = epub_request_like(&req.path);
     if req.method.eq_ignore_ascii_case("OPTIONS") {
         let mut resp = AssetResponse::new(204)
             .header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
@@ -616,6 +803,9 @@ pub async fn handle_asset(ctx: AppCtx, req: AssetRequest) -> AssetResponse {
             .header("Access-Control-Max-Age", "600")
             .header("Cache-Control", NO_STORE_CACHE);
         apply_cors(&mut resp, origin);
+        if epub_like {
+            resp = with_epub_security(resp);
+        }
         return resp;
     }
     let result = async {
@@ -625,6 +815,14 @@ pub async fn handle_asset(ctx: AppCtx, req: AssetRequest) -> AssetResponse {
         match parse_asset_path(&req.path, req.query.as_deref())? {
             AssetRoute::Page(route) => handle_page(&ctx, route).await,
             AssetRoute::Raw { doc_id, rev } => handle_raw(&ctx, doc_id, rev, req.range.as_deref()),
+            AssetRoute::EpubRes {
+                doc_id,
+                rev,
+                rel_path,
+            } => handle_epub_resource(&ctx, doc_id, rev, &rel_path),
+            AssetRoute::EpubKeyCover { doc_key } => {
+                handle_epub_cover_by_key(library.as_ref(), &doc_key)
+            }
         }
     }
     .await;
@@ -641,7 +839,13 @@ pub async fn handle_asset(ctx: AppCtx, req: AssetRequest) -> AssetResponse {
             apply_cors(&mut resp, origin);
             resp
         }
-        Err(err) => error_response(&err, origin),
+        Err(err) => {
+            let mut resp = error_response(&err, origin);
+            if epub_like || err.code() == ErrorCode::EpubResourceDenied {
+                resp = with_epub_security(resp);
+            }
+            resp
+        }
     }
 }
 
@@ -649,9 +853,14 @@ pub async fn handle_asset(ctx: AppCtx, req: AssetRequest) -> AssetResponse {
 pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.register_asynchronous_uri_scheme_protocol("quire-asset", |ctx, request, responder| {
         let app_ctx = ctx.app_handle().state::<AppState>().ctx();
+        let library = ctx
+            .app_handle()
+            .try_state::<M2State>()
+            .and_then(|state| state.backend().ok())
+            .map(|backend| backend.library.clone());
         let asset_req = AssetRequest::from_http(&request);
         tauri::async_runtime::spawn(async move {
-            let response = handle_asset(app_ctx, asset_req).await;
+            let response = handle_asset_with_library(app_ctx, asset_req, library).await;
             responder.respond(response.into_http());
         });
     })

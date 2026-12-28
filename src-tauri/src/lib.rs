@@ -15,6 +15,7 @@ mod commands_m2_search;
 mod commands_m2_store;
 mod commands_m2_xlsx_edit;
 mod commands_m3_docx_edit;
+mod commands_m3_epub;
 mod commands_m3_library;
 mod commands_m3_pdf_annot;
 mod commands_v2;
@@ -35,6 +36,8 @@ mod tests_m2_store;
 mod tests_m2_xlsx_edit;
 #[cfg(test)]
 mod tests_m3_docx_edit;
+#[cfg(test)]
+mod tests_m3_epub;
 #[cfg(test)]
 mod tests_m3_t1;
 #[cfg(test)]
@@ -234,6 +237,8 @@ pub fn run() {
             commands_m3_docx_edit::docx_draft_put,
             commands_m3_docx_edit::docx_draft_get,
             commands_m3_docx_edit::docx_draft_delete,
+            commands_m3_epub::epub_open,
+            commands_m3_epub::epub_read_chapter,
             commands_m3_library::library_list,
             commands_m3_library::library_set_starred,
             commands_m3_library::library_tags_list,

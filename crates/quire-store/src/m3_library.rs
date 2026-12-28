@@ -889,8 +889,22 @@ pub fn library_preview(
             }
         }
         "epub" => {
-            // M3-T4 接入 EPUB 解析后填充 coverUrl / authors。
-            preview.language = doc.language.clone();
+            let bytes = std::fs::read(&doc.canonical_path)
+                .map_err(|e| AppError::io(format!("无法读取预览文件：{e}")))?;
+            let limits = quire_office_meta::OfficeLimits::default();
+            let book = quire_office_meta::epub::parse_epub(&bytes, &limits)?;
+            if !book.title.trim().is_empty() {
+                preview.title = book.title.clone();
+            }
+            preview.authors = book.authors.clone();
+            preview.language = book.language.clone().or(doc.language.clone());
+            if let Some(cover_href) = book.cover_href.as_deref() {
+                if let Ok(Some(_)) = quire_office_meta::epub::read_epub_resource(
+                    &bytes, &book, cover_href, &limits,
+                ) {
+                    preview.cover_url = Some(quire_office_meta::epub::epub_cover_url(doc_key));
+                }
+            }
         }
         _ => {}
     }

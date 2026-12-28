@@ -296,6 +296,80 @@ pub fn reanchor_office(
     }
 }
 
+/// EPUB 文档重新锚定：原章节优先，其次按离原章节由近到远查找 quote。
+/// `chapters` 为 `(spineIndex, href, 章节纯文本)`，按 spine 顺序排列。
+pub fn reanchor_epub(
+    anchor: &Anchor,
+    quote: &str,
+    prefix: Option<&str>,
+    suffix: Option<&str>,
+    chapters: &[(u32, String, String)],
+) -> Option<ReanchorOutcome> {
+    let Anchor::Epub {
+        spine_index,
+        href,
+        char_start,
+        element_path,
+        ..
+    } = anchor
+    else {
+        return None;
+    };
+    if quote.trim().is_empty() || chapters.is_empty() {
+        return Some(ReanchorOutcome {
+            anchor: Some(anchor.clone()),
+            state: "orphaned",
+        });
+    }
+    let find_in_chapter = |chapter_text: &str, original: usize| -> Option<(usize, usize)> {
+        pick_best_match(chapter_text, quote, prefix, suffix, original)
+            .or_else(|| fuzzy_near(chapter_text, quote, original))
+    };
+    if let Some((idx, ch_href, ch_text)) = chapters
+        .iter()
+        .find(|(idx, ch_href, _)| idx == spine_index || ch_href == href)
+    {
+        let original = char_start.unwrap_or(0) as usize;
+        if let Some((start, end)) = find_in_chapter(ch_text, original) {
+            return Some(ReanchorOutcome {
+                anchor: Some(Anchor::Epub {
+                    spine_index: *idx,
+                    href: ch_href.clone(),
+                    char_start: Some(start as u32),
+                    char_end: Some(end as u32),
+                    element_path: element_path.clone(),
+                }),
+                state: "reanchored",
+            });
+        }
+    }
+    let mut order: Vec<usize> = (0..chapters.len())
+        .filter(|i| &chapters[*i].0 != spine_index)
+        .collect();
+    order.sort_by_key(|i| chapters[*i].0.abs_diff(*spine_index));
+    for i in order {
+        let (idx, ch_href, ch_text) = &chapters[i];
+        if let Some((start, end)) = pick_best_match(ch_text, quote, prefix, suffix, 0)
+            .or_else(|| fuzzy_near(ch_text, quote, 0))
+        {
+            return Some(ReanchorOutcome {
+                anchor: Some(Anchor::Epub {
+                    spine_index: *idx,
+                    href: ch_href.clone(),
+                    char_start: Some(start as u32),
+                    char_end: Some(end as u32),
+                    element_path: None,
+                }),
+                state: "reanchored",
+            });
+        }
+    }
+    Some(ReanchorOutcome {
+        anchor: Some(anchor.clone()),
+        state: "orphaned",
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

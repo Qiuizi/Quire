@@ -2,6 +2,7 @@
 //! 其他格式（PDF 按页、Office 按段落 / 幻灯片 / 工作表）由 src-tauri 侧构造同构的 `TextUnit`。
 
 use quire_core::AppError;
+use quire_office_meta::epub::{epub_chapters_text, parse_epub};
 use quire_office_meta::{extract_office_text_with_truncation, OfficeLimits};
 
 use crate::anchor::Anchor;
@@ -238,6 +239,158 @@ pub fn office_plain_text(kind: &str, bytes: &[u8]) -> Result<String, AppError> {
         .map(|u| u.body)
         .collect::<Vec<_>>()
         .join("\n"))
+}
+
+/// EPUB 文档 → 索引文本单元：按 spine 顺序、章节内按段落分块，locator 为 [`Anchor::Epub`]。
+pub fn text_units_from_epub(bytes: &[u8]) -> Result<Vec<TextUnit>, AppError> {
+    const EPUB_CHUNK_CHARS: usize = 1200;
+    let limits = OfficeLimits::default();
+    let chapters = epub_chapters_text(bytes, &limits)?;
+    let mut units: Vec<TextUnit> = Vec::new();
+    let mut unit_index = 0u32;
+    for (spine_index, href, title, text) in chapters {
+        let mut offset = 0usize;
+        let mut para_start = 0usize;
+        let mut para_end = 0usize;
+        let mut para_chars = 0usize;
+        let mut para_body = String::new();
+        let mut push_unit = |start: usize,
+                             end: usize,
+                             body: String,
+                             units: &mut Vec<TextUnit>,
+                             unit_index: &mut u32| {
+            let anchor = Anchor::Epub {
+                spine_index,
+                href: href.clone(),
+                char_start: Some(start as u32),
+                char_end: Some(end as u32),
+                element_path: None,
+            };
+            units.push(TextUnit {
+                unit_kind: format!("chapter:{title}"),
+                unit_index: *unit_index,
+                locator: serde_json::to_value(anchor).unwrap_or(serde_json::Value::Null),
+                body,
+                page_only: false,
+            });
+            *unit_index += 1;
+        };
+        for line in text.split_inclusive('\n') {
+            let content = line.trim_end_matches('\n');
+            let line_chars = line.chars().count();
+            let content_chars = content.chars().count();
+            if content.trim().is_empty() {
+                offset += line_chars;
+                continue;
+            }
+            if para_body.is_empty() {
+                if content_chars > EPUB_CHUNK_CHARS {
+                    let chars: Vec<char> = content.chars().collect();
+                    let mut local = 0usize;
+                    while local < chars.len() {
+                        let take = EPUB_CHUNK_CHARS.min(chars.len() - local);
+                        let piece: String = chars[local..local + take].iter().collect();
+                        push_unit(
+                            offset + local,
+                            offset + local + take,
+                            piece,
+                            &mut units,
+                            &mut unit_index,
+                        );
+                        local += take;
+                    }
+                    offset += line_chars;
+                    continue;
+                }
+                para_start = offset;
+                para_end = offset + content_chars;
+                para_chars = content_chars;
+                para_body.push_str(content);
+            } else if para_chars + 1 + content_chars <= EPUB_CHUNK_CHARS {
+                para_body.push('\n');
+                para_body.push_str(content);
+                para_chars += 1 + content_chars;
+                para_end = offset + content_chars;
+            } else {
+                push_unit(
+                    para_start,
+                    para_end,
+                    std::mem::take(&mut para_body),
+                    &mut units,
+                    &mut unit_index,
+                );
+                para_chars = 0;
+                if content_chars > EPUB_CHUNK_CHARS {
+                    let chars: Vec<char> = content.chars().collect();
+                    let mut local = 0usize;
+                    while local < chars.len() {
+                        let take = EPUB_CHUNK_CHARS.min(chars.len() - local);
+                        let piece: String = chars[local..local + take].iter().collect();
+                        push_unit(
+                            offset + local,
+                            offset + local + take,
+                            piece,
+                            &mut units,
+                            &mut unit_index,
+                        );
+                        local += take;
+                    }
+                    para_body.clear();
+                } else {
+                    para_start = offset;
+                    para_end = offset + content_chars;
+                    para_chars = content_chars;
+                    para_body.push_str(content);
+                }
+            }
+            offset += line_chars;
+        }
+        if !para_body.trim().is_empty() {
+            push_unit(
+                para_start,
+                para_end,
+                para_body,
+                &mut units,
+                &mut unit_index,
+            );
+        }
+    }
+    Ok(units)
+}
+
+/// EPUB 纯文本（章节间空行拼接），供重新锚定按 quote 匹配。
+pub fn epub_plain_text(bytes: &[u8]) -> Result<String, AppError> {
+    let chapters = epub_chapters_text(bytes, &OfficeLimits::default())?;
+    Ok(chapters
+        .into_iter()
+        .map(|(_, _, _, text)| text)
+        .collect::<Vec<_>>()
+        .join("\n\n"))
+}
+
+/// 按 spine 顺序返回 `(spineIndex, href, text)`，供 EpubAnchor 重新锚定。
+pub fn epub_reanchor_chapters(bytes: &[u8]) -> Result<Vec<(u32, String, String)>, AppError> {
+    let chapters = epub_chapters_text(bytes, &OfficeLimits::default())?;
+    Ok(chapters
+        .into_iter()
+        .map(|(idx, href, _title, text)| (idx, href, text))
+        .collect())
+}
+
+/// 按 spine 顺序返回章节标题（优先 NAV/NCX 标题，否则「第 N 章」）。
+pub fn epub_chapter_titles(bytes: &[u8]) -> Result<Vec<String>, AppError> {
+    let book = parse_epub(bytes, &OfficeLimits::default())?;
+    Ok(book
+        .spine
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            s.title
+                .clone()
+                .filter(|t| !t.trim().is_empty())
+                .unwrap_or_else(|| format!("第 {} 章", i + 1))
+        })
+        .collect())
 }
 
 #[cfg(test)]

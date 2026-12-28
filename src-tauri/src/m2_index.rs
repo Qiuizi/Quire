@@ -141,6 +141,8 @@ pub fn build_units_for_index(
         }
         "docx" | "pptx" | "xlsx" => quire_store::text_source::text_units_from_office(kind, bytes)
             .map_err(|e| e.to_string()),
+        "epub" => quire_store::text_source::text_units_from_epub(bytes)
+            .map_err(|e| e.to_string()),
         _ => Ok(Vec::new()),
     }
 }
