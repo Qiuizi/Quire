@@ -1,6 +1,9 @@
 //! 索引文本单元：MD / TXT 按段落（Markdown 按最近上级标题分段）切块；
 //! 其他格式（PDF 按页、Office 按段落 / 幻灯片 / 工作表）由 src-tauri 侧构造同构的 `TextUnit`。
 
+use quire_core::AppError;
+use quire_office_meta::{extract_office_text_with_truncation, OfficeLimits};
+
 use crate::anchor::Anchor;
 
 /// 一个可检索文本单元 = 一个 chunk。
@@ -80,7 +83,7 @@ struct ChunkDraft {
     body: String,
 }
 
-/// 把 Markdown / 纯文本切成检索块。
+/// 把 Markdown / 纯文本切成检索块（见 [`text_units_from_plain`]）。
 /// - Markdown：按空行分段，标题行切换 `section:<标题>` 分组；标题本身也作为可检索文本；
 /// - TXT：按空行分段，`section:`（正文）；
 /// - 超长段落按 1500 字符硬切。
@@ -207,6 +210,34 @@ pub fn text_units_from_plain(kind: &str, text: &str) -> Vec<TextUnit> {
             }
         })
         .collect()
+}
+
+/// Office 文档（DOCX / PPTX / XLSX）→ 索引文本单元：只读抽取，锚点为对应 Office 锚点。
+/// 抽取失败 / 超过安全上限时返回类型化 `AppError`（PARSE_FAILED / BUDGET_EXCEEDED / INVALID_ARGUMENT）。
+pub fn text_units_from_office(kind: &str, bytes: &[u8]) -> Result<Vec<TextUnit>, AppError> {
+    let (units, _truncated) =
+        extract_office_text_with_truncation(bytes, kind, &OfficeLimits::default())?;
+    Ok(units
+        .into_iter()
+        .map(|u| TextUnit {
+            unit_kind: u.unit_kind,
+            unit_index: u.unit_index,
+            locator: u.locator,
+            body: u.body,
+            page_only: false,
+        })
+        .collect())
+}
+
+/// Office 文档纯文本（段落 / 幻灯片 / 表格行按换行拼接），供重新锚定按 quote 匹配。
+pub fn office_plain_text(kind: &str, bytes: &[u8]) -> Result<String, AppError> {
+    let (units, _truncated) =
+        extract_office_text_with_truncation(bytes, kind, &OfficeLimits::default())?;
+    Ok(units
+        .into_iter()
+        .map(|u| u.body)
+        .collect::<Vec<_>>()
+        .join("\n"))
 }
 
 #[cfg(test)]

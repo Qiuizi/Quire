@@ -94,7 +94,7 @@ fn nearest_markdown_heading(text: &str, line_no: u32) -> Option<String> {
 }
 
 /// 读取文档当前字节对应的文本来源，供重新锚定使用。
-/// 返回 `(kind, text_kind, pdf_pages)`；Office 在 T3 接入前返回 None。
+/// Office（DOCX / PPTX / XLSX）使用 T3 抽取的纯文本流按 quote 匹配。
 fn load_reanchor_source(ctx: &AppCtx, snap: &Arc<quire_docs::pool::Snapshot>) -> Option<ReanchorSource> {
     match snap.kind {
         DocumentKind::Markdown | DocumentKind::Text => {
@@ -109,6 +109,12 @@ fn load_reanchor_source(ctx: &AppCtx, snap: &Arc<quire_docs::pool::Snapshot>) ->
             }
             Some(ReanchorSource::PdfPages(pages))
         }
+        DocumentKind::Docx | DocumentKind::Pptx | DocumentKind::Xlsx => {
+            let kind = schema_kind_of(snap.kind);
+            quire_store::text_source::office_plain_text(kind, &snap.bytes)
+                .ok()
+                .map(ReanchorSource::OfficeText)
+        }
         _ => None,
     }
 }
@@ -116,6 +122,7 @@ fn load_reanchor_source(ctx: &AppCtx, snap: &Arc<quire_docs::pool::Snapshot>) ->
 enum ReanchorSource {
     Text(String),
     PdfPages(Vec<String>),
+    OfficeText(String),
 }
 
 fn run_reanchor(library: &LibraryDb, doc_key: &str, fingerprint: &str, source: &Option<ReanchorSource>) {
@@ -160,6 +167,17 @@ fn run_reanchor(library: &LibraryDb, doc_key: &str, fingerprint: &str, source: &
                     _ => Some((item.anchor.clone(), "orphaned")),
                 }
             }
+            Some(ReanchorSource::OfficeText(text)) => match item.anchor.as_ref() {
+                Some(a) => reanchor_office(a, &item.quote, Some(text))
+                    .map(|r| (r.anchor, r.state)),
+                None => {
+                    if !item.quote.trim().is_empty() && text.contains(&item.quote) {
+                        Some((None, "reanchored"))
+                    } else {
+                        Some((None, "orphaned"))
+                    }
+                }
+            },
             None => item
                 .anchor
                 .as_ref()

@@ -8,6 +8,7 @@
 
 mod associations;
 mod commands;
+mod commands_m2_outline;
 mod commands_m2_search;
 mod commands_m2_store;
 mod commands_v2;
@@ -18,6 +19,8 @@ mod state;
 
 #[cfg(test)]
 mod tests_m1;
+#[cfg(test)]
+mod tests_m2_outline;
 #[cfg(test)]
 mod tests_m2_search;
 #[cfg(test)]
@@ -179,6 +182,7 @@ pub fn run() {
             commands_m2_search::library_index_rebuild,
             commands_m2_search::library_recent,
             commands_m2_search::document_search,
+            commands_m2_outline::get_document_outline,
             commands::defaults_status,
             commands::register_associations,
             commands::open_default_apps_settings,

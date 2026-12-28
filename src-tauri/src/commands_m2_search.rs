@@ -338,6 +338,24 @@ fn clamp01(v: f32) -> f64 {
     (v as f64).clamp(0.0, 1.0)
 }
 
+/// 把 Office 文本单元锚点细化到具体命中区间：DOCX / PPTX 写入 charStart / charEnd，
+/// XLSX 保持行范围（A1:B1 形式）不变；随后反序列化为强类型 `Anchor`。
+fn office_hit_locator(
+    unit_locator: &serde_json::Value,
+    start: usize,
+    end: usize,
+) -> Option<Anchor> {
+    let mut loc = unit_locator.clone();
+    if let Some(obj) = loc.as_object_mut() {
+        let kind = obj.get("kind").and_then(|k| k.as_str()).unwrap_or("");
+        if kind == "docx" || kind == "pptx" {
+            obj.insert("charStart".into(), serde_json::json!(start as u32));
+            obj.insert("charEnd".into(), serde_json::json!(end as u32));
+        }
+    }
+    serde_json::from_value::<Anchor>(loc).ok()
+}
+
 /// 把命中范围映射到 PDF 页面坐标（归一化 0..1，原点左上）；span 文本对不上时返回空。
 fn pdf_rects_for_range(
     layer: &PageTextLayer,
@@ -488,7 +506,47 @@ pub async fn document_search_impl(
                     offset += chars.len();
                 }
             }
-            // Office 文档内检索在 T3 接入（先返回空结果）。
+            // Office 文档：基于 quire-office-meta 抽取的文本单元做文档内检索，
+// 命中 locator 为对应 Office 锚点（charStart/charEnd 落到具体命中区间）。
+            DocumentKind::Docx | DocumentKind::Pptx | DocumentKind::Xlsx => {
+                let kind = match snap.kind {
+                    DocumentKind::Docx => "docx",
+                    DocumentKind::Pptx => "pptx",
+                    _ => "xlsx",
+                };
+                let (units, _truncated) = quire_office_meta::extract_office_text_with_truncation(
+                    &snap.bytes,
+                    kind,
+                    &quire_office_meta::OfficeLimits::default(),
+                )?;
+                let total = units
+                    .iter()
+                    .map(|u| u.body.chars().count())
+                    .sum::<usize>()
+                    .max(1);
+                let mut offset = 0usize;
+                'units: for u in &units {
+                    let chars: Vec<char> = u.body.chars().collect();
+                    let all = find_all_matches(&u.body, &trimmed, cs, ww);
+                    for (start, end) in all {
+                        if hits.len() >= limit {
+                            truncated = true;
+                            break 'units;
+                        }
+                        let (snippet, match_start, match_length) =
+                            snippet_around(&chars, start, end, 30);
+                        hits.push(DocumentSearchHit {
+                            locator: office_hit_locator(&u.locator, start, end),
+                            page_only: false,
+                            snippet,
+                            match_start,
+                            match_length,
+                            ratio: ((offset + start) as f64 / total as f64).clamp(0.0, 1.0),
+                        });
+                    }
+                    offset += chars.len();
+                }
+            }
             _ => {}
         }
 

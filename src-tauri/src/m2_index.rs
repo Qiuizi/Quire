@@ -96,7 +96,7 @@ fn process_job(ctx: &AppCtx, library: &LibraryDb, index: &IndexDb, job: IndexJob
     }
 }
 
-/// 按文档类型抽取可检索文本单元（PDF 按页，MD/TXT 按段落；Office 由 T3 接入）。
+/// 按文档类型抽取可检索文本单元（PDF 按页，MD/TXT 按段落，DOCX/PPTX/XLSX 走 quire-office-meta）。
 pub fn build_units_for_index(
     ctx: &AppCtx,
     kind: &str,
@@ -139,7 +139,8 @@ pub fn build_units_for_index(
             }
             Ok(units)
         }
-        // Office 文本抽取在 M2-T3 接入；接入前记为 skipped。
+        "docx" | "pptx" | "xlsx" => quire_store::text_source::text_units_from_office(kind, bytes)
+            .map_err(|e| e.to_string()),
         _ => Ok(Vec::new()),
     }
 }
