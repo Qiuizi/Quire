@@ -8,14 +8,18 @@
 
 mod associations;
 mod commands;
+mod commands_m2_search;
 mod commands_m2_store;
 mod commands_v2;
+mod m2_index;
 mod m2_state;
 mod protocol;
 mod state;
 
 #[cfg(test)]
 mod tests_m1;
+#[cfg(test)]
+mod tests_m2_search;
 #[cfg(test)]
 mod tests_m2_store;
 
@@ -132,7 +136,8 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir().join("Quire"));
-            let backend = match m2_state::M2Backend::open(&data_dir) {
+            let app_ctx = app.state::<AppState>().ctx();
+            let backend = match m2_state::M2Backend::open_with_ctx(&data_dir, app_ctx) {
                 Ok(b) => Ok(std::sync::Arc::new(b)),
                 Err(e) => {
                     eprintln!("[quire][m2] 打开本地数据库失败：{e}");
@@ -168,6 +173,12 @@ pub fn run() {
             commands_m2_store::bookmarks_delete,
             commands_m2_store::reading_progress_get,
             commands_m2_store::reading_progress_put,
+            commands_m2_search::library_search,
+            commands_m2_search::library_search_cancel,
+            commands_m2_search::library_index_status,
+            commands_m2_search::library_index_rebuild,
+            commands_m2_search::library_recent,
+            commands_m2_search::document_search,
             commands::defaults_status,
             commands::register_associations,
             commands::open_default_apps_settings,

@@ -5,11 +5,17 @@ pub mod anchor;
 pub mod annotations;
 pub mod atomic_file;
 pub mod bookmarks;
+pub mod cjk_terms;
 pub mod db;
 pub mod export_markdown;
 pub mod identity;
+pub mod index_db;
+pub mod index_queue;
 pub mod progress;
+pub mod query_router;
 pub mod reanchor;
+pub mod search;
+pub mod text_source;
 
 pub use anchor::Anchor;
 pub use annotations::{Annotation, AnnotationInput};

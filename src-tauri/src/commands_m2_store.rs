@@ -210,6 +210,15 @@ pub async fn document_resolve_impl(
             let source = load_reanchor_source(&ctx, &snap);
             run_reanchor(&m2.library, &outcome.doc_key, &fingerprint, &source);
         }
+        // 全文索引：当前阅读文档插队优先。
+        crate::m2_index::enqueue_current_doc(
+            &m2.queue,
+            &m2.index,
+            &outcome.doc_key,
+            &outcome.canonical_path,
+            kind,
+            &fingerprint,
+        );
 
         Ok(DocumentIdentity {
             doc_key: outcome.doc_key,
