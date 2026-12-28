@@ -1,0 +1,66 @@
+import { IconSidebar } from "../../components/icons";
+import { toggleLeft, toggleInspectorTab, useLayout } from "../../stores/layoutStore";
+import type { AdapterRuntime } from "../../viewers/adapter";
+
+/**
+ * D2 locked: DOCX edit Row 2 has exactly 14 controls and only property-level styling.
+ * Entries: sidebar, filename, undo, redo, paragraph style, B, I, U, S, align, save pill,
+ * read/edit toggle, inspector, more.
+ */
+export const DOCX_EDIT_TOOLBAR_CONTROLS = [
+  "侧栏开关", "文件名", "撤销", "重做", "段落样式", "B", "I", "U", "S",
+  "对齐", "保存状态", "阅读/编辑", "检查器开关", "更多",
+] as const;
+export const DOCX_EDIT_TOOLBAR_CONTROL_COUNT = DOCX_EDIT_TOOLBAR_CONTROLS.length;
+export const DOCX_PARAGRAPH_STYLES = [
+  { id: "Normal", label: "正文" }, { id: "Heading1", label: "标题 1" },
+  { id: "Heading2", label: "标题 2" }, { id: "Heading3", label: "标题 3" },
+] as const;
+export const DOCX_ALIGN_OPTIONS = [
+  { id: "left", label: "左对齐" }, { id: "center", label: "居中" },
+  { id: "right", label: "右对齐" }, { id: "both", label: "两端对齐" },
+] as const;
+
+export interface DocxToolbarActions {
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onStyle?: (styleId: string) => void;
+  onBold?: () => void;
+  onItalic?: () => void;
+  onUnderline?: () => void;
+  onStrike?: () => void;
+  onAlign?: (align: "left" | "center" | "right" | "both") => void;
+  onMode?: () => void;
+  onMore?: () => void;
+  saveState?: "idle" | "saving" | "saved" | "failed";
+}
+
+export default function DocxEditToolbar({ tabId, adapter, actions = {} }: { tabId: string; adapter: AdapterRuntime; actions?: DocxToolbarActions }) {
+  const layout = useLayout();
+  void tabId;
+  return (
+    <div className="m3-docx-toolbar" data-control-count={DOCX_EDIT_TOOLBAR_CONTROL_COUNT}>
+      <button type="button" className="wb-tb-btn" data-docx-control="侧栏开关" title={layout.leftOpen ? "收起左侧抽屉" : "展开左侧抽屉"} onClick={toggleLeft}><IconSidebar size={15} /></button>
+      <span className="wb-tb-title" data-docx-control="文件名" title={adapter.handle.path}>{adapter.handle.path.split(/[\\/]/).pop()}</span>
+      <button type="button" className="wb-tb-btn" data-docx-control="撤销" title="撤销" onClick={actions.onUndo}>↶</button>
+      <button type="button" className="wb-tb-btn" data-docx-control="重做" title="重做" onClick={actions.onRedo}>↷</button>
+      <span className="wb-tb-sep" />
+      <select className="m3-docx-select" data-docx-control="段落样式" aria-label="段落样式" defaultValue="Normal" onChange={(e) => actions.onStyle?.(e.target.value)}>
+        {DOCX_PARAGRAPH_STYLES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+      </select>
+      <button type="button" className="wb-tb-btn m3-fmt-b" data-docx-control="B" title="加粗" onClick={actions.onBold}>B</button>
+      <button type="button" className="wb-tb-btn m3-fmt-i" data-docx-control="I" title="斜体" onClick={actions.onItalic}>I</button>
+      <button type="button" className="wb-tb-btn m3-fmt-u" data-docx-control="U" title="下划线" onClick={actions.onUnderline}>U</button>
+      <button type="button" className="wb-tb-btn m3-fmt-s" data-docx-control="S" title="删除线" onClick={actions.onStrike}>S</button>
+      <select className="m3-docx-select" data-docx-control="对齐" aria-label="对齐" defaultValue="left" onChange={(e) => actions.onAlign?.(e.target.value as "left" | "center" | "right" | "both")}>
+        {DOCX_ALIGN_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+      </select>
+      <span className="m3-save-pill" data-docx-control="保存状态" data-state={actions.saveState ?? "idle"}>
+        {actions.saveState === "saving" ? "保存中" : actions.saveState === "failed" ? "保存失败" : actions.saveState === "saved" ? "已保存" : "未保存"}
+      </span>
+      <button type="button" className="wb-tb-btn" data-docx-control="阅读/编辑" title="切换阅读/编辑" onClick={actions.onMode}>阅读</button>
+      <button type="button" className="wb-tb-btn" data-docx-control="检查器开关" title="格式与批注" onClick={() => toggleInspectorTab("annotations")}>Aa</button>
+      <button type="button" className="wb-tb-btn" data-docx-control="更多" title="更多" onClick={actions.onMore}>⋯</button>
+    </div>
+  );
+}

@@ -6,6 +6,9 @@ import { createTextAdapter } from "./text/TextAdapter";
 import { createDocxAdapter } from "./office/DocxAdapter";
 import { createPptxAdapter } from "./office/PptxAdapter";
 import { createXlsxAdapter } from "./office/XlsxAdapter";
+import { EpubAdapter } from "./epub/EpubAdapter";
+import { CsvAdapter } from "./csv/CsvAdapter";
+import { CodeAdapter } from "./code/CodeAdapter";
 import { UnsupportedAdapter } from "./unsupported/UnsupportedAdapter";
 
 function UnsupportedView({ tabId }: { tabId: string }) {
@@ -32,6 +35,12 @@ export function createAdapter(handle: DocumentHandle): AdapterRuntime {
       return createPptxAdapter(handle);
     case "xlsx":
       return createXlsxAdapter(handle);
+    case "epub":
+      return new EpubAdapter(handle);
+    case "csv":
+      return new CsvAdapter(handle);
+    case "code":
+      return new CodeAdapter(handle);
     default:
       return new UnsupportedAdapter(handle, UnsupportedView);
   }
