@@ -9,6 +9,7 @@ pub mod limits;
 pub mod outline;
 pub mod pptx;
 pub mod xlsx;
+pub mod xlsx_edit;
 pub mod zip_util;
 
 use quire_core::AppError;

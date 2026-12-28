@@ -13,6 +13,7 @@ mod commands_m2_outline;
 mod commands_m2_pdf_ops;
 mod commands_m2_search;
 mod commands_m2_store;
+mod commands_m2_xlsx_edit;
 mod commands_v2;
 mod m2_index;
 mod m2_state;
@@ -27,6 +28,8 @@ mod tests_m2_outline;
 mod tests_m2_search;
 #[cfg(test)]
 mod tests_m2_store;
+#[cfg(test)]
+mod tests_m2_xlsx_edit;
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
@@ -115,6 +118,7 @@ fn push_pending(app: &tauri::AppHandle, files: &[String]) -> bool {
 pub fn run() {
     let builder = tauri::Builder::default()
         .manage(PendingFiles::default())
+        .manage(commands_m2_xlsx_edit::XlsxEditState::default())
         .manage(AppState::new(QuireLimits::load()))
         // 单实例插件必须第一个注册：第二次双击文件时把参数转给已开的窗口
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
@@ -203,6 +207,13 @@ pub fn run() {
             commands_m2_pdf_ops::pdf_page_ops_overwrite,
             commands_m2_pdf_ops::pdf_extract_pages,
             commands_m2_pdf_ops::pdf_permissions,
+            commands_m2_xlsx_edit::xlsx_edit_open,
+            commands_m2_xlsx_edit::xlsx_read_window,
+            commands_m2_xlsx_edit::xlsx_cell_get,
+            commands_m2_xlsx_edit::xlsx_apply_patches,
+            commands_m2_xlsx_edit::xlsx_save_as,
+            commands_m2_xlsx_edit::xlsx_overwrite,
+            commands_m2_xlsx_edit::xlsx_edit_close,
             commands::defaults_status,
             commands::register_associations,
             commands::open_default_apps_settings,
