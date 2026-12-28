@@ -469,7 +469,7 @@ fn import_recursive_duplicate_unsupported_and_preview() {
         let code_key = &page.items[0].doc_key;
         let p = m3_library::library_preview(conn, code_key, Some(2)).unwrap();
         assert_eq!(p.kind, "code");
-        assert_eq!(p.language.as_deref(), Some("rs"));
+        assert_eq!(p.language.as_deref(), Some("rust"));
         assert_eq!(p.lines.len(), 2);
         assert!(p.lines[0].starts_with("fn main"));
         assert_eq!(m3_library::library_preview(conn, "missing", None).unwrap_err().code(), quire_core::ErrorCode::NotFound);
