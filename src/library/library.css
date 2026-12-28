@@ -505,8 +505,10 @@
   color: rgba(216, 220, 227, 0.72);
 }
 :root[data-theme="dark"] .cover-pdf-real {
-  background: #222631;
-  filter: brightness(0.88);
+  /* PDF PNG 背景透明：铺柔和低眩光纸底，避免黑字直接叠在深色卡片上 */
+  background: #DFE4EC;
+  filter: brightness(0.86) contrast(0.98);
+  border-radius: 9px;
 }
 :root[data-theme="dark"] .doc-card-open {
   background: rgba(34, 38, 49, 0.88);
