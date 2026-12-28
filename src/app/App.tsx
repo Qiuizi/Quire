@@ -26,8 +26,13 @@ import {
 } from "../stores/editStore";
 import { setXlsxEditing, saveXlsxAs } from "../viewers/office/xlsxEditModel";
 import type { FileChangedEventM2 } from "../services/contractM2";
+import { ipcM3 } from "../services/ipcM3";
+import { mountOpenFilesRouter } from "../workbench/desktop/openFilesRouter";
+import { printHtmlDocument, printNoticeForUnsavedDocx } from "../workbench/print/printController";
+import { toast } from "../stores/notificationStore";
+import DropImportOverlay from "../workbench/overlays/DropImportOverlay";
 
-const ACCEPT = ".pdf,.docx,.pptx,.xlsx,.md,.markdown,.mdown,.mkd,.txt";
+const ACCEPT = ".pdf,.docx,.pptx,.xlsx,.epub,.csv,.tsv,.md,.markdown,.mdown,.mkd,.txt,.rs,.py,.ts,.tsx,.js,.jsx,.go,.java,.json,.yaml,.yml,.toml,.xml,.html,.css,.sh,.sql";
 
 export default function App() {
   useTheme();
@@ -96,6 +101,7 @@ export default function App() {
   useEffect(() => {
     let disposed = false;
     const unsubs: Array<() => void> = [];
+    let routerDispose: (() => void) | null = null;
     if (!isTauri) return;
     const drain = async (): Promise<void> => {
       try {
@@ -115,9 +121,17 @@ export default function App() {
         onDragDropFiles((paths) => {
           dragDepth.current = 0;
           setDragging(false);
-          for (const p of paths) void openPath(p);
+          void ipcM3.libraryImport(paths, true).then((res) => {
+            toast(`已导入 ${res.imported.length} 个 · 重复 ${res.duplicates.length} 个 · 不支持 ${res.unsupported.length} 个`);
+          }).catch(() => toast("导入失败，原文件未被移动"));
         }),
       );
+      unsubs.push(() => { void routerDispose?.(); });
+      routerDispose = await mountOpenFilesRouter(openPath, async (path) => {
+        const ws = getWorkspace();
+        const hit = ws.tabs.find((t) => t.path.toLowerCase() === path.toLowerCase());
+        if (hit) activateTab(hit.id); else await openPath(path);
+      });
       await drain();
       if (!disposed) setBooted(true);
     })();
@@ -216,10 +230,28 @@ export default function App() {
           window.dispatchEvent(new CustomEvent("quire:close-transient-overlays"));
           setSearch(tab.id, { searchOpen: true });
         }
+      } else if (k === "p" && !e.shiftKey) {
+        const ws = getWorkspace();
+        const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
+        if (tab && !ws.showLibrary && !["pdf", "epub", "csv", "code"].includes(tab.kind)) {
+          e.preventDefault();
+          const notice = printNoticeForUnsavedDocx(tab.kind === "docx" && isTabDirty(tab.id));
+          if (notice) toast(notice);
+          void printHtmlDocument({ onState: (s) => { if (s.errorCode) toast("打印失败，请重试"); } });
+        }
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const onF5 = (e: KeyboardEvent) => {
+      if (e.key !== "F5") return;
+      const ws = getWorkspace();
+      const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
+      if (ws.showLibrary || tab?.kind !== "pptx") return;
+      e.preventDefault();
+      window.dispatchEvent(new CustomEvent("quire:start-presenter", { detail: { fromCurrent: e.shiftKey } }));
+    };
+    window.addEventListener("keydown", onF5);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("keydown", onF5); };
   }, []);
 
   if (!booted) {
@@ -234,6 +266,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <Workbench />
+      <DropImportOverlay />
       {dragging ? (
         <div className="drop-overlay" role="status" aria-live="polite">
           <span>松开鼠标，用 Quire 打开这些文件</span>

@@ -61,3 +61,37 @@ export function setLibraryCategory(category: LibraryCategory): void {
 export function selectLibraryPath(selectedPath: string | null): void {
   patchLibrary({ selectedPath });
 }
+
+/* ------------------------------ M3-D library upgrade ------------------------------ */
+export interface M3LibraryState {
+  starredOnly: boolean;
+  selectedTagIds: number[];
+  tagMatch: "any" | "all";
+  tagsExpanded: boolean;
+}
+const M3_INITIAL: M3LibraryState = { starredOnly: false, selectedTagIds: [], tagMatch: "any", tagsExpanded: false };
+export const m3LibraryStore = createStore<M3LibraryState>("quire.library.m3.v1", (raw) => {
+  if (!raw || typeof raw !== "object") return { ...M3_INITIAL };
+  const r = raw as Partial<M3LibraryState>;
+  return {
+    starredOnly: Boolean(r.starredOnly),
+    selectedTagIds: Array.isArray(r.selectedTagIds) ? r.selectedTagIds.filter((x): x is number => typeof x === "number") : [],
+    tagMatch: r.tagMatch === "all" ? "all" : "any",
+    tagsExpanded: Boolean(r.tagsExpanded),
+  };
+}, () => ({ ...M3_INITIAL }));
+export function useM3Library(): M3LibraryState { return m3LibraryStore.use(); }
+export function toggleM3Starred(): void { const c = m3LibraryStore.get(); m3LibraryStore.set({ ...c, starredOnly: !c.starredOnly }); }
+export function toggleM3Tag(tagId: number): void {
+  const c = m3LibraryStore.get();
+  const selectedTagIds = c.selectedTagIds.includes(tagId) ? c.selectedTagIds.filter((x) => x !== tagId) : [...c.selectedTagIds, tagId];
+  m3LibraryStore.set({ ...c, selectedTagIds });
+}
+export function setM3TagsExpanded(tagsExpanded: boolean): void { m3LibraryStore.set({ ...m3LibraryStore.get(), tagsExpanded }); }
+export function buildM3Filter(state: M3LibraryState, query?: string): import("../services/contractM3").LibraryFilter {
+  return {
+    ...(state.starredOnly ? { starred: true } : {}),
+    ...(state.selectedTagIds.length ? { tagIds: state.selectedTagIds, tagMatch: "any" } : {}),
+    ...(query?.trim() ? { query: query.trim() } : {}),
+  };
+}
