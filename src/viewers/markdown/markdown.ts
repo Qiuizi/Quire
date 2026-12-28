@@ -64,6 +64,9 @@ function inlineMd(src: string, ctx: Ctx): string {
       if (url.startsWith("#")) {
         return `<a href="${escapeHtml(url)}" class="md-link-anchor">${label}</a>`;
       }
+      if (/^quire:\/\/open\?/i.test(url)) {
+        return `<a href="${escapeHtml(url)}" class="md-link-quire" data-local-href="${escapeHtml(url)}">${label}</a>`;
+      }
       return `<span class="md-link-local" data-local-href="${escapeHtml(url)}">${label}</span>`;
     });
     t = t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");

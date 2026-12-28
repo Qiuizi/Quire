@@ -10,7 +10,11 @@ import { useAnnotationPulse } from "../../stores/annotationStore";
 import type { Annotation } from "../adapter";
 import { applyFlowAnnotations, applyFlowHighlights } from "./domHighlight";
 import FlowEditor from "./FlowEditor";
-import { useEditState } from "../../stores/editStore";
+import { setEditing, useEditState } from "../../stores/editStore";
+import { hasPendingCompanionQuote } from "../../workbench/companion/companionQuoteBus";
+import { parseQuireOpenLink } from "../../workbench/companion/companionQuote";
+import { jumpToCompanionBacklink } from "../../workbench/companion/companionBacklink";
+import { samePath } from "../../lib/recent";
 
 const SAVE_DELAY = 350;
 
@@ -191,8 +195,28 @@ export default function FlowView({ tabId }: { tabId: string }) {
     adapter,
   ]);
 
+  /* M3-Wire: entering the companion note with a pending quote switches to the editor so FlowEditor can insert it. */
+  useEffect(() => {
+    const maybeEdit = () => { if (hasPendingCompanionQuote(tabId)) void setEditing(tabId, true, adapter); };
+    maybeEdit();
+    const onQuote = (ev: Event) => {
+      const d = (ev as CustomEvent<{ noteTabId?: string; notePath?: string }>).detail;
+      if (!d) return;
+      if (d.noteTabId === tabId || (d.notePath && samePath(adapter.handle.path, d.notePath))) maybeEdit();
+    };
+    window.addEventListener("quire:companion-quote", onQuote);
+    return () => window.removeEventListener("quire:companion-quote", onQuote);
+  }, [tabId, adapter, version]);
+
   const onArticleClick = (e: MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
+    const qlink = target.closest<HTMLAnchorElement>("a.md-link-quire");
+    if (qlink) {
+      e.preventDefault();
+      const link = parseQuireOpenLink(qlink.getAttribute("href") ?? "");
+      if (link) void jumpToCompanionBacklink(link);
+      return;
+    }
     const ext = target.closest<HTMLAnchorElement>("a.md-link-external");
     if (!ext) return;
     e.preventDefault();

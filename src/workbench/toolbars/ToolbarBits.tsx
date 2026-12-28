@@ -5,6 +5,8 @@ import { IconClose, IconInfo, IconSearch } from "../../components/icons";
 import { useLayout, toggleInspectorTab } from "../../stores/layoutStore";
 import { setSearch, useTabView } from "../../stores/viewerStore";
 import TypographyPanel from "../TypographyPanel";
+import { startExportAnnotatedPdf } from "../pdfExportController";
+import { runPrintForTab } from "../print/printMenu";
 
 export function ToolbarBtn({
   active,
@@ -50,12 +52,32 @@ export function RightActions({
   const layout = useLayout();
   const caps = adapter.capabilities;
   const [aaOpen, setAaOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const aaBtnRef = useRef<HTMLButtonElement | null>(null);
   const aaPopRef = useRef<HTMLDivElement | null>(null);
+  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
+  const morePopRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setAaOpen(false);
+    setMoreOpen(false);
   }, [tabId]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.stopPropagation(); setMoreOpen(false); }
+    };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node | null;
+      if (!t) return;
+      if (morePopRef.current?.contains(t) || moreBtnRef.current?.contains(t)) return;
+      setMoreOpen(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onDown);
+    return () => { window.removeEventListener("keydown", onKey, true); window.removeEventListener("pointerdown", onDown); };
+  }, [moreOpen]);
 
   useEffect(() => {
     if (!aaOpen) return;
@@ -85,6 +107,7 @@ export function RightActions({
     ? Math.max(12, Math.min(rect.left + rect.width / 2 - popW / 2, window.innerWidth - popW - 12))
     : Math.max(12, window.innerWidth - 420);
   const popTop = rect ? rect.bottom + 10 : 92;
+  const moreRect = moreOpen ? moreBtnRef.current?.getBoundingClientRect() : null;
 
   return (
     <>
@@ -116,6 +139,35 @@ export function RightActions({
       >
         <IconInfo size={15} />
       </ToolbarBtn>
+      <button
+        ref={moreBtnRef}
+        type="button"
+        className={`wb-tb-btn${moreOpen ? " is-active" : ""}`}
+        title="更多"
+        aria-label="更多"
+        aria-expanded={moreOpen}
+        onClick={() => setMoreOpen((v) => !v)}
+      >⋯</button>
+      {moreOpen && moreRect
+        ? createPortal(
+            <div
+              ref={morePopRef}
+              className="wb-more-menu"
+              role="menu"
+              aria-label="更多操作"
+              style={{ position: "fixed", top: moreRect.bottom + 6, right: Math.max(8, window.innerWidth - moreRect.right), zIndex: 320 }}
+            >
+              {adapter.kind === "pptx" ? (
+                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); window.dispatchEvent(new CustomEvent("quire:start-presenter")); }}>放映</button>
+              ) : null}
+              <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void runPrintForTab(adapter); }}>打印 <span className="wb-more-key">Ctrl+P</span></button>
+              {adapter.kind === "pdf" ? (
+                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void startExportAnnotatedPdf(adapter); }}>导出带批注的新 PDF…</button>
+              ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
 
       {aaOpen
         ? createPortal(

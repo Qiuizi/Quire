@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useCurrentAdapter } from "../AdapterContext";
 import { ipcM3 } from "../../services/ipcM3";
 import type { CsvOpenOptions, CsvPatch, CsvSession } from "../../services/contractM3";
@@ -14,6 +14,9 @@ export default function CsvViewer() {
   const state = useCsvEdit();
   const [opts, setOpts] = useState<CsvOpenOptions>({});
   const [colCount, setColCount] = useState(0);
+  const optsRef = useRef<CsvOpenOptions>({});
+  const editCellRef = useRef<(row: number, col: number, value: string | null) => Promise<void>>(async () => undefined);
+  useEffect(() => { optsRef.current = opts; }, [opts]);
 
   const open = useCallback(async (nextOpts: CsvOpenOptions) => {
     if (!isTauri) {
@@ -52,40 +55,46 @@ export default function CsvViewer() {
       }
     }
     const patches = [...state.patches, patch];
-    const nextOpts = { ...opts };
-    if (value === "@@reopen@end" ) { void nextOpts; }
     setCsvEdit({ patches, dirty: true, editing: null, rows: applyLocalCsvPatches(state.rows, state.rowStart, patches, colCount) });
   };
+  editCellRef.current = editCell;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return;
       if (adapter.kind !== "csv") return;
       e.preventDefault();
-      toast("请使用「另存为新 CSV」保存（Ctrl+S 默认另存，不覆盖原文件）");
+      window.dispatchEvent(new CustomEvent("quire:csv-save-as"));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [adapter.kind]);
 
+  useEffect(() => {
+    const onCmd = (ev: Event) => {
+      const d = (ev as CustomEvent<{ cmd: string; delimiter?: string; encoding?: string }>).detail;
+      if (!d || adapter.kind !== "csv") return;
+      if (d.cmd === "reopen") {
+        const next = { ...optsRef.current, ...(d.delimiter ? { delimiter: d.delimiter } : {}), ...(d.encoding ? { encoding: d.encoding } : {}) };
+        optsRef.current = next;
+        setOpts(next);
+        void open(next);
+      } else if (d.cmd === "reload") {
+        void open(optsRef.current);
+      } else if (d.cmd === "commit-cell") {
+        const cur = getCsvEdit().editing;
+        if (cur) void editCellRef.current(cur.row, cur.col, cur.value);
+      }
+    };
+    window.addEventListener("quire:csv-command", onCmd);
+    return () => window.removeEventListener("quire:csv-command", onCmd);
+  }, [adapter.kind, open]);
+
   const header = state.session?.hasHeader && state.rows.length > 0 ? state.rows[0] : null;
   const body = header ? state.rows.slice(1) : state.rows;
-  const locked = csvReadOnlyLabel(state.session);
+  void csvReadOnlyLabel(state.session);
   return (
     <div className="m3-csv-viewer" data-editable={state.session?.editable ? "true" : "false"}>
-      <div className="m3-csv-controls" aria-label="CSV 打开选项">
-        <label>分隔符
-          <select value={opts.delimiter ?? state.session?.delimiter ?? ","} onChange={(e) => { const next = { ...opts, delimiter: e.target.value }; setOpts(next); void open(next); }}>
-            <option value=",">逗号 ,</option><option value=";">分号 ;</option><option value={"\t"}>Tab</option><option value="|">竖线 |</option>
-          </select>
-        </label>
-        <label>编码
-          <select value={opts.encoding ?? state.session?.encoding ?? "UTF-8"} onChange={(e) => { const next = { ...opts, encoding: e.target.value }; setOpts(next); void open(next); }}>
-            <option>UTF-8</option><option>UTF-16LE</option><option>UTF-16BE</option><option>GB18030</option>
-          </select>
-        </label>
-        {locked ? <span className="m3-save-pill" data-state="failed">{locked}</span> : <span className="m3-save-pill">{state.dirty ? "有修改" : "只读预览"}</span>}
-      </div>
       <div className="m3-csv-grid-wrap">
         <table className="m3-csv-grid">
           {header ? <thead><tr>{header.map((h, c) => <th key={c}>{h}</th>)}</tr></thead> : null}
@@ -107,7 +116,7 @@ export default function CsvViewer() {
                             onChange={(e) => setCsvEdit({ editing: { row: actualRow, col, value: e.target.value } })}
                             onBlur={(e) => void editCell(actualRow, col, e.target.value)}
                             onKeyDown={(e) => {
-                              if (e.key === "Enter") void editCell(actualRow, col, (e.target as HTMLInputElement).value);
+                              if (e.key === "Enter") { e.preventDefault(); setCsvEdit({ editing: { row: actualRow, col, value: (e.target as HTMLInputElement).value } }); void editCell(actualRow, col, (e.target as HTMLInputElement).value); }
                               else if (e.key === "Escape") setCsvEdit({ editing: null });
                             }}
                           />

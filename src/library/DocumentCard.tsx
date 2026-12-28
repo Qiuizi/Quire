@@ -1,10 +1,30 @@
-import type { MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { IconStar, IconStarFilled } from "../components/icons";
 import { toggleFavorite } from "../lib/favorites";
 import { formatSize, formatTime, kindMeta } from "../lib/kind";
 import { splitPath } from "../lib/recent";
 import Cover from "./covers";
+import LibraryCardCover from "./LibraryCardCover";
+import TagDotBadge from "./TagDotBadge";
 import type { LibraryItem } from "./model";
+import type { LibraryPreview } from "../services/contractM3";
+import { ipcM3 } from "../services/ipcM3";
+import { isTauri } from "../services/env";
+
+const M3_COVER_KINDS = new Set(["epub", "csv", "tsv", "code"]);
+
+function M3Cover({ item }: { item: LibraryItem }) {
+  const [preview, setPreview] = useState<LibraryPreview | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (!item.docKey || !isTauri) return;
+    ipcM3.libraryPreview(item.docKey, item.kind === "code" ? 5 : 4)
+      .then((p) => { if (alive) setPreview(p); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, [item.docKey, item.kind]);
+  return <LibraryCardCover preview={preview} title={item.name} kind={item.kind} />;
+}
 
 export default function DocumentCard({
   item,
@@ -20,8 +40,16 @@ export default function DocumentCard({
   const meta = kindMeta(item.kind);
   const dir = splitPath(item.path).dir;
   const time = item.at > 0 ? formatTime(item.at, Date.now()) : "";
+  const useM3Cover = M3_COVER_KINDS.has(item.kind);
+  const tags = item.tags ?? [];
   const toggleFav = (e: MouseEvent) => {
     e.stopPropagation();
+    if (item.docKey && isTauri) {
+      void ipcM3.librarySetStarred(item.docKey, !item.favorite)
+        .then(() => window.dispatchEvent(new Event("quire:library-changed")))
+        .catch(() => toggleFavorite({ path: item.path, name: item.name, kind: item.kind, size: item.size, dir }));
+      return;
+    }
     toggleFavorite({ path: item.path, name: item.name, kind: item.kind, size: item.size, dir });
   };
   return (
@@ -44,7 +72,7 @@ export default function DocumentCard({
       }}
     >
       <div className={`doc-card-cover${item.open ? " has-open-badge" : ""}`}>
-        <Cover item={item} />
+        {useM3Cover ? <M3Cover item={item} /> : <Cover item={item} />}
         <button
           type="button"
           className={`doc-card-fav${item.favorite ? " is-on" : ""}`}
@@ -59,6 +87,12 @@ export default function DocumentCard({
       </div>
       <div className="doc-card-meta">
         <div className="doc-card-name">{item.name}</div>
+        {tags.length > 0 ? (
+          <div className="doc-card-tags" aria-label="标签">
+            {tags.slice(0, 3).map((t) => <TagDotBadge key={t.id} tag={t} />)}
+            {tags.length > 3 ? <span className="m3-tag-more">+{tags.length - 3}</span> : null}
+          </div>
+        ) : null}
         <div className="doc-card-sub">
           {meta.label}
           {item.size > 0 ? ` · ${formatSize(item.size)}` : ""}

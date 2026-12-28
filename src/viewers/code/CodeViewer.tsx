@@ -94,19 +94,31 @@ export default function CodeViewer() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  /* M3-Wire: Row 2 CodeEditToolbar drives this viewer through window commands; state is mirrored back. */
+  useEffect(() => {
+    const onCmd = (ev: Event) => {
+      const cmd = (ev as CustomEvent<{ cmd?: string }>).detail?.cmd;
+      if (cmd === "toggle-edit") void toggleEdit();
+      else if (cmd === "save") void save(false);
+      else if (cmd === "save-as") void save(true);
+    };
+    window.addEventListener("quire:code-command", onCmd);
+    return () => window.removeEventListener("quire:code-command", onCmd);
+  });
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("quire:code-state", {
+      detail: {
+        languageName: detect?.languageName ?? "代码",
+        canEdit,
+        editing,
+        status: canEdit ? status : "只读锁定（大文件）",
+        largeFile: Boolean(detect?.largeFile),
+      },
+    }));
+  }, [detect, canEdit, editing, status]);
+
   return (
     <div className="m3-code-viewer" data-language={detect?.language ?? "plaintext"} data-large-file={detect?.largeFile ? "true" : "false"}>
-      <div className="m3-code-bar">
-        <span className="m3-code-lang">{detect?.languageName ?? "代码"}</span>
-        <span className="m3-save-pill" data-state={status === "保存失败" ? "failed" : status === "已保存" ? "saved" : "idle"}>{canEdit ? status : "只读锁定（大文件）"}</span>
-        {canEdit ? (
-          <>
-            <button type="button" onClick={() => void toggleEdit()}>{editing ? "阅读" : "编辑"}</button>
-            {editing ? <button type="button" onClick={() => void save(true)}>另存为…</button> : null}
-            {editing ? <button type="button" onClick={() => void save(false)}>保存</button> : null}
-          </>
-        ) : null}
-      </div>
       {editing ? (
         <textarea
           ref={textareaRef}

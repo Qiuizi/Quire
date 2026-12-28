@@ -16,6 +16,10 @@ export interface LibraryItem {
   position?: string;
   favorite: boolean;
   open: boolean;
+  /** M3 library truth fields (present when the item came from library_list). */
+  docKey?: string;
+  tags?: import("../services/contractM3").LibraryTag[];
+  starred?: boolean;
 }
 
 function dirOf(path: string): string {

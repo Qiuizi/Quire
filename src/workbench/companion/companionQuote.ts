@@ -2,6 +2,7 @@
 export interface CompanionQuoteInput {
   quote: string;
   docKey: string;
+  docPath?: string | null;
   docTitle?: string;
   page?: number | null;
   chapter?: string | null;
@@ -12,6 +13,7 @@ export interface CompanionQuoteInput {
 export function buildCompanionQuote(input: CompanionQuoteInput): string {
   const params = new URLSearchParams();
   params.set("doc", input.docKey);
+  if (input.docPath) params.set("path", input.docPath);
   if (typeof input.page === "number" && input.page >= 0) params.set("page", String(input.page + 1));
   if (typeof input.spineIndex === "number" && input.spineIndex >= 0) params.set("spine", String(input.spineIndex));
   const location = input.chapter ?? (typeof input.page === "number" ? `第 ${input.page + 1} 页` : null);
@@ -33,6 +35,7 @@ export function insertQuoteAtCursor(content: string, cursor: number, block: stri
 
 export interface QuireOpenLink {
   doc: string;
+  path: string | null;
   page: number | null;
   spineIndex: number | null;
 }
@@ -49,6 +52,7 @@ export function parseQuireOpenLink(href: string): QuireOpenLink | null {
   const s = spineRaw == null ? Number.NaN : Number(spineRaw);
   return {
     doc,
+    path: params.get("path"),
     page: Number.isFinite(p) && p > 0 ? p - 1 : null,
     spineIndex: Number.isFinite(s) && s >= 0 ? s : null,
   };

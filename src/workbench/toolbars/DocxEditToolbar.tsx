@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { IconSidebar } from "../../components/icons";
 import { toggleLeft, toggleInspectorTab, useLayout } from "../../stores/layoutStore";
 import type { AdapterRuntime } from "../../viewers/adapter";
@@ -32,12 +34,32 @@ export interface DocxToolbarActions {
   onAlign?: (align: "left" | "center" | "right" | "both") => void;
   onMode?: () => void;
   onMore?: () => void;
+  onSaveAs?: () => void;
+  onOverwrite?: () => void;
+  overwriteAllowed?: boolean;
+  onPrint?: () => void;
   saveState?: "idle" | "saving" | "saved" | "failed";
 }
 
 export default function DocxEditToolbar({ tabId, adapter, actions = {} }: { tabId: string; adapter: AdapterRuntime; actions?: DocxToolbarActions }) {
   const layout = useLayout();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const moreRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   void tabId;
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node | null;
+      if (t && (menuRef.current?.contains(t) || moreRef.current?.contains(t))) return;
+      setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false); };
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("pointerdown", onDown); window.removeEventListener("keydown", onKey); };
+  }, [menuOpen]);
+  const rect = menuOpen ? moreRef.current?.getBoundingClientRect() : null;
   return (
     <div className="m3-docx-toolbar" data-control-count={DOCX_EDIT_TOOLBAR_CONTROL_COUNT}>
       <button type="button" className="wb-tb-btn" data-docx-control="侧栏开关" title={layout.leftOpen ? "收起左侧抽屉" : "展开左侧抽屉"} onClick={toggleLeft}><IconSidebar size={15} /></button>
@@ -58,9 +80,33 @@ export default function DocxEditToolbar({ tabId, adapter, actions = {} }: { tabI
       <span className="m3-save-pill" data-docx-control="保存状态" data-state={actions.saveState ?? "idle"}>
         {actions.saveState === "saving" ? "保存中" : actions.saveState === "failed" ? "保存失败" : actions.saveState === "saved" ? "已保存" : "未保存"}
       </span>
-      <button type="button" className="wb-tb-btn" data-docx-control="阅读/编辑" title="切换阅读/编辑" onClick={actions.onMode}>阅读</button>
+      <button type="button" className="wb-tb-btn" data-docx-control="阅读/编辑" title="切换阅读/编辑" onClick={() => actions.onMode?.()}>阅读</button>
       <button type="button" className="wb-tb-btn" data-docx-control="检查器开关" title="格式与批注" onClick={() => toggleInspectorTab("annotations")}>Aa</button>
-      <button type="button" className="wb-tb-btn" data-docx-control="更多" title="更多" onClick={actions.onMore}>⋯</button>
+      <button
+        ref={moreRef}
+        type="button"
+        className="wb-tb-btn"
+        data-docx-control="更多"
+        title="更多"
+        aria-expanded={menuOpen}
+        onClick={() => { setMenuOpen((v) => !v); actions.onMore?.(); }}
+      >⋯</button>
+      {menuOpen && rect
+        ? createPortal(
+            <div
+              ref={menuRef}
+              className="wb-more-menu m3-more-menu"
+              role="menu"
+              aria-label="DOCX 更多操作"
+              style={{ position: "fixed", top: rect.bottom + 6, right: Math.max(8, window.innerWidth - rect.right), zIndex: 300 }}
+            >
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); actions.onSaveAs?.(); }}>另存为新文档…</button>
+              <button type="button" role="menuitem" disabled={actions.overwriteAllowed === false} title={actions.overwriteAllowed === false ? "当前文档受保护，请另存为" : "覆盖前会再次确认"} onClick={() => { setMenuOpen(false); actions.onOverwrite?.(); }}>覆盖原文档…</button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); actions.onPrint?.(); }}>打印</button>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

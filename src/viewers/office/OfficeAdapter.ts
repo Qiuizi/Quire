@@ -64,7 +64,7 @@ export class OfficeAdapter implements AdapterRuntime {
       selection: true,
       search: true,
       annotations: true,
-      edit: k === "xlsx",
+      edit: k === "xlsx" || k === "docx",
       cellEdit: k === "xlsx",
     };
     this.annRepo = createAnnotationRepository(() => this.handle, () => this.notify());
@@ -91,6 +91,10 @@ export class OfficeAdapter implements AdapterRuntime {
     this.ctx = ctx;
     const total = ctx.kind === "pptx" ? ctx.slideCount : ctx.pageCount;
     if (typeof total === "number") patchTab(this.handle.tabId, { pageCount: Math.max(0, total) });
+  }
+
+  getContext(): OfficeContext | null {
+    return this.ctx;
   }
 
   handleLocation(loc: OfficeLocation | null): void {

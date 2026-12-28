@@ -7,6 +7,12 @@ import OfficeReadToolbar from "./toolbars/OfficeReadToolbar";
 import { usePageOps } from "../viewers/pdf/pageops/pageOpsModel";
 import { useSplit } from "../stores/splitStore";
 import { useSplitWorkspace } from "../stores/splitWorkspaceStore";
+import DocxEditToolbar from "./toolbars/DocxEditToolbar";
+import CsvEditToolbar from "./toolbars/CsvEditToolbar";
+import CodeEditToolbar from "./toolbars/CodeEditToolbar";
+import { useDocxEdit, setDocxEditing, undDocxPatch, redoDocxPatch } from "../stores/docxEditStore";
+import { docxApplyAlign, docxApplyRunToggle, docxApplyStrike, docxApplyStyle, docxOverwriteFlow, docxSaveAsFlow } from "../viewers/office/docxEditActions";
+import { runPrintForTab } from "./print/printMenu";
 
 /** Row 2: toolbar groups are selected from adapter capabilities, never from format-specific logic here. */
 export default function ContextToolbar({ tabId }: { tabId: string | null }) {
@@ -14,6 +20,7 @@ export default function ContextToolbar({ tabId }: { tabId: string | null }) {
   const split = useSplit();
   const sw = useSplitWorkspace();
   const pageOps = usePageOps(tabId ?? "__none__");
+  const docxEdit = useDocxEdit();
   const rec = tabId ? (ws.tabs.find((t) => t.id === tabId) ?? getTabRecord(tabId)) : null;
   const adapter = rec?.status === "open" ? rec.adapter : null;
 
@@ -22,6 +29,35 @@ export default function ContextToolbar({ tabId }: { tabId: string | null }) {
     content = <LibraryToolbar />;
   } else if (!rec || rec.status === "opening" || !adapter) {
     content = <span className="wb-tb-title">{rec?.name ?? ""}</span>;
+  } else if (adapter.kind === "docx" && docxEdit.active && docxEdit.activeTabId === tabId) {
+    const session = docxEdit.session;
+    content = (
+      <DocxEditToolbar
+        tabId={tabId}
+        adapter={adapter}
+        actions={{
+          saveState: docxEdit.saveState,
+          onUndo: undDocxPatch,
+          onRedo: redoDocxPatch,
+          onStyle: docxApplyStyle,
+          onBold: () => docxApplyRunToggle("bold"),
+          onItalic: () => docxApplyRunToggle("italic"),
+          onUnderline: () => docxApplyRunToggle("underline"),
+          onStrike: docxApplyStrike,
+          onAlign: docxApplyAlign,
+          onMode: () => setDocxEditing(tabId, false),
+          onMore: () => undefined,
+          onSaveAs: () => void docxSaveAsFlow(adapter),
+          onOverwrite: () => void docxOverwriteFlow(),
+          overwriteAllowed: session?.overwriteAllowed !== false,
+          onPrint: () => void runPrintForTab(adapter),
+        }}
+      />
+    );
+  } else if (adapter.kind === "csv") {
+    content = <CsvEditToolbar tabId={tabId} adapter={adapter} />;
+  } else if (adapter.kind === "code") {
+    content = <CodeEditToolbar adapter={adapter} />;
   } else {
     const caps = adapter.capabilities;
     if (caps.pageNavigation && caps.rotation) {

@@ -26,8 +26,11 @@ import PdfExportProgressToast from "./overlays/PdfExportProgressToast";
 import { closeSplit, openSplit, useSplit } from "../stores/splitStore";
 import { getSplitWorkspace, focusPane, setSplitState } from "../stores/splitWorkspaceStore";
 import { getOrCreateCompanionNote } from "../stores/companionStore";
-import { getWorkspace, openPath } from "../stores/workspaceStore";
+import { getWorkspace, openPath, activateTab } from "../stores/workspaceStore";
 import { toast } from "../stores/notificationStore";
+import { samePath } from "../lib/recent";
+import { enqueueCompanionQuote } from "./companion/companionQuoteBus";
+import type { CompanionQuoteInput } from "./companion/companionQuote";
 
 /** Five-slot workbench shell: Row1 tabs + Row2 context toolbar + left drawer + canvas + right inspector. */
 export default function Workbench() {
@@ -109,18 +112,44 @@ export default function Workbench() {
   useEffect(() => {
     const onQuote = async (ev: Event) => {
       if (!activeId) return;
-      const d = (ev as CustomEvent<{ quote: string; docKey: string; docId: number; rev: number }>).detail;
+      const d = (ev as CustomEvent<{
+        quote: string; docKey: string; docPath?: string; docTitle?: string;
+        page?: number | null; spineIndex?: number | null; chapter?: string | null;
+        docId: number; rev: number;
+      }>).detail;
       if (!d) return;
+      const sourceTabId = activeId;
+      const payload: CompanionQuoteInput = {
+        quote: d.quote, docKey: d.docKey, docPath: d.docPath ?? null, docTitle: d.docTitle,
+        page: d.page ?? null, spineIndex: d.spineIndex ?? null, chapter: d.chapter ?? null,
+      };
       try {
         const note = await getOrCreateCompanionNote(d.docKey);
         if (note) {
           await openPath(note.notePath);
-          openSplit(getWorkspace().tabs[getWorkspace().tabs.length - 1]?.id ?? activeId);
-          setSplitState({ mode: "split", focusedPane: "secondary" });
+          const noteRec = getWorkspace().tabs.find((t) => samePath(t.path, note.notePath));
+          const noteTabId = noteRec?.id ?? null;
+          // Keep the source document on the left, companion note on the right.
+          if (getWorkspace().tabs.some((t) => t.id === sourceTabId)) activateTab(sourceTabId);
+          if (noteTabId && noteTabId !== sourceTabId) {
+            openSplit(noteTabId);
+            setSplitState({ mode: "split", focusedPane: "secondary" });
+          }
+          if (noteTabId) {
+            enqueueCompanionQuote(noteTabId, payload);
+            const detail = { noteTabId, notePath: note.notePath, ...payload };
+            window.setTimeout(() => {
+              window.dispatchEvent(new CustomEvent("quire:companion-quote", { detail }));
+            }, 80);
+            toast("已将摘录引用到伴读笔记");
+            return;
+          }
+        } else {
+          toast("当前预览环境无法写入伴读笔记");
+          return;
         }
       } catch { /* note creation failure is non-blocking */ }
       window.dispatchEvent(new CustomEvent("quire:companion-quote", { detail: d }));
-      toast("已将摘录引用到伴读笔记");
     };
     window.addEventListener("quire:quote-to-companion", onQuote);
     return () => window.removeEventListener("quire:quote-to-companion", onQuote);

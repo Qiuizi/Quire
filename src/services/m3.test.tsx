@@ -19,6 +19,13 @@ import { dedupeOpenRequests, resetProcessedRequestIds } from "../workbench/deskt
 import { presenterStep } from "../viewers/office/PptxPresenterOverlay";
 import { applyPrintResult, canExposeNativePdfExport, initialPrintFlow, PRINT_PREPARING_DELAY_MS, printNoticeForUnsavedDocx } from "../workbench/print/printController";
 import type { DocxBlock } from "./contractM3";
+import { CSV_EDIT_TOOLBAR_CONTROLS, CSV_EDIT_TOOLBAR_MAX_CONTROLS } from "../workbench/toolbars/CsvEditToolbar";
+import { CODE_TOOLBAR_CONTROLS } from "../workbench/toolbars/CodeEditToolbar";
+import { renderMarkdown } from "../viewers/markdown/markdown";
+import { clearCompanionQuotes, consumeCompanionQuote, enqueueCompanionQuote, hasPendingCompanionQuote } from "../workbench/companion/companionQuoteBus";
+import LibraryView from "../library/LibraryView";
+import LibraryCardCover from "../library/LibraryCardCover";
+import PptxPresenterOverlay from "../viewers/office/PptxPresenterOverlay";
 
 describe("M3-A PDF/EPUB annotation export", () => {
   it("gates encrypted or non-exportable PDFs", () => {
@@ -172,5 +179,49 @@ describe("M3-D library / presenter / print / open files", () => {
     expect(applyPrintResult(flow, "failed").errorCode).toBe("PRINT_FAILED");
     expect(printNoticeForUnsavedDocx(true)).toContain("不会写入原文件");
     expect(printNoticeForUnsavedDocx(false)).toBeNull();
+  });
+});
+
+describe("M3-Wire toolbars, companion quote insertion & backlinks", () => {
+  it("keeps CSV and code edit toolbars within Row 2 control budgets", () => {
+    expect(CSV_EDIT_TOOLBAR_CONTROLS.length).toBeLessThanOrEqual(CSV_EDIT_TOOLBAR_MAX_CONTROLS);
+    expect(CSV_EDIT_TOOLBAR_MAX_CONTROLS).toBeLessThanOrEqual(18);
+    expect(CODE_TOOLBAR_CONTROLS.length).toBeLessThanOrEqual(10);
+  });
+  it("builds a quire://open backlink with source path and renders it as a real anchor", () => {
+    const block = buildCompanionQuote({ quote: "摘录", docKey: "doc-key", docPath: "C:\\docs\\书.pdf", docTitle: "书", page: 3 });
+    const href = /\((quire:\/\/open\?[^)]+)\)/.exec(block)?.[1] ?? "";
+    expect(parseQuireOpenLink(href)).toMatchObject({ doc: "doc-key", path: "C:\\docs\\书.pdf", page: 3, spineIndex: null });
+    const html = renderMarkdown(block).html;
+    expect(html).toContain("md-link-quire");
+    expect(html).not.toContain("md-link-local");
+  });
+  it("queues companion quotes until the note editor consumes them", () => {
+    clearCompanionQuotes();
+    expect(hasPendingCompanionQuote("note-1")).toBe(false);
+    enqueueCompanionQuote("note-1", { quote: "A", docKey: "d" });
+    expect(hasPendingCompanionQuote("note-1")).toBe(true);
+    expect(consumeCompanionQuote("note-1")?.quote).toBe("A");
+    expect(hasPendingCompanionQuote("note-1")).toBe(false);
+  });
+  it("mounts library sidebar and 3:4 EPUB/CSV/code covers in the real LibraryView tree", () => {
+    const { container } = render(<LibraryView />);
+    expect(container.querySelector(".m3-lib-sidebar")).not.toBeNull();
+    expect(screen.getByRole("button", { name: /收藏/ })).toBeTruthy();
+    cleanup();
+    const epub = render(<LibraryCardCover preview={{ docKey: "e", kind: "epub", coverUrl: null, title: "书", authors: ["作者"], lines: [], rows: [], language: null }} title="书" kind="epub" />);
+    expect(epub.container.querySelector(".m3-cover-epub .m3-epub-spine-shadow")).not.toBeNull();
+    cleanup();
+    const csv = render(<LibraryCardCover preview={null} title="表" kind="csv" />);
+    expect(csv.container.querySelector(".m3-cover-csv")).not.toBeNull();
+    cleanup();
+    const code = render(<LibraryCardCover preview={{ docKey: "c", kind: "code", coverUrl: null, title: null, authors: [], lines: ["fn main() {}"], rows: [], language: "rust" }} title="main.rs" kind="code" />);
+    expect(code.container.querySelector(".m3-cover-code .m3-cover-badge")?.textContent).toBe("rust");
+  });
+  it("mounts PptxPresenterOverlay with auto-hiding glass bar and laser toggle", () => {
+    const { container } = render(<PptxPresenterOverlay slides={[{ index: 0, title: "一" }, { index: 1, title: "二" }]} onClose={() => undefined} />);
+    expect(container.querySelector(".m3-presenter .m3-presenter-bar.glass")).not.toBeNull();
+    fireEvent.click(screen.getByText(/L 激光/));
+    expect(container.querySelector(".m3-laser-dot")).not.toBeNull();
   });
 });

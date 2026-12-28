@@ -1,9 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { FlowAdapter } from "../shared/flowAdapter";
 import { renderMarkdown } from "../markdown/markdown";
 import { highlightMarkdownSource } from "./mdSource";
-import { getEditState, setEditViewMode, updateEditText, useEditState } from "../../stores/editStore";
+import { draftPutNow, getEditState, setEditViewMode, updateEditText, useEditState } from "../../stores/editStore";
 import ExternalChangeBanner from "../../workbench/overlays/ExternalChangeBanner";
+import { buildCompanionQuote, insertQuoteAtCursor, parseQuireOpenLink } from "../../workbench/companion/companionQuote";
+import { consumeCompanionQuote } from "../../workbench/companion/companionQuoteBus";
+import { jumpToCompanionBacklink } from "../../workbench/companion/companionBacklink";
+import { samePath } from "../../lib/recent";
+import { toast } from "../../stores/notificationStore";
 
 /** M2-B 编辑态：源码 / 双栏对照 / 实时预览（所见即所得预览）。 */
 export default function FlowEditor({ tabId, adapter }: { tabId: string; adapter: FlowAdapter }) {
@@ -117,6 +122,47 @@ export default function FlowEditor({ tabId, adapter }: { tabId: string; adapter:
     return () => window.removeEventListener("quire:edit-format", onCmd);
   }, [tabId]);
 
+  /* M3-Wire companion quote closure: consume pending quote, insert at cursor (or end), save draft now. */
+  useEffect(() => {
+    if (!edit.loaded) return;
+    const applyPending = () => {
+      const pending = consumeCompanionQuote(tabId);
+      if (!pending) return;
+      const cur = getEditState(tabId);
+      const ta = taRef.current;
+      const cursor = ta && document.activeElement === ta ? ta.selectionStart : cur.text.length;
+      const block = buildCompanionQuote(pending);
+      const res = insertQuoteAtCursor(cur.text, cursor, block);
+      updateEditText(tabId, res.content);
+      void draftPutNow(tabId);
+      requestAnimationFrame(() => {
+        taRef.current?.focus();
+        taRef.current?.setSelectionRange(res.cursor, res.cursor);
+      });
+      toast("已把摘录引用插入伴读笔记并保存草稿");
+    };
+    applyPending();
+    const onQuote = (ev: Event) => {
+      const d = (ev as CustomEvent<{ noteTabId?: string; notePath?: string }>).detail;
+      if (!d) return;
+      if (d.noteTabId === tabId || (d.notePath && samePath(adapter.handle.path, d.notePath))) applyPending();
+    };
+    window.addEventListener("quire:companion-quote", onQuote);
+    return () => window.removeEventListener("quire:companion-quote", onQuote);
+  }, [tabId, edit.loaded, adapter]);
+
+  const onPreviewClick = (e: ReactMouseEvent) => {
+    const a = (e.target as HTMLElement | null)?.closest?.("a.md-link-quire") as HTMLAnchorElement | null;
+    if (a) {
+      e.preventDefault();
+      e.stopPropagation();
+      const link = parseQuireOpenLink(a.getAttribute("href") ?? "");
+      if (link) void jumpToCompanionBacklink(link);
+      return;
+    }
+    if (mode === "wysiwyg") setEditViewMode(tabId, "source");
+  };
+
   const isMarkdown = adapter.kind === "markdown";
   const mode = edit.viewMode;
   const richSource = isMarkdown && mode === "split";
@@ -171,7 +217,7 @@ export default function FlowEditor({ tabId, adapter }: { tabId: string; adapter:
           </div>
         ) : null}
         {isMarkdown && (mode === "split" || mode === "wysiwyg") ? (
-          <div className="flow-edit-pane flow-edit-preview" onClick={() => { if (mode === "wysiwyg") setEditViewMode(tabId, "source"); }}>
+          <div className="flow-edit-pane flow-edit-preview" onClick={onPreviewClick}>
             {mode === "split" ? <div className="flow-edit-pane-label">实时预览</div> : null}
             <div className="paper-sheet markdown-body flow-edit-paper">{preview}</div>
           </div>

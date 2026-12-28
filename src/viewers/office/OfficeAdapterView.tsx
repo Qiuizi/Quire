@@ -7,6 +7,8 @@ import OfficeView from "./OfficeView";
 import type { OfficeXlsxViewer } from "./useOfficeDocument";
 import XlsxCellSelection from "./XlsxCellSelection";
 import { setXlsxViewer } from "./xlsxEditModel";
+import DocxEditor from "./DocxEditor";
+import { useDocxEdit } from "../../stores/docxEditStore";
 
 export default function OfficeAdapterView({ tabId }: { tabId: string }) {
   const adapter = useCurrentAdapter() as OfficeAdapter;
@@ -22,10 +24,15 @@ export default function OfficeAdapterView({ tabId }: { tabId: string }) {
   }, [adapter]);
 
   const handle = adapter.handle;
+  const docxEdit = useDocxEdit();
   // 固定 legacyDoc 引用：adapter 内部状态通知触发的重渲染不应重排文档。
   const legacyDoc = useMemo(() => toLegacyOfficeDoc(handle), [handle]);
   const loadBytes = (signal?: AbortSignal): Promise<ArrayBuffer> =>
     fetchRawBytes(handle.rawUrl, handle.docId, signal);
+
+  if (adapter.officeKind === "docx" && docxEdit.active && docxEdit.activeTabId === tabId) {
+    return <DocxEditor />;
+  }
 
   return (
     <div className="office-adapter-wrap">

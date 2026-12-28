@@ -318,10 +318,34 @@ export default function SelectionToolbar({ tabId }: { tabId: string | null }) {
 
   const onQuote = async () => {
     const src = mode.kind === "create"
-      ? { quote: mode.sel.text, anchor: mode.sel.anchor }
-      : { quote: mode.ann.quote, anchor: mode.ann.anchor };
+      ? { quote: mode.sel.text, anchor: mode.sel.anchor, page: mode.sel.page }
+      : { quote: mode.ann.quote, anchor: mode.ann.anchor, page: mode.ann.page };
+    const anchor = src.anchor as { kind?: string; spineIndex?: number; href?: string } | null;
+    const loc = adapter.location?.();
+    const spineIndex = anchor?.kind === "epub" && typeof anchor.spineIndex === "number"
+      ? anchor.spineIndex
+      : adapter.kind === "epub" ? (loc?.page ?? null) : null;
+    let chapter: string | null = null;
+    if (spineIndex != null) {
+      const book = (adapter as unknown as { book?: { spine?: Array<{ title?: string | null }> } }).book;
+      chapter = book?.spine?.[spineIndex]?.title || `第 ${spineIndex + 1} 章`;
+    }
+    const page = src.page ?? (adapter.kind === "pdf" ? loc?.page ?? null : null);
+    const docKey = isTauri
+      ? await resolveDocKey(adapter.handle.docId, adapter.handle.rev).catch(() => adapter.handle.path)
+      : adapter.handle.path;
     window.dispatchEvent(new CustomEvent("quire:quote-to-companion", {
-      detail: { ...src, docId: adapter.handle.docId, rev: adapter.handle.rev, docKey: adapter.handle.path },
+      detail: {
+        ...src,
+        docId: adapter.handle.docId,
+        rev: adapter.handle.rev,
+        docKey,
+        docPath: adapter.handle.path,
+        docTitle: adapter.handle.path.split(/[\\/]/).pop() ?? adapter.handle.path,
+        page,
+        spineIndex,
+        chapter,
+      },
     }));
     hideAll();
   };

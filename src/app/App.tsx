@@ -28,9 +28,11 @@ import { setXlsxEditing, saveXlsxAs } from "../viewers/office/xlsxEditModel";
 import type { FileChangedEventM2 } from "../services/contractM2";
 import { ipcM3 } from "../services/ipcM3";
 import { mountOpenFilesRouter } from "../workbench/desktop/openFilesRouter";
-import { printHtmlDocument, printNoticeForUnsavedDocx } from "../workbench/print/printController";
 import { toast } from "../stores/notificationStore";
 import DropImportOverlay from "../workbench/overlays/DropImportOverlay";
+import { runPrintForTab } from "../workbench/print/printMenu";
+import { setDocxEditing, getDocxEdit } from "../stores/docxEditStore";
+import { docxSaveAsFlow } from "../viewers/office/docxEditActions";
 
 const ACCEPT = ".pdf,.docx,.pptx,.xlsx,.epub,.csv,.tsv,.md,.markdown,.mdown,.mkd,.txt,.rs,.py,.ts,.tsx,.js,.jsx,.go,.java,.json,.yaml,.yml,.toml,.xml,.html,.css,.sh,.sql";
 
@@ -122,8 +124,10 @@ export default function App() {
           dragDepth.current = 0;
           setDragging(false);
           void ipcM3.libraryImport(paths, true).then((res) => {
+            setDragging(false);
             toast(`已导入 ${res.imported.length} 个 · 重复 ${res.duplicates.length} 个 · 不支持 ${res.unsupported.length} 个`);
-          }).catch(() => toast("导入失败，原文件未被移动"));
+            window.dispatchEvent(new Event("quire:library-changed"));
+          }).catch(() => { setDragging(false); toast("导入失败，原文件未被移动"); });
         }),
       );
       unsubs.push(() => { void routerDispose?.(); });
@@ -186,7 +190,10 @@ export default function App() {
       if (k === "e" && !e.shiftKey) {
         const ws = getWorkspace();
         const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
-        if (!ws.showLibrary && tab?.adapter?.capabilities.edit) {
+        if (!ws.showLibrary && tab?.adapter?.kind === "docx" && tab.adapter.capabilities.edit) {
+          e.preventDefault();
+          setDocxEditing(tab.id, !(getDocxEdit().active && getDocxEdit().activeTabId === tab.id));
+        } else if (!ws.showLibrary && tab?.adapter?.capabilities.edit) {
           e.preventDefault();
           if (tab.adapter.capabilities.cellEdit) void setXlsxEditing(tab.id, !getEditState(tab.id).editing, tab.adapter);
           else void setEditing(tab.id, !getEditState(tab.id).editing, tab.adapter);
@@ -194,7 +201,13 @@ export default function App() {
       } else if (k === "s") {
         const ws = getWorkspace();
         const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
-        if (!ws.showLibrary && tab?.adapter?.capabilities.edit) {
+        if (!ws.showLibrary && tab?.adapter?.kind === "docx" && tab.adapter.capabilities.edit) {
+          if (getDocxEdit().active && getDocxEdit().activeTabId === tab.id) {
+            e.preventDefault();
+            if (e.shiftKey) return; // DocxEditor handles Ctrl+Shift+S overwrite confirmation.
+            void docxSaveAsFlow(tab.adapter);
+          }
+        } else if (!ws.showLibrary && tab?.adapter?.capabilities.edit) {
           e.preventDefault();
           if (tab.adapter.capabilities.cellEdit) {
             // XLSX Ctrl+S never overwrites the original: always opens the "save as new workbook" dialog.
@@ -233,11 +246,9 @@ export default function App() {
       } else if (k === "p" && !e.shiftKey) {
         const ws = getWorkspace();
         const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
-        if (tab && !ws.showLibrary && !["pdf", "epub", "csv", "code"].includes(tab.kind)) {
+        if (tab && !ws.showLibrary && tab.adapter) {
           e.preventDefault();
-          const notice = printNoticeForUnsavedDocx(tab.kind === "docx" && isTabDirty(tab.id));
-          if (notice) toast(notice);
-          void printHtmlDocument({ onState: (s) => { if (s.errorCode) toast("打印失败，请重试"); } });
+          void runPrintForTab(tab.adapter);
         }
       }
     };
@@ -266,13 +277,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <Workbench />
-      <DropImportOverlay />
-      {dragging ? (
-        <div className="drop-overlay" role="status" aria-live="polite">
-          <span>松开鼠标，用 Quire 打开这些文件</span>
-          <small>只读 · 离线 · 不改原件</small>
-        </div>
-      ) : null}
+      <DropImportOverlay active={dragging} onImported={() => setDragging(false)} />
     </ErrorBoundary>
   );
 }

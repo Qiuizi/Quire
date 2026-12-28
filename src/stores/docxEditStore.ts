@@ -11,13 +11,28 @@ export interface DocxEditState {
   dirty: boolean;
   saving: boolean;
   saveState: "idle" | "saving" | "saved" | "failed";
+  active: boolean;
+  activeTabId: string | null;
+  selectedIndex: number;
 }
-const INITIAL: DocxEditState = { session: null, blocks: [], patches: [], history: [], historyIndex: -1, dirty: false, saving: false, saveState: "idle" };
+const INITIAL: DocxEditState = { session: null, blocks: [], patches: [], history: [], historyIndex: -1, dirty: false, saving: false, saveState: "idle", active: false, activeTabId: null, selectedIndex: 0 };
 const store = createStore<DocxEditState>("quire.docxEdit.v1", () => INITIAL, () => INITIAL, { persist: false });
 export function useDocxEdit(): DocxEditState { return store.use(); }
 export function getDocxEdit(): DocxEditState { return store.get(); }
 export function setDocxEdit(patch: Partial<DocxEditState>): void { store.set({ ...store.get(), ...patch }); }
 export function resetDocxEdit(): void { store.set({ ...INITIAL }); }
+/** Enter/leave DOCX edit mode without touching the text editor pipeline (DOCX never uses read_text_for_edit). */
+export function setDocxEditing(tabId: string, on: boolean): void {
+  const cur = store.get();
+  if (on) store.set({ ...cur, active: true, activeTabId: tabId, selectedIndex: 0 });
+  else store.set({ ...cur, active: false, activeTabId: null });
+}
+export function setDocxSelectedIndex(index: number): void {
+  store.set({ ...store.get(), selectedIndex: Math.max(0, index) });
+}
+export function selectedDocxBlock(state: DocxEditState): DocxBlock | null {
+  return state.blocks.find((b) => b.paragraphIndex === state.selectedIndex) ?? state.blocks.find((b) => b.editable) ?? state.blocks[0] ?? null;
+}
 
 /** Complex blocks are locked: reject any patch target and keep other edits intact. */
 export function guardReadOnlyPatch(blocks: DocxBlock[], patch: DocxPatch): { ok: true } | { ok: false; reasons: string[] } {

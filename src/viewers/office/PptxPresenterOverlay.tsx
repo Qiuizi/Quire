@@ -24,11 +24,22 @@ export default function PptxPresenterOverlay({
   const [laser, setLaser] = useState(false);
   const [pointer, setPointer] = useState({ x: 0, y: 0 });
   const hideTimer = useRef(0);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const wake = useCallback(() => {
     setChromeVisible(true);
     window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(() => setChromeVisible(false), 2500);
+  }, []);
+
+  useEffect(() => {
+    // Best-effort real fullscreen: hides the 5-slot workbench shell behind the presenter stage.
+    if (rootRef.current && typeof rootRef.current.requestFullscreen === "function" && !document.fullscreenElement) {
+      void rootRef.current.requestFullscreen().catch(() => undefined);
+    }
+    return () => {
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => undefined);
+    };
   }, []);
 
   useEffect(() => {
@@ -43,7 +54,6 @@ export default function PptxPresenterOverlay({
     return () => {
       window.removeEventListener("keydown", onKey);
       window.clearTimeout(hideTimer.current);
-      document.exitFullscreen?.().catch(() => undefined);
     };
   }, [index, slides.length, onClose, wake]);
 
@@ -51,6 +61,7 @@ export default function PptxPresenterOverlay({
   const slide = slides[index];
   return (
     <div
+      ref={rootRef}
       className="m3-presenter"
       role="dialog"
       aria-modal="true"

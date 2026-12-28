@@ -15,6 +15,8 @@ import { IconCommand, IconSearch } from "../../components/icons";
 import { openSplitWithAnother } from "../../stores/splitStore";
 import { getAutoSaveOriginal, setAutoSaveOriginal } from "../../stores/editStore";
 import { enterPageOps } from "../../viewers/pdf/pageops/pageOpsModel";
+import { startExportAnnotatedPdf } from "../pdfExportController";
+import { runPrintForTab } from "../print/printMenu";
 
 interface Entry {
   key: string;
@@ -228,6 +230,33 @@ export default function CommandPalette({ onOpenSettings }: { onOpenSettings: () 
         },
         ...(activeId
           ? [{ label: "聚焦文档内查找", hint: "Ctrl+F", run: () => setSearch(activeId, { searchOpen: true }) }]
+          : []),
+        ...(activeId && activeTab?.adapter
+          ? [
+              {
+                label: "打印文档…",
+                hint: "Ctrl+P · 调用系统打印（print_capabilities）",
+                run: async () => { if (activeTab.adapter) await runPrintForTab(activeTab.adapter); },
+              },
+            ]
+          : []),
+        ...(activeId && activeTab?.adapter?.kind === "pdf"
+          ? [
+              {
+                label: "导出带批注的新 PDF…",
+                hint: "仅导出为新文件，绝不覆盖原 PDF",
+                run: async () => { if (activeTab.adapter) await startExportAnnotatedPdf(activeTab.adapter); },
+              },
+            ]
+          : []),
+        ...(activeId && activeTab?.adapter?.kind === "pptx"
+          ? [
+              {
+                label: "开始 PPTX 放映",
+                hint: "全屏演示 · 方向键翻页 · Esc 退出",
+                run: () => { window.dispatchEvent(new CustomEvent("quire:start-presenter", { detail: { startIndex: 0 } })); },
+              },
+            ]
           : []),
       ];
       cmds

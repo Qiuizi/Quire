@@ -44,6 +44,14 @@ export default function OfficeReadToolbar({
         </>
       ) : null}
       <div className="wb-tb-spacer" />
+      {adapter.kind === "pptx" ? (
+        <ToolbarBtn
+          title="从当前页开始放映（全屏，Esc 退出）"
+          onClick={() => window.dispatchEvent(new CustomEvent("quire:start-presenter", { detail: { startIndex: page } }))}
+        >
+          放映
+        </ToolbarBtn>
+      ) : null}
       <ModeSwitch tabId={tabId} adapter={adapter} />
       <RightActions tabId={tabId} adapter={adapter} />
     </>
