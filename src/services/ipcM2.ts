@@ -93,4 +93,67 @@ export const ipcM2 = {
   getDocumentOutline(docId: number, rev: number): Promise<DocumentOutlineM2> {
     return invoke<DocumentOutlineM2>("get_document_outline", { docId, rev });
   },
+
+  /* ------------------------------ T4: editing ------------------------------ */
+  readTextForEdit(docId: number, rev: number): Promise<import("./contractM2").TextForEditM2> {
+    return invoke<import("./contractM2").TextForEditM2>("read_text_for_edit", { docId, rev });
+  },
+  saveTextDocument(
+    docId: number,
+    rev: number,
+    content: string,
+    expectedFingerprint: string,
+    opts?: { encoding?: string; newline?: string; mode?: "normal" | "overwriteAfterConflict" },
+  ): Promise<import("./contractM2").SaveResultM2> {
+    return invoke<import("./contractM2").SaveResultM2>("save_text_document", {
+      docId,
+      rev,
+      content,
+      encoding: opts?.encoding,
+      newline: opts?.newline,
+      expectedFingerprint,
+      mode: opts?.mode,
+    });
+  },
+  saveTextDocumentAs(
+    docId: number,
+    rev: number,
+    targetPath: string,
+    content: string,
+    opts?: { encoding?: string; newline?: string; overwriteExisting?: boolean },
+  ): Promise<import("./contractM2").SaveAsResultM2> {
+    return invoke<import("./contractM2").SaveAsResultM2>("save_text_document_as", {
+      docId,
+      rev,
+      targetPath,
+      content,
+      encoding: opts?.encoding,
+      newline: opts?.newline,
+      overwriteExisting: opts?.overwriteExisting,
+    });
+  },
+  draftPut(docKey: string, content: string, baseFingerprint: string): Promise<{ updatedAt: string }> {
+    return invoke<{ updatedAt: string }>("draft_put", { docKey, content, baseFingerprint });
+  },
+  draftGet(docKey: string): Promise<import("./contractM2").DraftM2 | null> {
+    return invoke<import("./contractM2").DraftM2 | null>("draft_get", { docKey });
+  },
+  draftDelete(docKey: string): Promise<void> {
+    return invoke<void>("draft_delete", { docKey });
+  },
+  watchDocument(docId: number, rev: number): Promise<void> {
+    return invoke<void>("watch_document", { docId, rev });
+  },
+  unwatchDocument(docId: number, rev: number): Promise<void> {
+    return invoke<void>("unwatch_document", { docId, rev });
+  },
+  editSettingsGet(): Promise<import("./contractM2").EditSettingsM2> {
+    return invoke<import("./contractM2").EditSettingsM2>("edit_settings_get");
+  },
+  editSettingsSet(autoSaveOriginal: boolean): Promise<import("./contractM2").EditSettingsM2> {
+    return invoke<import("./contractM2").EditSettingsM2>("edit_settings_set", { autoSaveOriginal });
+  },
+  restoreBackup(docId: number, rev: number, expectedFingerprint: string): Promise<{ fingerprint: string; restoredFrom: string }> {
+    return invoke<{ fingerprint: string; restoredFrom: string }>("restore_backup", { docId, rev, expectedFingerprint });
+  },
 };

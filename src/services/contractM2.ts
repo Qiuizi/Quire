@@ -217,3 +217,47 @@ export function m2ErrorCode(e: unknown): string | null {
   }
   return null;
 }
+/* ------------------------------ T4: editing ------------------------------ */
+export interface TextForEditM2 {
+  docKey: string;
+  text: string;
+  encoding: string;
+  bom: boolean;
+  newline: string;
+  mixedNewlines: boolean;
+  fingerprint: string;
+  readOnly: boolean;
+  hadReplacementChars: boolean;
+}
+export interface SaveResultM2 {
+  fingerprint: string;
+  savedAt: string;
+  backupPath?: string;
+  draftCleared: boolean;
+}
+export interface SaveAsResultM2 {
+  targetPath: string;
+  fingerprint: string;
+  docKey: string;
+}
+export interface DraftM2 {
+  docKey: string;
+  content: string;
+  baseFingerprint: string;
+  encoding: string;
+  bom: boolean;
+  newline: string;
+  updatedAt: string;
+  stale: boolean;
+}
+export interface EditSettingsM2 {
+  autoSaveOriginal: boolean;
+  draftEnabled: boolean;
+}
+export interface FileChangedEventM2 {
+  docId: number;
+  docKey: string;
+  path: string;
+  fingerprint: string;
+  selfWrite: boolean;
+}

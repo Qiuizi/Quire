@@ -14,6 +14,15 @@ import { activateTab, closeTab, getWorkspace, openPath } from "../stores/workspa
 import { setSearch } from "../stores/viewerStore";
 import { togglePalette } from "../stores/commandPaletteStore";
 import { libraryStore, setLibraryQuery } from "../stores/libraryStore";
+import {
+  getEditState,
+  loadEditSettings,
+  onFileChangedEvent,
+  saveTab,
+  saveTabAsCopy,
+  setEditing,
+} from "../stores/editStore";
+import type { FileChangedEventM2 } from "../services/contractM2";
 
 const ACCEPT = ".pdf,.docx,.pptx,.xlsx,.md,.markdown,.mdown,.mkd,.txt";
 
@@ -26,6 +35,20 @@ export default function App() {
   /* M2: library search box is now a command-palette entry; clear any stale persisted filter query. */
   useEffect(() => {
     if (libraryStore.get().query) setLibraryQuery("");
+    void loadEditSettings();
+    if (!isTauri) return;
+    let unlisten: (() => void) | null = null;
+    let disposed = false;
+    void import("@tauri-apps/api/event").then(({ listen }) =>
+      listen<FileChangedEventM2>("quire://file-changed", (ev) => onFileChangedEvent(ev.payload)).then((u) => {
+        if (disposed) u();
+        else unlisten = u;
+      }),
+    ).catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   }, []);
 
   /* Startup: pending open queue, second-instance wake, Tauri drag-drop. */
@@ -104,7 +127,22 @@ export default function App() {
       const mod = e.ctrlKey || e.metaKey;
       if (!mod || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (k === "k" && !e.shiftKey) {
+      if (k === "e" && !e.shiftKey) {
+        const ws = getWorkspace();
+        const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
+        if (!ws.showLibrary && tab?.adapter?.capabilities.edit) {
+          e.preventDefault();
+          void setEditing(tab.id, !getEditState(tab.id).editing, tab.adapter);
+        }
+      } else if (k === "s") {
+        const ws = getWorkspace();
+        const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
+        if (!ws.showLibrary && tab?.adapter?.capabilities.edit) {
+          e.preventDefault();
+          if (e.shiftKey) void saveTabAsCopy(tab.id);
+          else if (getEditState(tab.id).editing || getEditState(tab.id).dirty) void saveTab(tab.id, "normal");
+        }
+      } else if (k === "k" && !e.shiftKey) {
         e.preventDefault();
         togglePalette();
       } else if (k === "o") {

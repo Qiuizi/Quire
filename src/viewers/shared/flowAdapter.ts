@@ -43,6 +43,7 @@ export interface FlowViewBridge {
 
 const MARKDOWN_CAPS: AdapterCapabilities = {
   ...EMPTY_CAPABILITIES,
+  edit: true,
   outline: true,
   search: true,
   selection: true,
@@ -53,6 +54,7 @@ const MARKDOWN_CAPS: AdapterCapabilities = {
 
 const TEXT_CAPS: AdapterCapabilities = {
   ...EMPTY_CAPABILITIES,
+  edit: true,
   search: true,
   selection: true,
   zoom: true,

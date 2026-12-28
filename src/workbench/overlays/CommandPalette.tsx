@@ -12,6 +12,8 @@ import { ipcM2 } from "../../services/ipcM2";
 import { m2ErrorCode, type DocumentHitM2, type FulltextHitM2, type M2Anchor } from "../../services/contractM2";
 import { samePath } from "../../lib/recent";
 import { IconCommand, IconSearch } from "../../components/icons";
+import { openSplitWithAnother } from "../../stores/splitStore";
+import { getAutoSaveOriginal, setAutoSaveOriginal } from "../../stores/editStore";
 
 interface Entry {
   key: string;
@@ -200,6 +202,14 @@ export default function CommandPalette({ onOpenSettings }: { onOpenSettings: () 
         { label: "切换右侧检查器", hint: layout.rightOpen ? "收起" : "展开", run: () => toggleRight() },
         { label: "切换主题", hint: theme.resolved === "dark" ? "切换到浅色" : "切换到深色", run: () => theme.toggle() },
         { label: "打开设置", hint: "偏好与外观", run: () => onOpenSettings() },
+        ...(activeId
+          ? [{ label: "分屏对照阅读", hint: "左右并排两个标签，同步滚动", run: () => openSplitWithAnother() }]
+          : []),
+        {
+          label: "切换自动保存原件",
+          hint: getAutoSaveOriginal() ? "当前：开（默认关闭）" : "当前：关（仅本地草稿防丢）",
+          run: () => setAutoSaveOriginal(!getAutoSaveOriginal()),
+        },
         ...(activeId
           ? [{ label: "聚焦文档内查找", hint: "Ctrl+F", run: () => setSearch(activeId, { searchOpen: true }) }]
           : []),

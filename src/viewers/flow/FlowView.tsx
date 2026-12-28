@@ -9,6 +9,8 @@ import { api as systemApi } from "../../services/system";
 import { useAnnotationPulse } from "../../stores/annotationStore";
 import type { Annotation } from "../adapter";
 import { applyFlowAnnotations, applyFlowHighlights } from "./domHighlight";
+import FlowEditor from "./FlowEditor";
+import { useEditState } from "../../stores/editStore";
 
 const SAVE_DELAY = 350;
 
@@ -212,6 +214,8 @@ export default function FlowView({ tabId }: { tabId: string }) {
     });
   };
 
+  const editState = useEditState(tabId);
+  if (editState.editing) return <FlowEditor tabId={tabId} adapter={adapter} />;
   if (!decoded) return <div className="flow-loading">正在解码文本…</div>;
 
   return (

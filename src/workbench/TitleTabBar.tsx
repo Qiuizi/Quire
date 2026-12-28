@@ -4,9 +4,13 @@ import { IconClose, IconSearch } from "../components/icons";
 import { activateTab, closeTab, showLibrary, useWorkspace } from "../stores/workspaceStore";
 import { togglePalette } from "../stores/commandPaletteStore";
 import WindowControls from "./WindowControls";
+import { getEditState, useEditGlobal } from "../stores/editStore";
+import { openSplit } from "../stores/splitStore";
+import { showDialog } from "../stores/notificationStore";
 
 export default function TitleTabBar() {
   const ws = useWorkspace();
+  useEditGlobal();
   const activeId = ws.showLibrary ? null : ws.activeTabId;
 
   return (
@@ -22,13 +26,41 @@ export default function TitleTabBar() {
         <div className="wb-tabstrip" data-tauri-drag-region>
           {ws.tabs.map((t) => {
             const active = t.id === activeId;
+            const dirty = getEditState(t.id).dirty;
             return (
               <div
                 key={t.id}
-                className={`wb-tab${active ? " is-active" : ""}${t.status === "error" ? " is-error" : ""}`}
+                className={`wb-tab${active ? " is-active" : ""}${t.status === "error" ? " is-error" : ""}${dirty ? " is-dirty" : ""}`}
                 role="tab"
                 aria-selected={active}
-                title={t.name}
+                title={dirty ? `${t.name} · 有未保存修改` : t.name}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("application/x-quire-tab", t.id);
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  showDialog({
+                    title: t.name,
+                    description: "标签操作",
+                    buttons: [
+                      {
+                        label: "分屏对照阅读",
+                        primary: true,
+                        onClick: () => {
+                          if (ws.activeTabId === t.id) {
+                            const other = ws.tabs.find((x) => x.id !== t.id);
+                            if (other) openSplit(other.id);
+                          } else if (ws.activeTabId) {
+                            openSplit(t.id);
+                          }
+                        },
+                      },
+                      { label: "取消" },
+                    ],
+                  });
+                }}
                 onClick={() => activateTab(t.id)}
                 onAuxClick={(e) => {
                   if (e.button === 1) {
@@ -39,6 +71,7 @@ export default function TitleTabBar() {
               >
                 <FileIcon kind={t.legacyKind} size={14} className="wb-tab-icon" />
                 <span className="wb-tab-name">{t.name}</span>
+                {dirty ? <span className="wb-tab-dot" aria-hidden="true" /> : null}
                 <button
                   type="button"
                   className="wb-tab-close"

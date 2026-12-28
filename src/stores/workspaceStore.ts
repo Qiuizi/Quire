@@ -18,6 +18,13 @@ import { ensureTab, getTab, removeTab } from "./viewerStore";
 import { showDialog, toast } from "./notificationStore";
 import { recordRecentEntry, updateRecentPositionEntry } from "./recentStore";
 import { setPage } from "./viewerStore";
+import {
+  bindWorkspaceProvider,
+  cleanupEditTab,
+  discardChanges,
+  getEditState,
+  requestCloseGuard,
+} from "./editStore";
 
 export interface TabRecord {
   id: string;
@@ -111,6 +118,7 @@ export async function openPath(path: string, opts?: { tabId?: string }): Promise
   const tabId = opts?.tabId ?? newTabId();
   const target = getTabRecord(tabId);
   if (target) {
+    await cleanupEditTab(tabId);
     await closeAdapterOf(target);
     updateTab(tabId, {
       path,
@@ -239,6 +247,19 @@ async function closeAdapterOf(tab: TabRecord): Promise<void> {
 }
 
 export async function closeTab(tabId: string): Promise<void> {
+  const tab = getTabRecord(tabId);
+  if (!tab) return;
+  const edit = getEditState(tabId);
+  if (edit.dirty) {
+    const choice = await requestCloseGuard(tabId, tab.name);
+    if (choice !== "discard") return;
+    discardChanges(tabId);
+  }
+  await cleanupEditTab(tabId);
+  await closeTabForce(tabId);
+}
+
+export async function closeTabForce(tabId: string): Promise<void> {
   const cur = store.get();
   const tab = cur.tabs.find((t) => t.id === tabId);
   if (!tab) return;
@@ -327,3 +348,5 @@ export function restoreTabPage(tabId: string): number {
   if (st.page !== null) return st.page;
   return 0;
 }
+bindWorkspaceProvider(() => ({ getTabRecord }));
+

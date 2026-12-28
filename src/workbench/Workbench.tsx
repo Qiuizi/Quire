@@ -20,6 +20,9 @@ import { useTabView } from "../stores/viewerStore";
 import { useTheme } from "../stores/appearanceStore";
 import { openPalette } from "../stores/commandPaletteStore";
 import { useViewportWidth } from "./useViewportWidth";
+import SplitCanvas from "./split/SplitCanvas";
+import UnsavedChangesDialog from "./overlays/UnsavedChangesDialog";
+import { closeSplit, openSplit, setSplitLeftPercent, useSplit } from "../stores/splitStore";
 
 /** Five-slot workbench shell: Row1 tabs + Row2 context toolbar + left drawer + canvas + right inspector. */
 export default function Workbench() {
@@ -64,6 +67,19 @@ export default function Workbench() {
     else if (overlayLeft) setLeftOpen(false);
   };
 
+  const split = useSplit();
+  const slotWidth = width - (layout.leftOpen ? layout.leftWidth : 0) - (rightVisible ? layout.rightWidth : 0);
+  const splitTab = !showLib && activeId && split.splitTabId && split.splitTabId !== activeId
+    ? (ws.tabs.find((t) => t.id === split.splitTabId) ?? null)
+    : null;
+  const [dragSide, setDragSide] = useState(false);
+  useEffect(() => {
+    if (!split.splitTabId) return;
+    if (slotWidth < 720 || split.splitTabId === activeId || !ws.tabs.some((t) => t.id === split.splitTabId)) {
+      closeSplit();
+    }
+  }, [split.splitTabId, slotWidth, activeId, ws.tabs]);
+
   const vars = {
     "--left-w": `${layout.leftWidth}px`,
     "--right-w": `${layout.rightWidth}px`,
@@ -81,9 +97,37 @@ export default function Workbench() {
       <ContextToolbar tabId={activeId} onOpenSettings={() => setSettingsOpen(true)} />
       <div className="wb-body">
         {layout.leftOpen ? <LeftDrawer tabId={showLib ? null : activeTab!.id} onOpenSettings={() => setSettingsOpen(true)} /> : null}
-        <div className="wb-canvas">
+        <div
+          className="wb-canvas"
+          onDragOver={(e) => {
+            if (showLib || slotWidth < 720) return;
+            if (e.dataTransfer.types.includes("application/x-quire-tab")) {
+              e.preventDefault();
+              setDragSide(e.clientX > e.currentTarget.getBoundingClientRect().left + e.currentTarget.getBoundingClientRect().width / 2);
+            }
+          }}
+          onDragLeave={() => setDragSide(false)}
+          onDrop={(e) => {
+            setDragSide(false);
+            const id = e.dataTransfer.getData("application/x-quire-tab");
+            if (!id || showLib || slotWidth < 720 || !activeId || id === activeId) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            if (e.clientX > rect.left + rect.width / 2) {
+              e.preventDefault();
+              openSplit(id);
+            }
+          }}
+        >
           {showLib ? (
             <LibraryView />
+          ) : splitTab && activeId ? (
+            <SplitCanvas
+              leftPercent={split.leftPercent}
+              onLeftPercent={setSplitLeftPercent}
+              syncScroll={split.syncScroll}
+              primary={<CanvasHost tabId={activeId} visible />}
+              secondary={<CanvasHost tabId={splitTab.id} visible />}
+            />
           ) : (
             <div className="wb-canvas-stack">
               {ws.tabs.map((t) => (
@@ -91,6 +135,7 @@ export default function Workbench() {
               ))}
             </div>
           )}
+          {dragSide && !showLib ? <div className="m2-split-drop" aria-hidden="true" /> : null}
           {searchOpen && adapter && activeId ? (
             <>
               <FindBar tabId={activeId} adapter={adapter} />
@@ -105,6 +150,7 @@ export default function Workbench() {
       </div>
 
       <SelectionToolbar tabId={activeId} />
+      <UnsavedChangesDialog />
       <CommandPalette onOpenSettings={() => setSettingsOpen(true)} />
       <ToastHost />
       <DialogHost />
