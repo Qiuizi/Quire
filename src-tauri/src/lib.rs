@@ -8,6 +8,7 @@
 
 mod associations;
 mod commands;
+mod commands_m2_edit;
 mod commands_m2_outline;
 mod commands_m2_search;
 mod commands_m2_store;
@@ -148,6 +149,7 @@ pub fn run() {
                 }
             };
             app.manage(m2_state::M2State(backend));
+            app.manage(commands_m2_edit::EditWatchState::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -183,6 +185,19 @@ pub fn run() {
             commands_m2_search::library_recent,
             commands_m2_search::document_search,
             commands_m2_outline::get_document_outline,
+            commands_m2_edit::read_text_for_edit,
+            commands_m2_edit::save_text_document,
+            commands_m2_edit::save_text_document_as,
+            commands_m2_edit::draft_put,
+            commands_m2_edit::draft_get,
+            commands_m2_edit::draft_delete,
+            commands_m2_edit::file_fingerprint,
+            commands_m2_edit::file_is_readonly,
+            commands_m2_edit::restore_backup,
+            commands_m2_edit::watch_document,
+            commands_m2_edit::unwatch_document,
+            commands_m2_edit::edit_settings_get,
+            commands_m2_edit::edit_settings_set,
             commands::defaults_status,
             commands::register_associations,
             commands::open_default_apps_settings,

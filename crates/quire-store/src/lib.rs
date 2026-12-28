@@ -7,6 +7,7 @@ pub mod atomic_file;
 pub mod bookmarks;
 pub mod cjk_terms;
 pub mod db;
+pub mod edit_text;
 pub mod export_markdown;
 pub mod identity;
 pub mod index_db;

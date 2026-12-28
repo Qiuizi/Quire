@@ -32,6 +32,7 @@ quire-docs = { path = "../crates/quire-docs" }
 quire-store = { path = "../crates/quire-store" }
 quire-office-meta = { path = "../crates/quire-office-meta" }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "sync", "macros"] }
+notify = "6"
 
 [dev-dependencies]
 zip = { version = "8", default-features = false, features = ["deflate"] }
