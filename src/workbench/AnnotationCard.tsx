@@ -3,7 +3,7 @@ import type { Annotation } from "../viewers/adapter";
 import { IconNote, IconTrash } from "../components/icons";
 import { formatAnnotationTime } from "./annotations/filter";
 
-const KIND_LABEL: Record<Annotation["kind"], string> = { highlight: "高亮", underline: "下划线", note: "批注" };
+const KIND_LABEL: Record<Annotation["kind"], string> = { highlight: "高亮", underline: "下划线", note: "批注", strikeout: "删除线" };
 
 export interface AnnotationCardProps {
   a: Annotation;
@@ -101,7 +101,7 @@ export default function AnnotationCard({ a, onLocate, onDelete, onSaveNote }: An
             </span>
           ) : null}
         </div>
-        <blockquote className="ann-card-quote">{a.quote}</blockquote>
+        <blockquote className={`ann-card-quote${a.kind === "strikeout" ? " is-strikeout" : ""}`} data-ann-kind={a.kind}>{a.quote}</blockquote>
         {editing ? (
           <div className="ann-card-edit">
             <textarea

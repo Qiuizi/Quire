@@ -18,6 +18,9 @@ export const KIND_META: Record<string, { label: string; cn: string }> = {
   text: { label: "TXT", cn: "纯文本" },
   html: { label: "HTML", cn: "网页文件" },
   epub: { label: "EPUB", cn: "电子书" },
+  csv: { label: "CSV", cn: "CSV 表格" },
+  tsv: { label: "TSV", cn: "TSV 表格" },
+  code: { label: "CODE", cn: "代码文件" },
   unknown: { label: "FILE", cn: "未知文件" },
 };
 
@@ -32,7 +35,8 @@ export function contractKind(kind: string): DocumentKind {
   const k = String(kind ?? "").trim().toLowerCase();
   if (k === "md" || k === "markdown" || k === "mdown" || k === "mkd") return "markdown";
   if (k === "txt" || k === "text" || k === "log") return "text";
-  if (k === "pdf" || k === "docx" || k === "pptx" || k === "xlsx") return k;
+  if (k === "pdf" || k === "docx" || k === "pptx" || k === "xlsx" || k === "epub" || k === "csv") return k;
+  if (["rs", "py", "ts", "tsx", "js", "jsx", "go", "java", "c", "cpp", "h", "json", "yaml", "yml", "toml", "xml", "html", "css", "sh", "sql"].includes(k)) return "code";
   return "unknown";
 }
 

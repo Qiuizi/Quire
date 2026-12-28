@@ -287,6 +287,45 @@ export default function SelectionToolbar({ tabId }: { tabId: string | null }) {
     setSearch(tabId, { searchOpen: true, searchQuery: q });
   };
 
+  const onStrikeout = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (mode.kind === "create") {
+        const sel = mode.sel;
+        const created = await adapter.annotations.add({
+          kind: "strikeout",
+          color: lastColor,
+          quote: sel.text,
+          page: sel.page,
+          anchor: sel.anchor,
+          ...(sel.quotePrefix ? { quotePrefix: sel.quotePrefix } : {}),
+          ...(sel.quoteSuffix ? { quoteSuffix: sel.quoteSuffix } : {}),
+        });
+        window.getSelection()?.removeAllRanges();
+        setMode({ kind: "echo", ann: created, rect: anchor });
+      } else {
+        const nextKind = mode.ann.kind === "strikeout" ? "highlight" : "strikeout";
+        const updated = await adapter.annotations.update(mode.ann.id, { kind: nextKind });
+        setMode({ kind: "echo", ann: updated, rect: mode.rect });
+      }
+    } catch {
+      toast("无法更新删除线，请稍后重试");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onQuote = async () => {
+    const src = mode.kind === "create"
+      ? { quote: mode.sel.text, anchor: mode.sel.anchor }
+      : { quote: mode.ann.quote, anchor: mode.ann.anchor };
+    window.dispatchEvent(new CustomEvent("quire:quote-to-companion", {
+      detail: { ...src, docId: adapter.handle.docId, rev: adapter.handle.rev, docKey: adapter.handle.path },
+    }));
+    hideAll();
+  };
+
   const onDelete = async () => {
     if (mode.kind !== "echo" || busy) return;
     const deleted = mode.ann;
@@ -352,11 +391,14 @@ export default function SelectionToolbar({ tabId }: { tabId: string | null }) {
       <SelectionBarPopover
         mode={mode.kind}
         currentColor={mode.kind === "echo" ? (mode.ann.color as HighlightColor) : undefined}
+        currentKind={mode.kind === "echo" ? mode.ann.kind : undefined}
         flash={flash}
         busy={busy}
         style={barStyle}
         barRef={barRef}
         onColor={(c) => void onColor(c)}
+        onStrikeout={() => void onStrikeout()}
+        onQuote={() => void onQuote()}
         onNote={() => void onNote()}
         onCopy={() => void onCopy()}
         onSearch={onSearch}

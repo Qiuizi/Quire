@@ -16,6 +16,7 @@ import { dismissDialog, showDialog, toast } from "../stores/notificationStore";
 import { pickSavePath } from "../services/system";
 import { defaultMarkdownExcerptName, exportDoneMessage } from "../services/exportNaming";
 import AnnotationCard from "./AnnotationCard";
+import { startExportAnnotatedPdf } from "./pdfExportController";
 import { HIGHLIGHT_PALETTE } from "./overlays/selectionFloating";
 import {
   getAnnotationFilter,
@@ -35,6 +36,7 @@ export default function AnnotationInspector({ tabId, adapter }: { tabId: string;
   const [filter, setFilter] = useState<AnnotationFilter>(() => getAnnotationFilter(""));
   const [limit, setLimit] = useState(PAGE_STEP);
   const [exporting, setExporting] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   /* Resolve docKey for this document revision. */
   useEffect(() => {
@@ -213,6 +215,35 @@ export default function AnnotationInspector({ tabId, adapter }: { tabId: string;
         >
           {exporting ? "导出中…" : "导出 Markdown"}
         </button>
+        {adapter.kind === "pdf" ? (
+          <div className="ann-insp-more-wrap">
+            <button
+              type="button"
+              className="ann-insp-more"
+              aria-label="批注与摘录更多操作"
+              title="更多"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((v) => !v)}
+            >
+              ⋯
+            </button>
+            {moreOpen ? (
+              <div className="ann-insp-menu glass" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!isTauri || loading}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    void startExportAnnotatedPdf(adapter, filter.colors.length > 0 || filter.onlyNotes ? allGroups.flatMap((g) => g.items.map((a) => a.id)) : null);
+                  }}
+                >
+                  导出带批注的新 PDF…
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
       <div className="ann-filter" role="group" aria-label="筛选批注">
         {HIGHLIGHT_PALETTE.map((c) => {

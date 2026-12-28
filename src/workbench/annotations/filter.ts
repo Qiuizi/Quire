@@ -62,6 +62,11 @@ export function groupAnnotations(
     } else if (docKind === "docx") {
       key = "flow";
       title = "文中摘录";
+    } else if (docKind === "epub") {
+      const anchor = a.anchor as { kind?: string; spineIndex?: number; href?: string } | null;
+      const idx = anchor && anchor.kind === "epub" && typeof anchor.spineIndex === "number" ? anchor.spineIndex : 0;
+      key = `chapter:${idx}`;
+      title = anchor?.href ? `章节 ${idx + 1}` : "章节摘录";
     } else if (docKind === "xlsx") {
       key = "flow";
       title = "单元格批注";

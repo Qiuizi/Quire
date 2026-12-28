@@ -383,4 +383,6 @@
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .glass { background: var(--glass-fallback-bg); }
-}
+}/* M3-D label color tokens (M1 shell base colors untouched) */
+:root { --tag-amber: #B58A3A; --tag-mist: #6F8FB8; --tag-sage: #6F9A72; --tag-lotus: #B57793; --tag-slate: #6B7A90; --tag-mauve: #8E7A99; --m3-focus-line: #2B4C7E; }
+:root[data-theme="dark"] { --tag-amber: #D6B468; --tag-mist: #8FB3E6; --tag-sage: #8FBE8A; --tag-lotus: #D99BB8; --tag-slate: #94A3B8; --tag-mauve: #B4A0C0; --m3-focus-line: #7BA4E0; }

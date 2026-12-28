@@ -11,7 +11,7 @@ import { LocalAnnotationStore } from "../viewers/shared/annotations";
 
 export type { AnchorState };
 const MIGRATED_KEY = "quire.annotations.m2-migrated.v1";
-const VALID_KINDS = new Set(["pdf", "text", "docx", "pptx", "xlsx"]);
+const VALID_KINDS = new Set(["pdf", "text", "docx", "pptx", "xlsx", "epub", "csv"]);
 
 export interface DocAnnState {
   status: "idle" | "loading" | "ready" | "error";
@@ -172,7 +172,7 @@ function legacyToInput(item: Annotation, docKind: string): BackendAnnotationInpu
       ? { kind: "pdf", page: Math.max(1, (item.page ?? 0) + 1), rects: [] }
       : null);
   return toBackendInput({
-    kind: item.kind === "note" ? "note" : item.kind === "underline" ? "underline" : "highlight",
+    kind: item.kind === "note" ? "note" : item.kind === "underline" ? "underline" : item.kind === "strikeout" ? "strikeout" : "highlight",
     color: normalizeColor(item.color),
     quote: item.quote,
     note: item.note,

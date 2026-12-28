@@ -11,6 +11,9 @@ export type DocumentKind =
   | "docx"
   | "pptx"
   | "xlsx"
+  | "epub"
+  | "csv"
+  | "code"
   | "unknown";
 
 export interface PageSize {
@@ -133,6 +136,9 @@ export const KIND_LABELS: Record<DocumentKind, { label: string; cn: string }> = 
   docx: { label: "DOCX", cn: "Word 文档" },
   pptx: { label: "PPTX", cn: "演示文稿" },
   xlsx: { label: "XLSX", cn: "Excel 工作簿" },
+  epub: { label: "EPUB", cn: "EPUB 电子书" },
+  csv: { label: "CSV", cn: "CSV 表格" },
+  code: { label: "CODE", cn: "代码文件" },
   unknown: { label: "FILE", cn: "未知文件" },
 };
 

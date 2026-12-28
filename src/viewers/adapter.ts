@@ -125,7 +125,7 @@ export interface SelectionInfo {
 
 export interface Annotation {
   id: string;
-  kind: "highlight" | "underline" | "note";
+  kind: "highlight" | "underline" | "note" | "strikeout";
   /** M2 palette (amber/mist/sage/lotus); legacy blue/rose only appear on un-migrated M1 rows. */
   color: HighlightColor | LegacyHighlightColor;
   quote: string;

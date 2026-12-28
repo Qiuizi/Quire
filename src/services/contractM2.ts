@@ -23,7 +23,7 @@ export interface DocumentIdentity {
 }
 
 export type AnchorState = "ok" | "reanchored" | "orphaned";
-export type BackendAnnotationKind = "highlight" | "underline" | "note";
+export type BackendAnnotationKind = "highlight" | "underline" | "note" | "strikeout";
 /** M2 palette only; legacy blue/rose may still be returned from old DB rows. */
 export type M2HighlightColor = "amber" | "mist" | "sage" | "lotus";
 
@@ -73,7 +73,22 @@ export interface XlsxAnchor {
   range: string;
 }
 
-export type M2Anchor = PdfAnchor | TextAnchor | DocxAnchor | PptxAnchor | XlsxAnchor;
+export interface EpubAnchor {
+  kind: "epub";
+  spineIndex: number;
+  href: string;
+  charStart?: number;
+  charEnd?: number;
+  elementPath?: string;
+}
+export interface CsvAnchor {
+  kind: "csv";
+  row: number;
+  col: number;
+  rowEnd?: number | null;
+  colEnd?: number | null;
+}
+export type M2Anchor = PdfAnchor | TextAnchor | DocxAnchor | PptxAnchor | XlsxAnchor | EpubAnchor | CsvAnchor;
 
 export interface BackendAnnotation {
   id: string;
