@@ -10,7 +10,7 @@ use crate::identity::find_document;
 
 pub const COLORS: [&str; 4] = ["amber", "mist", "sage", "lotus"];
 pub const LEGACY_COLORS: [&str; 2] = ["blue", "rose"];
-pub const KINDS: [&str; 4] = ["highlight", "underline", "note", "area"];
+pub const KINDS: [&str; 5] = ["highlight", "underline", "strikeout", "note", "area"];
 pub const ANCHOR_STATES: [&str; 3] = ["ok", "reanchored", "orphaned"];
 
 /// 对外 Annotation 结构（camelCase）。

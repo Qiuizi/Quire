@@ -374,7 +374,15 @@ pub fn status_for_code(code: ErrorCode) -> u16 {
         | ErrorCode::EncodingError
         | ErrorCode::TargetExists
         | ErrorCode::XlsxValidationFailed
-        | ErrorCode::XlsxFeatureRisk => 400,
+        | ErrorCode::XlsxFeatureRisk
+        | ErrorCode::PdfAnnotationValidationFailed
+        | ErrorCode::DocxValidationFailed
+        | ErrorCode::DocxFeatureRisk
+        | ErrorCode::CsvValidationFailed => 400,
+        ErrorCode::TagExists
+        | ErrorCode::DocxReadOnlyNode
+        | ErrorCode::EditLeaseConflict => 409,
+        ErrorCode::PdfSigned => 409,
         ErrorCode::IoError | ErrorCode::DbError => 500,
         ErrorCode::Conflict | ErrorCode::ReadOnly | ErrorCode::NotFound => 409,
         ErrorCode::SaveFailed | ErrorCode::DiskFull | ErrorCode::IndexNotReady => 503,

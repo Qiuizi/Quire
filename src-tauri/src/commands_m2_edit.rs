@@ -21,6 +21,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::commands_m2_store::document_resolve_impl;
+use crate::commands_m3_library::EditLeaseState;
 use crate::m2_state::{M2Backend, M2State};
 use crate::state::{AppCtx, AppState};
 
@@ -320,6 +321,7 @@ pub async fn read_text_for_edit(
 pub async fn save_text_document(
     state: State<'_, AppState>,
     m2: State<'_, M2State>,
+    leases: State<'_, EditLeaseState>,
     doc_id: u64,
     rev: u32,
     content: String,
@@ -327,10 +329,16 @@ pub async fn save_text_document(
     newline: Option<String>,
     expected_fingerprint: String,
     mode: Option<String>,
+    lease_id: Option<String>,
 ) -> Result<SaveResult, AppError> {
+    let backend = m2.backend()?;
+    let identity = document_resolve_impl(state.ctx(), backend.clone(), doc_id, rev).await?;
+    leases
+        .manager()
+        .check_active(&identity.doc_key, lease_id.as_deref())?;
     save_text_document_impl(
         state.ctx(),
-        m2.backend()?,
+        backend,
         doc_id,
         rev,
         content,

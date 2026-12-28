@@ -12,6 +12,8 @@ pub mod export_markdown;
 pub mod identity;
 pub mod index_db;
 pub mod index_queue;
+pub mod m3_lease;
+pub mod m3_library;
 pub mod progress;
 pub mod query_router;
 pub mod reanchor;

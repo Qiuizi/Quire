@@ -13,6 +13,7 @@ use quire_office_meta::OfficeLimits;
 use tauri::State;
 
 use crate::commands_m2_store::document_resolve_impl;
+use crate::commands_m3_library::EditLeaseState;
 use crate::m2_state::{M2Backend, M2State};
 use crate::state::{AppCtx, AppState};
 
@@ -226,10 +227,17 @@ pub async fn xlsx_save_as(
 pub async fn xlsx_overwrite(
     m2: State<'_, M2State>,
     xlsx: State<'_, XlsxEditState>,
+    leases: State<'_, EditLeaseState>,
     session_id: String,
     expected_fingerprint: String,
     acknowledge_warnings: Option<bool>,
+    lease_id: Option<String>,
 ) -> Result<XlsxSaveResult, AppError> {
+    if let Some((_, doc_key)) = xlsx.store().session_source(&session_id) {
+        leases
+            .manager()
+            .check_active(&doc_key, lease_id.as_deref())?;
+    }
     xlsx_overwrite_impl(
         m2.backend()?,
         xlsx.store(),

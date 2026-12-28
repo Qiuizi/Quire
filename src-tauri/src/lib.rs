@@ -14,6 +14,7 @@ mod commands_m2_pdf_ops;
 mod commands_m2_search;
 mod commands_m2_store;
 mod commands_m2_xlsx_edit;
+mod commands_m3_library;
 mod commands_v2;
 mod m2_index;
 mod m2_state;
@@ -30,6 +31,8 @@ mod tests_m2_search;
 mod tests_m2_store;
 #[cfg(test)]
 mod tests_m2_xlsx_edit;
+#[cfg(test)]
+mod tests_m3_t1;
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
@@ -119,6 +122,7 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .manage(PendingFiles::default())
         .manage(commands_m2_xlsx_edit::XlsxEditState::default())
+        .manage(commands_m3_library::EditLeaseState::default())
         .manage(AppState::new(QuireLimits::load()))
         // 单实例插件必须第一个注册：第二次双击文件时把参数转给已开的窗口
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
@@ -214,6 +218,23 @@ pub fn run() {
             commands_m2_xlsx_edit::xlsx_save_as,
             commands_m2_xlsx_edit::xlsx_overwrite,
             commands_m2_xlsx_edit::xlsx_edit_close,
+            commands_m3_library::library_list,
+            commands_m3_library::library_set_starred,
+            commands_m3_library::library_tags_list,
+            commands_m3_library::library_tags_create,
+            commands_m3_library::library_tags_rename,
+            commands_m3_library::library_tags_delete,
+            commands_m3_library::library_doc_tags_set,
+            commands_m3_library::library_import,
+            commands_m3_library::library_preview,
+            commands_m3_library::workspace_layout_get,
+            commands_m3_library::workspace_layout_put,
+            commands_m3_library::companion_note_get,
+            commands_m3_library::companion_note_create,
+            commands_m3_library::companion_note_bind,
+            commands_m3_library::companion_note_unbind,
+            commands_m3_library::edit_lease_acquire,
+            commands_m3_library::edit_lease_release,
             commands::defaults_status,
             commands::register_associations,
             commands::open_default_apps_settings,

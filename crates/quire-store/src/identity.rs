@@ -16,6 +16,10 @@ pub fn schema_kind_from_id(id: &str) -> &'static str {
         "docx" => "docx",
         "pptx" => "pptx",
         "xlsx" => "xlsx",
+        "html" | "htm" => "html",
+        "epub" => "epub",
+        "csv" | "tsv" => "csv",
+        "code" => "code",
         _ => "unknown",
     }
 }
@@ -114,9 +118,12 @@ pub struct DocumentRow {
     pub missing: bool,
     pub first_seen_at: String,
     pub last_opened_at: String,
+    pub starred: bool,
+    pub starred_at: Option<String>,
+    pub language: Option<String>,
 }
 
-const DOC_COLS: &str = "doc_key, canonical_path, blake3_hash, size_bytes, mtime_ns, kind, title, missing, first_seen_at, last_opened_at";
+const DOC_COLS: &str = "doc_key, canonical_path, blake3_hash, size_bytes, mtime_ns, kind, title, missing, first_seen_at, last_opened_at, starred, starred_at, language";
 
 fn row_to_doc(row: &rusqlite::Row<'_>) -> rusqlite::Result<DocumentRow> {
     Ok(DocumentRow {
@@ -130,6 +137,9 @@ fn row_to_doc(row: &rusqlite::Row<'_>) -> rusqlite::Result<DocumentRow> {
         missing: row.get::<_, i64>(7)? != 0,
         first_seen_at: row.get(8)?,
         last_opened_at: row.get(9)?,
+        starred: row.get::<_, i64>(10)? != 0,
+        starred_at: row.get(11)?,
+        language: row.get(12)?,
     })
 }
 
@@ -156,7 +166,20 @@ pub struct ResolveOutcome {
     pub previous_hash: Option<String>,
 }
 
-fn find_by_path(conn: &Connection, canonical_path: &str) -> Result<Option<DocumentRow>, AppError> {
+pub fn find_by_path(conn: &Connection, canonical_path: &str) -> Result<Option<DocumentRow>, AppError> {
+    let normalized = normalize_path(canonical_path);
+    // 先按规范化路径精确匹配，避免 O(N) 扫描；索引命中失败再走兼容 path_key 的兜底扫描。
+    let exact: Option<DocumentRow> = conn
+        .query_row(
+            &format!("SELECT {DOC_COLS} FROM documents WHERE canonical_path = ?1 COLLATE NOCASE"),
+            params![normalized],
+            row_to_doc,
+        )
+        .optional()
+        .map_err(db_err)?;
+    if exact.is_some() {
+        return Ok(exact);
+    }
     let exact: Option<DocumentRow> = conn
         .query_row(
             &format!("SELECT {DOC_COLS} FROM documents WHERE canonical_path = ?1 COLLATE NOCASE"),

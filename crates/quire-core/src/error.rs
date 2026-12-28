@@ -29,6 +29,15 @@ pub enum ErrorCode {
     IndexNotReady,
     XlsxValidationFailed,
     XlsxFeatureRisk,
+    // ---- M3 ----
+    PdfSigned,
+    PdfAnnotationValidationFailed,
+    DocxReadOnlyNode,
+    DocxValidationFailed,
+    DocxFeatureRisk,
+    CsvValidationFailed,
+    TagExists,
+    EditLeaseConflict,
 }
 
 /// 前端 / 协议共用的错误载荷。
@@ -111,6 +120,34 @@ pub enum AppError {
 
     #[error("{message}")]
     XlsxFeatureRisk { message: String, warnings: Vec<String> },
+
+    // ---- M3 新增 ----
+    #[error("{message}")]
+    PdfSigned { message: String },
+
+    #[error("{message}")]
+    PdfAnnotationValidationFailed { message: String },
+
+    #[error("{message}")]
+    DocxReadOnlyNode { message: String, reasons: Vec<String> },
+
+    #[error("{message}")]
+    DocxValidationFailed { message: String },
+
+    #[error("{message}")]
+    DocxFeatureRisk { message: String, warnings: Vec<String> },
+
+    #[error("{message}")]
+    CsvValidationFailed { message: String },
+
+    #[error("{message}")]
+    TagExists { message: String },
+
+    #[error("{message}")]
+    EditLeaseConflict {
+        message: String,
+        current_holder_id: String,
+    },
 }
 
 impl AppError {
@@ -279,6 +316,57 @@ impl AppError {
         }
     }
 
+    pub fn pdf_signed(message: impl Into<String>) -> Self {
+        Self::PdfSigned {
+            message: message.into(),
+        }
+    }
+
+    pub fn pdf_annotation_validation_failed(message: impl Into<String>) -> Self {
+        Self::PdfAnnotationValidationFailed {
+            message: message.into(),
+        }
+    }
+
+    pub fn docx_read_only_node(message: impl Into<String>, reasons: Vec<String>) -> Self {
+        Self::DocxReadOnlyNode {
+            message: message.into(),
+            reasons,
+        }
+    }
+
+    pub fn docx_validation_failed(message: impl Into<String>) -> Self {
+        Self::DocxValidationFailed {
+            message: message.into(),
+        }
+    }
+
+    pub fn docx_feature_risk(message: impl Into<String>, warnings: Vec<String>) -> Self {
+        Self::DocxFeatureRisk {
+            message: message.into(),
+            warnings,
+        }
+    }
+
+    pub fn csv_validation_failed(message: impl Into<String>) -> Self {
+        Self::CsvValidationFailed {
+            message: message.into(),
+        }
+    }
+
+    pub fn tag_exists(message: impl Into<String>) -> Self {
+        Self::TagExists {
+            message: message.into(),
+        }
+    }
+
+    pub fn edit_lease_conflict(current_holder_id: impl Into<String>) -> Self {
+        Self::EditLeaseConflict {
+            message: "该文档正在另一视图中编辑，请等待对方释放或主动接管".into(),
+            current_holder_id: current_holder_id.into(),
+        }
+    }
+
     pub fn code(&self) -> ErrorCode {
         match self {
             Self::FileTooLarge { .. } => ErrorCode::FileTooLarge,
@@ -301,6 +389,14 @@ impl AppError {
             Self::IndexNotReady { .. } => ErrorCode::IndexNotReady,
             Self::XlsxValidationFailed { .. } => ErrorCode::XlsxValidationFailed,
             Self::XlsxFeatureRisk { .. } => ErrorCode::XlsxFeatureRisk,
+            Self::PdfSigned { .. } => ErrorCode::PdfSigned,
+            Self::PdfAnnotationValidationFailed { .. } => ErrorCode::PdfAnnotationValidationFailed,
+            Self::DocxReadOnlyNode { .. } => ErrorCode::DocxReadOnlyNode,
+            Self::DocxValidationFailed { .. } => ErrorCode::DocxValidationFailed,
+            Self::DocxFeatureRisk { .. } => ErrorCode::DocxFeatureRisk,
+            Self::CsvValidationFailed { .. } => ErrorCode::CsvValidationFailed,
+            Self::TagExists { .. } => ErrorCode::TagExists,
+            Self::EditLeaseConflict { .. } => ErrorCode::EditLeaseConflict,
         }
     }
 
@@ -354,6 +450,17 @@ impl AppError {
             })),
             Self::XlsxFeatureRisk { warnings, .. } => Some(serde_json::json!({
                 "warnings": warnings,
+            })),
+            Self::DocxReadOnlyNode { reasons, .. } => Some(serde_json::json!({
+                "reasons": reasons,
+            })),
+            Self::DocxFeatureRisk { warnings, .. } => Some(serde_json::json!({
+                "warnings": warnings,
+            })),
+            Self::EditLeaseConflict {
+                current_holder_id, ..
+            } => Some(serde_json::json!({
+                "currentHolderId": current_holder_id,
             })),
             _ => None,
         }

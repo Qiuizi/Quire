@@ -29,6 +29,8 @@ pub fn kind_v2(kind: DocumentKind) -> &'static str {
         DocumentKind::Docx => "docx",
         DocumentKind::Pptx => "pptx",
         DocumentKind::Xlsx => "xlsx",
+        DocumentKind::Csv => "csv",
+        DocumentKind::Code => "code",
         DocumentKind::Html | DocumentKind::Epub | DocumentKind::Unknown => "unknown",
     }
 }

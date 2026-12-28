@@ -3,7 +3,7 @@
 use quire_core::AppError;
 use serde::{Deserialize, Serialize};
 
-/// 五种锚点，与 `docs/m2/quire-m2-backend-plan.md` 1.3 节一致。
+/// 七种锚点（M2 五种 + M3 EPUB / CSV）。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", rename_all_fields = "camelCase")]
 pub enum Anchor {
@@ -59,6 +59,26 @@ pub enum Anchor {
         sheet_index: u32,
         range: String,
     },
+    /// EPUB：spine 0 基序号 + 章节内路径 + 字符偏移（Unicode 标量值）。
+    Epub {
+        spine_index: u32,
+        href: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        char_start: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        char_end: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        element_path: Option<String>,
+    },
+    /// CSV / TSV：行列均 1 基（含表头行）。
+    Csv {
+        row: u32,
+        col: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        row_end: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        col_end: Option<u32>,
+    },
 }
 
 fn default_basis() -> String {
@@ -73,6 +93,8 @@ impl Anchor {
             Anchor::Docx { .. } => "docx",
             Anchor::Pptx { .. } => "pptx",
             Anchor::Xlsx { .. } => "xlsx",
+            Anchor::Epub { .. } => "epub",
+            Anchor::Csv { .. } => "csv",
         }
     }
 
@@ -137,6 +159,25 @@ impl Anchor {
                 range,
                 ..
             } => format!("xlsx:{sheet_index:04}:{range}"),
+            Anchor::Epub {
+                spine_index,
+                href,
+                char_start,
+                ..
+            } => format!(
+                "epub:{spine_index:06}:{:010}:{href}",
+                char_start.unwrap_or(0)
+            ),
+            Anchor::Csv {
+                row,
+                col,
+                row_end,
+                col_end,
+            } => format!(
+                "csv:{row:08}:{col:06}:{:08}:{:06}",
+                row_end.unwrap_or(*row),
+                col_end.unwrap_or(*col)
+            ),
         }
     }
 
@@ -262,6 +303,45 @@ impl Anchor {
                 }
                 Ok(())
             }
+            Anchor::Epub {
+                href,
+                char_start,
+                char_end,
+                ..
+            } => {
+                if href.trim().is_empty() {
+                    return Err(AppError::invalid_argument("EPUB 锚点 href 不能为空"));
+                }
+                if let (Some(s), Some(e)) = (char_start, char_end) {
+                    if e < s {
+                        return Err(AppError::invalid_argument(
+                            "EPUB 锚点 charEnd 不能小于 charStart",
+                        ));
+                    }
+                }
+                Ok(())
+            }
+            Anchor::Csv {
+                row,
+                col,
+                row_end,
+                col_end,
+            } => {
+                if *row < 1 || *col < 1 {
+                    return Err(AppError::invalid_argument("CSV 锚点行列必须从 1 开始"));
+                }
+                if let Some(re) = row_end {
+                    if *re < *row {
+                        return Err(AppError::invalid_argument("CSV 锚点 rowEnd 不能小于 row"));
+                    }
+                }
+                if let Some(ce) = col_end {
+                    if *ce < *col {
+                        return Err(AppError::invalid_argument("CSV 锚点 colEnd 不能小于 col"));
+                    }
+                }
+                Ok(())
+            }
         }
     }
 }
@@ -284,6 +364,8 @@ pub fn default_anchor_kind(doc_kind: &str) -> &'static str {
         "docx" => "docx",
         "pptx" => "pptx",
         "xlsx" => "xlsx",
+        "epub" => "epub",
+        "csv" => "csv",
         _ => "text",
     }
 }

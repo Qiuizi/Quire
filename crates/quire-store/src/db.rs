@@ -7,8 +7,8 @@ use std::time::Duration;
 use quire_core::AppError;
 use rusqlite::Connection;
 
-/// 当前 schema 版本（与 `migrations/0001_init.sql` 对应）。
-pub const LATEST_SCHEMA_VERSION: i32 = 1;
+/// 当前 schema 版本（与 `migrations/0002_m3.sql` 对应）。
+pub const LATEST_SCHEMA_VERSION: i32 = 2;
 
 /// 启动时保留的最近真相库副本数量。
 pub const BACKUP_KEEP: usize = 3;
@@ -112,6 +112,22 @@ fn configure(conn: &Connection, on_disk: bool) -> Result<(), AppError> {
 }
 
 fn migrate(conn: &mut Connection) -> Result<(), AppError> {
+    let current: i32 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(db_err)?;
+    if current < 1 {
+        run_v1(conn)?;
+    }
+    let current: i32 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(db_err)?;
+    if current < 2 {
+        run_v2(conn)?;
+    }
+    Ok(())
+}
+
+fn run_v1(conn: &mut Connection) -> Result<(), AppError> {
     let tx = conn.transaction().map_err(db_err)?;
     tx.execute_batch(include_str!("migrations/0001_init.sql"))
         .map_err(db_err)?;
@@ -120,7 +136,60 @@ fn migrate(conn: &mut Connection) -> Result<(), AppError> {
         rusqlite::params![crate::now_iso_utc()],
     )
     .map_err(db_err)?;
-    tx.pragma_update(None, "user_version", LATEST_SCHEMA_VERSION)
+    tx.pragma_update(None, "user_version", 1)
+        .map_err(db_err)?;
+    tx.commit().map_err(db_err)?;
+    Ok(())
+}
+
+fn count_table(conn: &Connection, table: &str) -> Result<i64, AppError> {
+    conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| row.get(0))
+        .map_err(db_err)
+}
+
+fn run_v2(conn: &mut Connection) -> Result<(), AppError> {
+    // 重建 documents / annotations 期间需要临时关闭外键（PRAGMA 不能在事务内切换）。
+    conn.execute_batch("PRAGMA foreign_keys=OFF;").map_err(db_err)?;
+    let result = run_v2_inner(conn);
+    let restore = conn.execute_batch("PRAGMA foreign_keys=ON;").map_err(db_err);
+    result?;
+    restore?;
+    Ok(())
+}
+
+fn run_v2_inner(conn: &mut Connection) -> Result<(), AppError> {
+    let tx = conn.transaction().map_err(db_err)?;
+    let docs_before = count_table(&tx, "documents")?;
+    let anns_before = count_table(&tx, "annotations")?;
+    tx.execute_batch(include_str!("migrations/0002_m3.sql"))
+        .map_err(db_err)?;
+    let docs_after = count_table(&tx, "documents")?;
+    let anns_after = count_table(&tx, "annotations")?;
+    if docs_before != docs_after || anns_before != anns_after {
+        return Err(AppError::db_error(format!(
+            "数据库迁移 v2 校验失败：documents {docs_before}->{docs_after}，annotations {anns_before}->{anns_after}"
+        )));
+    }
+    // 外键完整性检查（此时仍在事务内，任何违规都会回滚且不推进 user_version）。
+    {
+        let mut stmt = tx.prepare("PRAGMA foreign_key_check").map_err(db_err)?;
+        let mut rows = stmt.query([]).map_err(db_err)?;
+        if let Some(row) = rows.next().map_err(db_err)? {
+            let table: String = row.get(0).unwrap_or_else(|_| "unknown".into());
+            return Err(AppError::db_error(format!(
+                "数据库迁移 v2 外键校验失败：{table}"
+            )));
+        }
+    }
+    // 保留单行最新迁移记录（兼容 M2 对 schema_migrations 行数的既有断言）。
+    tx.execute("DELETE FROM schema_migrations", [])
+        .map_err(db_err)?;
+    tx.execute(
+        "INSERT INTO schema_migrations(version, name, applied_at) VALUES (2, '0002_m3', ?1)",
+        rusqlite::params![crate::now_iso_utc()],
+    )
+    .map_err(db_err)?;
+    tx.pragma_update(None, "user_version", 2)
         .map_err(db_err)?;
     tx.commit().map_err(db_err)?;
     Ok(())

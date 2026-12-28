@@ -6,6 +6,7 @@ use quire_pdf::page_ops::{apply_ops, extract_pages, permissions, post_check, Pag
 use tauri::State;
 
 use crate::commands_m2_store::document_resolve_impl;
+use crate::commands_m3_library::EditLeaseState;
 use crate::m2_state::{M2Backend, M2State};
 use crate::state::{AppCtx, AppState};
 
@@ -211,12 +212,19 @@ pub async fn pdf_page_ops_export(
 pub async fn pdf_page_ops_overwrite(
     state: State<'_, AppState>,
     m2: State<'_, M2State>,
+    leases: State<'_, EditLeaseState>,
     doc_id: u64,
     rev: u32,
     ops: serde_json::Value,
     expected_fingerprint: String,
+    lease_id: Option<String>,
 ) -> Result<PdfOpsResult, AppError> {
-    pdf_page_ops_overwrite_impl(state.ctx(), m2.backend()?, doc_id, rev, ops, expected_fingerprint).await
+    let backend = m2.backend()?;
+    let identity = document_resolve_impl(state.ctx(), backend.clone(), doc_id, rev).await?;
+    leases
+        .manager()
+        .check_active(&identity.doc_key, lease_id.as_deref())?;
+    pdf_page_ops_overwrite_impl(state.ctx(), backend, doc_id, rev, ops, expected_fingerprint).await
 }
 
 #[tauri::command]

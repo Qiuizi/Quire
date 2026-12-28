@@ -37,7 +37,63 @@ pub enum DocumentKind {
     Text,
     Html,
     Epub,
+    Csv,
+    Code,
     Unknown,
+}
+
+/// 代码文件扩展名（M3 轻量编辑支持）。
+pub const CODE_EXTENSIONS: &[&str] = &[
+    "rs", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "go", "java", "kt", "kts", "c", "h",
+    "cc", "cpp", "cxx", "hpp", "cs", "rb", "php", "swift", "m", "mm", "scala", "lua", "r",
+    "sh", "bash", "zsh", "fish", "ps1", "bat", "cmd", "sql", "json", "jsonc", "yaml", "yml",
+    "toml", "xml", "css", "scss", "less", "vue", "svelte", "dart", "ex", "exs", "hs", "zig",
+    "nim", "pl", "pm", "java", "gradle", "cmake", "mk", "dockerfile", "astro", "prisma",
+];
+
+pub fn is_code_extension(ext: &str) -> bool {
+    let e = ext.trim_start_matches('.').to_ascii_lowercase();
+    CODE_EXTENSIONS.contains(&e.as_str())
+}
+
+/// 稳定 schema kind（供真相库 / 索引 / 前端统一使用）。
+pub fn schema_kind_for_path(path: impl AsRef<Path>) -> &'static str {
+    let ext = path
+        .as_ref()
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "pdf" => "pdf",
+        "docx" => "docx",
+        "pptx" => "pptx",
+        "xlsx" => "xlsx",
+        "md" | "markdown" | "mdown" | "mkd" => "markdown",
+        "txt" | "text" | "log" => "text",
+        "html" | "htm" => "html",
+        "epub" => "epub",
+        "csv" | "tsv" => "csv",
+        _ if is_code_extension(&ext) => "code",
+        _ => "unknown",
+    }
+}
+
+/// 稳定 schema kind → 前端简写 id。
+pub fn ui_kind_from_schema(kind: &str) -> &'static str {
+    match kind {
+        "markdown" => "md",
+        "text" => "txt",
+        "pdf" => "pdf",
+        "docx" => "docx",
+        "pptx" => "pptx",
+        "xlsx" => "xlsx",
+        "html" => "html",
+        "epub" => "epub",
+        "csv" => "csv",
+        "code" => "code",
+        _ => "unknown",
+    }
 }
 
 impl Serialize for DocumentKind {
@@ -89,6 +145,8 @@ impl DocumentKind {
             "txt" | "text" | "log" => Self::Text,
             "html" | "htm" => Self::Html,
             "epub" => Self::Epub,
+            "csv" | "tsv" => Self::Csv,
+            _ if is_code_extension(&ext.trim_start_matches('.').to_ascii_lowercase()) => Self::Code,
             _ => Self::Unknown,
         }
     }
@@ -112,6 +170,8 @@ impl DocumentKind {
             "txt" | "text" | "log" => Self::Text,
             "html" | "htm" => Self::Html,
             "epub" => Self::Epub,
+            "csv" | "tsv" => Self::Csv,
+            "code" => Self::Code,
             _ => Self::Unknown,
         }
     }
@@ -127,6 +187,8 @@ impl DocumentKind {
             Self::Text => "txt",
             Self::Html => "html",
             Self::Epub => "epub",
+            Self::Csv => "csv",
+            Self::Code => "code",
             Self::Unknown => "unknown",
         }
     }
@@ -142,6 +204,8 @@ impl DocumentKind {
             Self::Text => Some("txt"),
             Self::Html => Some("html"),
             Self::Epub => Some("epub"),
+            Self::Csv => Some("csv"),
+            Self::Code => None,
             Self::Unknown => None,
         }
     }
@@ -157,6 +221,8 @@ impl DocumentKind {
             Self::Text => "TXT",
             Self::Html => "HTML",
             Self::Epub => "EPUB",
+            Self::Csv => "CSV",
+            Self::Code => "CODE",
             Self::Unknown => "FILE",
         }
     }
@@ -171,7 +237,32 @@ impl DocumentKind {
             Self::Text => "纯文本",
             Self::Html => "网页文件",
             Self::Epub => "电子书",
+            Self::Csv => "CSV 表格",
+            Self::Code => "代码文件",
             Self::Unknown => "未知文件",
+        }
+    }
+}
+
+/// 批注类型（M3 起新增 `strikeout`；`area` 为 M2 区域批注兼容保留）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AnnotationKind {
+    Highlight,
+    Underline,
+    Strikeout,
+    Note,
+    Area,
+}
+
+impl AnnotationKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Highlight => "highlight",
+            Self::Underline => "underline",
+            Self::Strikeout => "strikeout",
+            Self::Note => "note",
+            Self::Area => "area",
         }
     }
 }

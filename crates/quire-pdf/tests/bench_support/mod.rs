@@ -900,6 +900,14 @@ fn error_code_str(code: ErrorCode) -> &'static str {
         ErrorCode::IndexNotReady => "INDEX_NOT_READY",
         ErrorCode::XlsxValidationFailed => "XLSX_VALIDATION_FAILED",
         ErrorCode::XlsxFeatureRisk => "XLSX_FEATURE_RISK",
+        ErrorCode::PdfSigned => "PDF_SIGNED",
+        ErrorCode::PdfAnnotationValidationFailed => "PDF_ANNOTATION_VALIDATION_FAILED",
+        ErrorCode::DocxReadOnlyNode => "DOCX_READ_ONLY_NODE",
+        ErrorCode::DocxValidationFailed => "DOCX_VALIDATION_FAILED",
+        ErrorCode::DocxFeatureRisk => "DOCX_FEATURE_RISK",
+        ErrorCode::CsvValidationFailed => "CSV_VALIDATION_FAILED",
+        ErrorCode::TagExists => "TAG_EXISTS",
+        ErrorCode::EditLeaseConflict => "EDIT_LEASE_CONFLICT",
     }
 }
 
