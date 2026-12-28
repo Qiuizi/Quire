@@ -180,27 +180,68 @@ struct QueryParams {
     tab: Option<String>,
 }
 
-fn parse_query_pairs(query: Option<&str>) -> QueryParams {
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// 严格 percent-decode（查询串按 application/x-www-form-urlencoded 规则额外把 `+` 视为空格）。
+/// 非法 `%` 转义或非 UTF-8 一律返回 400，不静默放行残缺编码。
+fn percent_decode(input: &str, plus_as_space: bool) -> Result<String, AppError> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' => {
+                if i + 2 >= bytes.len() {
+                    return Err(invalid("百分号编码不完整"));
+                }
+                let hi = hex_nibble(bytes[i + 1]).ok_or_else(|| invalid("非法的百分号编码"))?;
+                let lo = hex_nibble(bytes[i + 2]).ok_or_else(|| invalid("非法的百分号编码"))?;
+                out.push((hi << 4) | lo);
+                i += 3;
+            }
+            b'+' if plus_as_space => {
+                out.push(b' ');
+                i += 1;
+            }
+            byte => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out).map_err(|_| invalid("路径或查询参数不是合法 UTF-8"))
+}
+
+fn parse_query_pairs(query: Option<&str>) -> Result<QueryParams, AppError> {
     let mut out = QueryParams::default();
     let Some(query) = query else {
-        return out;
+        return Ok(out);
     };
     for pair in query.split('&') {
         if pair.is_empty() {
             continue;
         }
-        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        match key {
-            "scale" => out.scale = Some(value.to_string()),
-            "rot" => out.rot = Some(value.to_string()),
-            "gen" => out.generation = Some(value.to_string()),
-            "fmt" => out.format = Some(value.to_string()),
-            "tile" => out.tile = Some(value.to_string()),
-            "tab" => out.tab = Some(value.to_string()),
+        let (raw_key, raw_value) = pair.split_once('=').unwrap_or((pair, ""));
+        let key = percent_decode(raw_key, true)?;
+        let value = percent_decode(raw_value, true)?;
+        match key.as_str() {
+            "scale" => out.scale = Some(value),
+            "rot" => out.rot = Some(value),
+            "gen" => out.generation = Some(value),
+            "fmt" => out.format = Some(value),
+            "tile" => out.tile = Some(value),
+            "tab" => out.tab = Some(value),
             _ => {}
         }
     }
-    out
+    Ok(out)
 }
 
 fn parse_tab_id(value: Option<&str>) -> Result<Option<String>, AppError> {
@@ -260,10 +301,19 @@ fn parse_generation(value: Option<&str>) -> Result<u64, AppError> {
 /// 解析逻辑路径 + 查询串。路径只接受纯数字的 docId / rev / page / col / row，
 /// 任何非数字、`..` 或文件路径一律返回 `INVALID_ARGUMENT`（HTTP 400）。
 pub fn parse_asset_path(path: &str, query: Option<&str>) -> Result<AssetRoute, AppError> {
-    if path.contains("..") || path.contains('\\') || path.contains(':') {
+    // 兼容两种来源：
+    // 1. 按段编码的正常 URL：/pdf/7/3/page/0；
+    // 2. 旧版 convertFileSrc(整串) 产生 /pdf%2F7%2F3%2Fpage%2F0（http::Uri::path 保留 %2F）。
+    // 必须先完整解码再校验 `..` / `\` / `:`，防止编码绕过路径穿越检查。
+    let decoded = percent_decode(path, false)?;
+    if decoded.contains("..")
+        || decoded.contains('\\')
+        || decoded.contains(':')
+        || decoded.chars().any(char::is_control)
+    {
         return Err(invalid("资源路径包含非法字符"));
     }
-    let trimmed = path.trim_start_matches('/');
+    let trimmed = decoded.trim_start_matches('/');
     if trimmed.is_empty() {
         return Err(invalid("资源路径为空"));
     }
@@ -276,7 +326,7 @@ pub fn parse_asset_path(path: &str, query: Option<&str>) -> Result<AssetRoute, A
         ["pdf", doc, rev, "page", page] | ["pdf", doc, rev, "page", page, "tile", _, _] => {
             let (doc_id, rev) = parse_doc_rev(doc, rev)?;
             let page = parse_digits_u32(page).ok_or_else(|| invalid("page 必须是数字"))?;
-            let params = parse_query_pairs(query);
+            let params = parse_query_pairs(query)?;
             let scale = parse_scale(params.scale.as_deref())?;
             let rotation = parse_rotation(params.rot.as_deref())?;
             let generation = parse_generation(params.generation.as_deref())?;

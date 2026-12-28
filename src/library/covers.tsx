@@ -107,22 +107,40 @@ function loadPdfCover(item: LibraryItem): Promise<string> {
   return p;
 }
 
-function toExcerptLines(text: string): string[] {
+export function toExcerptLines(text: string): string[] {
   const out: string[] = [];
   for (const raw of text.split(/\r?\n/)) {
     const trimmed = raw.trim();
-    if (!trimmed || /^```/.test(trimmed)) continue;
+    if (!trimmed || /^(`{3,}|~{3,})/.test(trimmed)) continue;
     if (/^\|?[\s:-]+\|[\s|:-]*$/.test(trimmed)) continue;
+    // 链接/图片引用定义行（如 [logo]: https://...）不进入摘要
+    if (/^!?\[[^\]]*\]:\s*\S+/.test(trimmed)) continue;
+
     const clean = trimmed
-      .replace(/^#{1,6}\s+/, "")
-      .replace(/^[-*+]\s+/, "")
-      .replace(/^\d+[.)]\s+/, "")
-      .replace(/^>\s?/, "")
+      // 先剥离图片语法（行内、带嵌套括号 URL、引用式、简写引用式），再保留普通链接的文字
+      .replace(/!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)/g, " ")
+      .replace(/!\[[^\]]*\]\[[^\]]*\]/g, " ")
+      .replace(/!\[[^\]]*\]/g, " ")
+      .replace(/\[([^\]]+)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
+      .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
+      // 剥离裸 URL 与尖括号自动链接、HTML 标签
+      .replace(/<https?:\/\/[^>]+>/gi, " ")
+      .replace(/\b(?:https?:\/\/|ftp:\/\/|www\.)[^\s<>()\[\]，。；！？]+/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      // Markdown 块级与行内标记清洗
+      .replace(/^(?:>\s?)+/, "")
+      .replace(/^#{1,6}\s*/, "")
+      .replace(/^(?:[-*+]|\d+[.)])\s+/, "")
+      .replace(/^\[[ xX]\]\s+/, "")
       .replace(/\*\*([^*]+)\*\*/g, "$1")
       .replace(/__([^_]+)__/g, "$1")
+      .replace(/~~([^~]+)~~/g, "$1")
       .replace(/`([^`]+)`/g, "$1")
+      .replace(/\s+/g, " ")
       .trim();
-    if (!clean || (clean.startsWith("<") && clean.endsWith(">"))) continue;
+
+    // 图片/URL 被剥掉后若只剩标点或空白则整行跳过，且必须含文字或数字
+    if (!clean || !/[\p{L}\p{N}]/u.test(clean)) continue;
     out.push(clean.length > 96 ? `${clean.slice(0, 96)}…` : clean);
     if (out.length >= 8) break;
   }
@@ -246,18 +264,14 @@ export default function Cover({ item, mini = false }: { item: LibraryItem; mini?
         <div className="cover-stripe" />
         <div className="cover-head">
           <span className="cover-badge">{LABELS[kind]}</span>
-          <span className="cover-dot" />
         </div>
       </div>
     );
   }
 
+  // 3:4 卡片顶部不再放格式胶囊与孤立小圆点：格式在底部元信息已有，顶部最多只保留「阅读中」状态胶囊
   return (
     <div className="doc-cover" data-kind={kind} aria-hidden="true">
-      <div className="cover-head">
-        <span className="cover-badge">{LABELS[kind]}</span>
-        <span className="cover-dot" />
-      </div>
       <div className={`cover-art cover-art-${kind}`}>
         {kind === "pdf" ? (
           <PdfCoverArt item={item} />

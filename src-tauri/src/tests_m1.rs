@@ -226,6 +226,65 @@ fn parse_asset_path_accepts_page_tile_and_raw_urls() {
     assert_eq!(route, AssetRoute::Raw { doc_id: 12, rev: 9 });
 }
 
+#[test]
+fn frontend_constructed_asset_url_shapes_parse_with_leading_slash_encoding_and_query() {
+    // 前端 pdfPageUrl/pdfTileUrl 修复后的真实形态（segment 编码、字面 '/'、URLSearchParams query），
+    // 以及旧版 convertFileSrc 整串编码形态（%2F）与 Wry 还原后的 quire-asset:// 形态。
+    let urls = [
+        "http://quire-asset.localhost/pdf/7/3/page/2?scale=1.5&rot=0&gen=12&fmt=png&tab=lib-cover",
+        "http://quire-asset.localhost/pdf/7/3/page/2/tile/3/4?scale=4&tile=512&rot=90&gen=8&fmt=rgba&tab=tab-abc_123",
+        "quire-asset://localhost/pdf%2F7%2F3%2Fpage%2F2?scale=1.5&rot=0&gen=12&fmt=png&tab=tab%2Dabc%5F123&note=%E4%B8%AD%E6%96%87",
+        "http://quire-asset.localhost//%70df/%37/3/page/2?scale=2.25&rot=270&gen=0&fmt=png&tab=tab-1",
+        "/pdf/7/3/page/2?scale=1&rot=0&gen=0&fmt=png",
+    ];
+    assert!(protocol::parse_asset_path("pdf/7/3/page/2", Some("scale=1&fmt=png")).is_ok());
+
+    for url in urls {
+        let uri: tauri::http::Uri = url.parse().unwrap();
+        let path = uri.path().to_string();
+        let query = uri.query();
+        let route = protocol::parse_asset_path(&path, query).unwrap_or_else(|e| {
+            panic!("真实前端 URL 解析失败 {url}（path={path}, query={query:?}）: {e}")
+        });
+        match route {
+            AssetRoute::Page(page) => {
+                assert_eq!(page.doc_id, 7, "{url}");
+                assert_eq!(page.rev, 3, "{url}");
+                assert_eq!(page.page, 2, "{url}");
+                if url.contains("/tile/") {
+                    assert_eq!(page.tile, Some((3, 4, 512)), "{url}");
+                    assert_eq!(page.rotation, Rotation::R90);
+                    assert_eq!(page.format, BitmapFormat::Rgba);
+                    assert_eq!(page.tab_id.as_deref(), Some("tab-abc_123"));
+                } else if url.contains("tab=") {
+                    assert_eq!(page.format, BitmapFormat::Png);
+                    if url.contains("%2D") {
+                        assert_eq!(page.tab_id.as_deref(), Some("tab-abc_123"));
+                    } else if url.contains("tab=tab-1") {
+                        assert_eq!(page.tab_id.as_deref(), Some("tab-1"));
+                    } else if url.contains("tab=lib-cover") {
+                        assert_eq!(page.tab_id.as_deref(), Some("lib-cover"));
+                    }
+                }
+            }
+            other => panic!("{url} 应解析为页面路由，实际 {other:?}"),
+        }
+    }
+
+    // rawDocUrl 与旧版 convertFileSrc raw URL
+    for raw_url in [
+        "http://quire-asset.localhost/doc/7/3/raw",
+        "quire-asset://localhost/doc%2F7%2F3%2Fraw",
+    ] {
+        let uri: tauri::http::Uri = raw_url.parse().unwrap();
+        assert_eq!(
+            protocol::parse_asset_path(uri.path(), uri.query()).unwrap(),
+            AssetRoute::Raw { doc_id: 7, rev: 3 },
+            "{raw_url}"
+        );
+    }
+}
+
 fn assert_invalid_path(path: &str, query: Option<&str>) {
     let err = protocol::parse_asset_path(path, query)
         .err()
@@ -268,6 +327,18 @@ fn parse_asset_path_rejects_invalid_inputs() {
     assert_invalid_path("/", None);
     assert_invalid_path("/pdf/18446744073709551616/1/page/0", None);
     assert_invalid_path("/pdf/1/4294967296/page/0", None);
+
+    // 编码后的路径穿越 / 反斜杠 / 盘符 / 非法转义同样拒绝
+    assert_invalid_path("/pdf/%2e%2e/1/page/0", None);
+    assert_invalid_path("/%2E%2E%2Fpdf/1/page/0", None);
+    assert_invalid_path("/pdf%2F1%2F..%2Fpage%2F0", None);
+    assert_invalid_path("/pdf%5C1%5C1%5Cpage%5C0", None);
+    assert_invalid_path("/pdf%3A/1/page/0", None);
+    assert_invalid_path("/pdf%/1/page/0", None);
+    assert_invalid_path("/pdf/%G1/page/0", None);
+    assert_invalid_path("/pdf/%FF/page/0", None);
+    assert_invalid_path("/pdf/1/1/page/0", Some("scale=%GG"));
+    assert_invalid_path("/pdf/1/1/page/0", Some("tab=tab%"));
 
     // 400 响应 + no-store + JSON 错误体
     let resp = protocol::error_response(
@@ -573,6 +644,69 @@ fn page_protocol_renders_rgba_png_and_tiles() {
     );
     assert_eq!(resp.status, 422);
     assert_error_body(&resp, ErrorCode::UnsupportedFormat);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn mixed_pdf_frontend_constructed_urls_return_png_and_raw_bytes() {
+    fn request_url(ctx: &AppCtx, url: &str, range: Option<&str>) -> AssetResponse {
+        let mut builder = tauri::http::Request::builder()
+            .method("GET")
+            .uri(url)
+            .header("Origin", "http://tauri.localhost");
+        if let Some(r) = range {
+            builder = builder.header("Range", r);
+        }
+        let req = builder.body(Vec::new()).unwrap();
+        // 完整走 from_http → handle_asset，覆盖 uri.path() 不做 percent-decode 的真实边界
+        asset(ctx, AssetRequest::from_http(&req))
+    }
+
+    let ctx = default_state();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../verification/reading-v3/samples/mixed.pdf")
+        .canonicalize()
+        .expect("定位 verification/reading-v3/samples/mixed.pdf");
+    let expected_bytes = std::fs::read(&fixture).unwrap();
+    // 放到带空格和中文的文件名中，确认路由只依赖 docId/rev 而非文件路径字符串
+    let dir = temp_dir("mixed-frontend-url");
+    let pdf_path = write_file(&dir, "混合 资料 mixed.pdf", &expected_bytes);
+    let doc = open_ok(&ctx, &pdf_path, "lib-cover");
+    let (id, rev) = (doc.doc_id, doc.rev);
+
+    let page_urls = [
+        // pdfPageUrl 书库封面形态（assetProtocol.ts）
+        format!("http://quire-asset.localhost/pdf/{id}/{rev}/page/0?scale=0.45&rot=0&gen=1&fmt=png&tab=lib-cover"),
+        // pdfPageUrl 阅读页形态 + percent-encoded tab 值
+        format!("http://quire-asset.localhost/pdf/{id}/{rev}/page/0?scale=1.25&rot=0&gen=4&fmt=png&tab=lib%2Dcover"),
+        // 兼容旧版 convertFileSrc 整串编码（%2F）及 Wry 还原后的 quire-asset:// scheme
+        format!("quire-asset://localhost/pdf%2F{id}%2F{rev}%2Fpage%2F0?scale=0.8&rot=0&gen=5&fmt=png&tab=lib-cover"),
+        // 多一个前导斜杠 + query 顺序变化 + 缺省 tab
+        format!("http://quire-asset.localhost//pdf/{id}/{rev}/page/0?fmt=png&gen=1&scale=0.5&rot=0"),
+        // pdfTileUrl 形态
+        format!("http://quire-asset.localhost/pdf/{id}/{rev}/page/0/tile/0/0?scale=2&tile=512&rot=0&gen=6&fmt=png&tab=lib-cover"),
+    ];
+
+    for url in &page_urls {
+        let resp = request_url(&ctx, url, None);
+        assert_eq!(resp.status, 200, "{url} 错误体：{}", String::from_utf8_lossy(&resp.body));
+        assert_eq!(resp.get_header("Content-Type"), Some("image/png"), "{url}");
+        assert!(resp.body.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]), "{url} 非 PNG 位图");
+        assert_eq!(resp.get_header("Access-Control-Allow-Origin"), Some("http://tauri.localhost"), "{url}");
+    }
+
+    let raw_urls = [
+        format!("http://quire-asset.localhost/doc/{id}/{rev}/raw"),
+        format!("quire-asset://localhost/doc%2F{id}%2F{rev}%2Fraw"),
+    ];
+    let full = request_url(&ctx, &raw_urls[0], None);
+    assert_eq!(full.status, 200);
+    assert_eq!(full.body, expected_bytes);
+    let ranged = request_url(&ctx, &raw_urls[1], Some("bytes=0-15"));
+    assert_eq!(ranged.status, 206);
+    assert_eq!(ranged.body, expected_bytes[..16]);
+    assert_eq!(ranged.get_header("Content-Range").map(str::to_string), Some(format!("bytes 0-15/{}", expected_bytes.len())));
 
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -174,7 +174,10 @@ export default function PdfPage({
       className="pdf-page"
       data-page={page}
       data-state={state}
-      style={{ width: `${dims.width}px`, height: `${dims.height}px` }}
+      style={{
+        width: `${dims.width}px`,
+        height: state === "error" ? undefined : `${dims.height}px`,
+      }}
     >
       <canvas
         ref={canvasRef}

@@ -3,14 +3,32 @@ import { getPreviewDocById, previewBytes } from "./preview";
 import { readErrorBody } from "./ipc";
 import { makeError } from "./errors";
 
-/** Only place that calls convertFileSrc for the quire-asset protocol. */
+/**
+ * Resolve the platform-specific quire-asset origin while keeping route '/' separators literal.
+ * convertFileSrc(fullRoute) applies encodeURIComponent to the whole string, turning '/' into '%2F';
+ * WebView2/http::Uri::path() does not decode '%2F', which breaks route segment matching on Windows.
+ * Passing an empty path to convertFileSrc yields:
+ * - Windows: http://quire-asset.localhost/ (allowed by CSP connect-src / img-src)
+ * - macOS/Linux: quire-asset://localhost/
+ */
+function quireAssetOriginBase(): string {
+  const base = convertFileSrc("", "quire-asset");
+  return base.endsWith("/") ? base : `${base}/`;
+}
+
+/** Only place that builds quire-asset URLs; accepts paths with or without a leading slash. */
 export function quireAssetUrl(path: string): string {
-  return convertFileSrc(path, "quire-asset");
+  const normalized = path.replace(/^\/+/, "");
+  const encodedPath = normalized
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+  return `${quireAssetOriginBase()}${encodedPath}`;
 }
 
 function assetUrl(path: string, query?: string): string {
-  // Append the query outside convertFileSrc so '?' '&' '=' are never percent-encoded.
-  const base = convertFileSrc(path, "quire-asset");
+  // Append the query outside URL construction so '?' '&' '=' stay query delimiters.
+  const base = quireAssetUrl(path);
   return query ? `${base}?${query}` : base;
 }
 
@@ -63,7 +81,7 @@ export function pdfTileUrl(p: PageBitmapParams & { col: number; row: number; til
 }
 
 export function rawDocUrl(docId: number, rev: number): string {
-  return convertFileSrc(`doc/${docId}/${rev}/raw`, "quire-asset");
+  return quireAssetUrl(`doc/${docId}/${rev}/raw`);
 }
 
 export interface RgbaBitmap {
