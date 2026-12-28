@@ -27,6 +27,12 @@ pub struct TextForEdit {
     pub fingerprint: String,
     pub read_only: bool,
     pub had_replacement_chars: bool,
+    /// 代码文件语言 ID（M3-T5；仅代码文件返回）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// 代码文件是否超过软阈值（只读分页保护）。
+    #[serde(default)]
+    pub large_file: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -388,6 +394,8 @@ pub fn read_text_for_edit(path: &Path, doc_key: &str) -> Result<TextForEdit, App
         fingerprint: fingerprint_hex(&bytes),
         read_only: file_is_readonly(path).read_only,
         had_replacement_chars: d.had_replacement_chars,
+        language: None,
+        large_file: false,
     })
 }
 

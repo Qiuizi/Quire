@@ -97,7 +97,7 @@ fn nearest_markdown_heading(text: &str, line_no: u32) -> Option<String> {
 /// Office（DOCX / PPTX / XLSX）使用 T3 抽取的纯文本流按 quote 匹配。
 fn load_reanchor_source(ctx: &AppCtx, snap: &Arc<quire_docs::pool::Snapshot>) -> Option<ReanchorSource> {
     match snap.kind {
-        DocumentKind::Markdown | DocumentKind::Text => {
+        DocumentKind::Markdown | DocumentKind::Text | DocumentKind::Code => {
             Some(ReanchorSource::Text(quire_core::decode_text(&snap.bytes).text))
         }
         DocumentKind::Pdf => {
@@ -361,6 +361,7 @@ pub async fn annotations_export_markdown_impl(
                 Some(Anchor::Epub { spine_index, .. }) => epub_titles
                     .as_deref()
                     .and_then(|titles| titles.get(*spine_index as usize).cloned()),
+                Some(Anchor::Csv { row, .. }) => Some(format!("第 {} 行", row + 1)),
                 _ => None,
             }
         };

@@ -865,16 +865,7 @@ pub fn library_preview(
     };
     match doc.kind.as_str() {
         "csv" => {
-            let bytes = std::fs::read(&doc.canonical_path)
-                .map_err(|e| AppError::io(format!("无法读取预览文件：{e}")))?;
-            let text = quire_core::decode_text(&bytes).text;
-            let ext = Path::new(&doc.canonical_path)
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("csv")
-                .to_ascii_lowercase();
-            let delimiter = if ext == "tsv" { '\t' } else { ',' };
-            preview.rows = preview_csv_rows(&text, delimiter, limit);
+            preview.rows = crate::csv_doc::preview_rows(Path::new(&doc.canonical_path), limit).unwrap_or_default();
         }
         "code" | "markdown" | "text" => {
             let bytes = std::fs::read(&doc.canonical_path)
@@ -885,7 +876,7 @@ pub fn library_preview(
                 preview.language = preview
                     .language
                     .clone()
-                    .or_else(|| language_from_ext(&doc.canonical_path));
+                    .or_else(|| crate::code_doc::language_for_file(Path::new(&doc.canonical_path)).map(|(id, _)| id));
             }
         }
         "epub" => {

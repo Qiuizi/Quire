@@ -77,9 +77,26 @@ pub async fn read_text_for_edit_impl(
     rev: u32,
 ) -> Result<TextForEdit, AppError> {
     let identity = document_resolve_impl(ctx.clone(), m2.clone(), doc_id, rev).await?;
+    let doc_key = identity.doc_key.clone();
+    let kind = identity.kind.clone();
     blocking(move || {
         let path = doc_path(&ctx, doc_id, rev)?;
-        store_read_text(&path, &identity.doc_key)
+        let mut out = store_read_text(&path, &doc_key)?;
+        if kind == "code" {
+            match quire_store::code_doc::detect_file(&path) {
+                Ok(det) => {
+                    if det.large_file {
+                        out.read_only = true;
+                    }
+                    out.large_file = det.large_file;
+                    out.language = det.language;
+                }
+                Err(_) => {
+                    out.language = quire_store::code_doc::language_for_file(&path).map(|(id, _)| id);
+                }
+            }
+        }
+        Ok(out)
     })
     .await
 }

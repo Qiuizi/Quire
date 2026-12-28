@@ -70,7 +70,7 @@ pub enum Anchor {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         element_path: Option<String>,
     },
-    /// CSV / TSV：行列均 1 基（含表头行）。
+    /// CSV / TSV：row 为 0 基记录序号，col 为 0 基列号（与 M3 overview DTO 一致）。
     Csv {
         row: u32,
         col: u32,
@@ -327,9 +327,7 @@ impl Anchor {
                 row_end,
                 col_end,
             } => {
-                if *row < 1 || *col < 1 {
-                    return Err(AppError::invalid_argument("CSV 锚点行列必须从 1 开始"));
-                }
+                // row / col 均为 0 基（记录序号含表头行，列号从 0 开始）。
                 if let Some(re) = row_end {
                     if *re < *row {
                         return Err(AppError::invalid_argument("CSV 锚点 rowEnd 不能小于 row"));

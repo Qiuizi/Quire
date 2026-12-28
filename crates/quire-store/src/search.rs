@@ -211,6 +211,10 @@ pub fn location_label(unit_kind: &str, unit_index: u32, locator: Option<&Anchor>
         "slide" => format!("幻灯片 {}", unit_index + 1),
         "paragraph" => format!("第 {} 段", unit_index + 1),
         "sheet" => format!("第 {} 个工作表", unit_index + 1),
+        "csvRows" => match locator {
+            Some(Anchor::Csv { row, .. }) => format!("第 {} 行", row + 1),
+            _ => format!("第 {} 行", unit_index + 1),
+        },
         _ => format!("第 {} 段", unit_index + 1),
     }
 }

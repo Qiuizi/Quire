@@ -16,7 +16,7 @@ use crate::text_source::TextUnit;
 
 pub const INDEX_SCHEMA_VERSION: i32 = 1;
 /// 抽取器版本：文本抽取规则变更时 +1，触发全库重新索引（T3 接入 Office 时升级）。
-pub const EXTRACTOR_VERSION: u32 = 3;
+pub const EXTRACTOR_VERSION: u32 = 4;
 
 pub struct IndexDb {
     path: Option<PathBuf>,

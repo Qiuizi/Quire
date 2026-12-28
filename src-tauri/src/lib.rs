@@ -14,6 +14,7 @@ mod commands_m2_pdf_ops;
 mod commands_m2_search;
 mod commands_m2_store;
 mod commands_m2_xlsx_edit;
+mod commands_m3_csv;
 mod commands_m3_docx_edit;
 mod commands_m3_epub;
 mod commands_m3_library;
@@ -34,6 +35,8 @@ mod tests_m2_search;
 mod tests_m2_store;
 #[cfg(test)]
 mod tests_m2_xlsx_edit;
+#[cfg(test)]
+mod tests_m3_csv;
 #[cfg(test)]
 mod tests_m3_docx_edit;
 #[cfg(test)]
@@ -132,6 +135,7 @@ pub fn run() {
         .manage(PendingFiles::default())
         .manage(commands_m2_xlsx_edit::XlsxEditState::default())
         .manage(commands_m3_docx_edit::DocxEditState::default())
+        .manage(commands_m3_csv::CsvEditState::default())
         .manage(commands_m3_library::EditLeaseState::default())
         .manage(AppState::new(QuireLimits::load()))
         // 单实例插件必须第一个注册：第二次双击文件时把参数转给已开的窗口
@@ -239,6 +243,13 @@ pub fn run() {
             commands_m3_docx_edit::docx_draft_delete,
             commands_m3_epub::epub_open,
             commands_m3_epub::epub_read_chapter,
+            commands_m3_csv::csv_open,
+            commands_m3_csv::csv_read_window,
+            commands_m3_csv::csv_apply_patches,
+            commands_m3_csv::csv_save_as,
+            commands_m3_csv::csv_overwrite,
+            commands_m3_csv::csv_close,
+            commands_m3_csv::code_detect,
             commands_m3_library::library_list,
             commands_m3_library::library_set_starred,
             commands_m3_library::library_tags_list,

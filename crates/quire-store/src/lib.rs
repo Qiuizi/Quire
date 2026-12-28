@@ -6,6 +6,8 @@ pub mod annotations;
 pub mod atomic_file;
 pub mod bookmarks;
 pub mod cjk_terms;
+pub mod code_doc;
+pub mod csv_doc;
 pub mod db;
 pub mod edit_text;
 pub mod export_markdown;

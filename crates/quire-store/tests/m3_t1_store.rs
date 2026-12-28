@@ -182,7 +182,8 @@ fn strikeout_and_new_anchor_kinds_roundtrip_and_validate() {
         assert!(matches!(saved_code.anchor, Some(Anchor::Text { .. })));
 
         // 非法 CSV / EPUB 锚点
-        assert!(Anchor::Csv { row: 0, col: 1, row_end: None, col_end: None }.validate().is_err());
+        assert!(Anchor::Csv { row: 0, col: 0, row_end: None, col_end: None }.validate().is_ok());
+        assert!(Anchor::Csv { row: 2, col: 1, row_end: Some(1), col_end: None }.validate().is_err());
         assert!(Anchor::Epub { spine_index: 0, href: "".into(), char_start: None, char_end: None, element_path: None }.validate().is_err());
         assert!(Anchor::Epub { spine_index: 0, href: "a.xhtml".into(), char_start: Some(5), char_end: Some(2), element_path: None }.validate().is_err());
         Ok(())

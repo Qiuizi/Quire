@@ -908,6 +908,7 @@ fn error_code_str(code: ErrorCode) -> &'static str {
         ErrorCode::CsvValidationFailed => "CSV_VALIDATION_FAILED",
         ErrorCode::TagExists => "TAG_EXISTS",
         ErrorCode::EditLeaseConflict => "EDIT_LEASE_CONFLICT",
+        ErrorCode::EpubResourceDenied => "EPUB_RESOURCE_DENIED",
     }
 }
 

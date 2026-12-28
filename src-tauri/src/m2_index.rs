@@ -143,6 +143,11 @@ pub fn build_units_for_index(
             .map_err(|e| e.to_string()),
         "epub" => quire_store::text_source::text_units_from_epub(bytes)
             .map_err(|e| e.to_string()),
+        "csv" => quire_store::csv_doc::text_units_from_csv(bytes).map_err(|e| e.to_string()),
+        "code" => {
+            let decoded = quire_core::decode_text(bytes);
+            Ok(text_units_from_plain("text", &decoded.text))
+        }
         _ => Ok(Vec::new()),
     }
 }
