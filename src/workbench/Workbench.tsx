@@ -20,9 +20,14 @@ import { useTabView } from "../stores/viewerStore";
 import { useTheme } from "../stores/appearanceStore";
 import { openPalette } from "../stores/commandPaletteStore";
 import { useViewportWidth } from "./useViewportWidth";
-import SplitCanvas from "./split/SplitCanvas";
+import SplitPaneHost from "./SplitPaneHost";
 import UnsavedChangesDialog from "./overlays/UnsavedChangesDialog";
-import { closeSplit, openSplit, setSplitLeftPercent, toggleSyncScroll, useSplit } from "../stores/splitStore";
+import PdfExportProgressToast from "./overlays/PdfExportProgressToast";
+import { closeSplit, openSplit, useSplit } from "../stores/splitStore";
+import { getSplitWorkspace, focusPane, setSplitState } from "../stores/splitWorkspaceStore";
+import { getOrCreateCompanionNote } from "../stores/companionStore";
+import { getWorkspace, openPath } from "../stores/workspaceStore";
+import { toast } from "../stores/notificationStore";
 
 /** Five-slot workbench shell: Row1 tabs + Row2 context toolbar + left drawer + canvas + right inspector. */
 export default function Workbench() {
@@ -75,10 +80,51 @@ export default function Workbench() {
   const [dragSide, setDragSide] = useState(false);
   useEffect(() => {
     if (!split.splitTabId) return;
-    if (slotWidth < 720 || split.splitTabId === activeId || !ws.tabs.some((t) => t.id === split.splitTabId)) {
-      closeSplit();
+    if (split.splitTabId) {
+      if (width < 1280 && !getSplitWorkspace().narrowDrawersSnapshot) {
+        setSplitState({ mode: "split", narrowDrawersSnapshot: { leftOpen: layout.leftOpen, rightOpen: rightVisible } });
+        if (layout.leftOpen) setLeftOpen(false);
+        if (rightVisible) setRightOpen(false);
+      }
+    } else if (getSplitWorkspace().narrowDrawersSnapshot) {
+      const snap = getSplitWorkspace().narrowDrawersSnapshot!;
+      setSplitState({ mode: "single", narrowDrawersSnapshot: null });
+      if (snap.leftOpen) setLeftOpen(true);
+      if (snap.rightOpen) setRightOpen(true);
     }
-  }, [split.splitTabId, slotWidth, activeId, ws.tabs]);
+  }, [split.splitTabId, width, layout.leftOpen, rightVisible]);
+
+  useEffect(() => {
+    const offKey = (e: KeyboardEvent) => {
+      if (e.key === "F6" && !e.ctrlKey && !e.altKey && !e.metaKey && split.splitTabId) {
+        e.preventDefault();
+        const cur = document.querySelector(".m3-focus-pill")?.getAttribute("data-pane") === "primary" ? "secondary" : "primary";
+        focusPane(cur);
+      }
+    };
+    window.addEventListener("keydown", offKey);
+    return () => window.removeEventListener("keydown", offKey);
+  }, [split.splitTabId]);
+
+  useEffect(() => {
+    const onQuote = async (ev: Event) => {
+      if (!activeId) return;
+      const d = (ev as CustomEvent<{ quote: string; docKey: string; docId: number; rev: number }>).detail;
+      if (!d) return;
+      try {
+        const note = await getOrCreateCompanionNote(d.docKey);
+        if (note) {
+          await openPath(note.notePath);
+          openSplit(getWorkspace().tabs[getWorkspace().tabs.length - 1]?.id ?? activeId);
+          setSplitState({ mode: "split", focusedPane: "secondary" });
+        }
+      } catch { /* note creation failure is non-blocking */ }
+      window.dispatchEvent(new CustomEvent("quire:companion-quote", { detail: d }));
+      toast("已将摘录引用到伴读笔记");
+    };
+    window.addEventListener("quire:quote-to-companion", onQuote);
+    return () => window.removeEventListener("quire:quote-to-companion", onQuote);
+  }, [activeId]);
 
   const vars = {
     "--left-w": `${layout.leftWidth}px`,
@@ -121,12 +167,7 @@ export default function Workbench() {
           {showLib ? (
             <LibraryView />
           ) : splitTab && activeId ? (
-            <SplitCanvas
-              leftPercent={split.leftPercent}
-              onLeftPercent={setSplitLeftPercent}
-              syncScroll={split.syncScroll}
-              onToggleSyncScroll={toggleSyncScroll}
-              onCloseSplit={closeSplit}
+            <SplitPaneHost
               primary={<CanvasHost tabId={activeId} visible />}
               secondary={<CanvasHost tabId={splitTab.id} visible />}
             />
@@ -152,6 +193,7 @@ export default function Workbench() {
       </div>
 
       <SelectionToolbar tabId={activeId} />
+      <PdfExportProgressToast adapter={adapter} />
       <UnsavedChangesDialog />
       <CommandPalette onOpenSettings={() => setSettingsOpen(true)} />
       <ToastHost />
