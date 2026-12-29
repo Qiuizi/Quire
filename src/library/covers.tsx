@@ -3,13 +3,16 @@ import { ipc } from "../services/ipc";
 import { pdfPageUrl } from "../services/assetProtocol";
 import type { LibraryItem } from "./model";
 
-export type CoverKind = "pdf" | "docx" | "pptx" | "xlsx" | "md" | "txt" | "unknown";
+export type CoverKind = "pdf" | "docx" | "pptx" | "xlsx" | "md" | "txt" | "epub" | "csv" | "code" | "unknown";
 
 export function coverKind(kind: string): CoverKind {
   const k = kind.toLowerCase();
   if (k === "pdf" || k === "docx" || k === "pptx" || k === "xlsx") return k;
   if (k === "md" || k === "markdown") return "md";
   if (k === "txt" || k === "text") return "txt";
+  if (k === "epub") return "epub";
+  if (k === "csv" || k === "tsv") return "csv";
+  if (k === "code") return "code";
   return "unknown";
 }
 
@@ -20,6 +23,9 @@ const LABELS: Record<CoverKind, string> = {
   xlsx: "XLSX",
   md: "MD",
   txt: "TXT",
+  epub: "EPUB",
+  csv: "CSV",
+  code: "CODE",
   unknown: "FILE",
 };
 
@@ -299,8 +305,21 @@ export default function Cover({ item, mini = false }: { item: LibraryItem; mini?
             <div className="cover-doc-heading" />
             <Lines widths={[100, 92, 96, 84, 62, 98, 90, 74, 88, 52]} />
           </>
+        ) : kind === "csv" ? (
+          <div className="cover-sheet-grid">
+            {Array.from({ length: 24 }, (_, i) => (
+              <span key={i} className={`cover-cell${[0, 1, 2, 3, 4, 8, 9, 12, 16, 20].includes(i) ? " filled" : ""}`} />
+            ))}
+          </div>
+        ) : kind === "code" ? (
+          <Lines widths={[44, 82, 66, 96, 54, 78, 38, 88]} />
         ) : kind === "txt" ? (
           <Lines widths={[88, 96, 100, 70, 92, 98, 82, 60, 90, 76, 94, 44]} />
+        ) : kind === "epub" ? (
+          <>
+            <div className="cover-doc-heading" />
+            <Lines widths={[82, 96, 90, 68, 86]} />
+          </>
         ) : (
           <>
             <div className="cover-file-mark">?</div>

@@ -10,11 +10,12 @@ import { useAnnotationPulse } from "../../stores/annotationStore";
 import type { Annotation } from "../adapter";
 import { applyFlowAnnotations, applyFlowHighlights } from "./domHighlight";
 import FlowEditor from "./FlowEditor";
-import { setEditing, useEditState } from "../../stores/editStore";
+import { getEditState, setEditViewMode, setEditing, useEditState } from "../../stores/editStore";
+import { useSplit } from "../../stores/splitStore";
 import { hasPendingCompanionQuote } from "../../workbench/companion/companionQuoteBus";
 import { parseQuireOpenLink } from "../../workbench/companion/companionQuote";
 import { jumpToCompanionBacklink } from "../../workbench/companion/companionBacklink";
-import { samePath } from "../../lib/recent";
+import { isCompanionNotePath, samePath } from "../../lib/recent";
 
 const SAVE_DELAY = 350;
 
@@ -29,6 +30,16 @@ export default function FlowView({ tabId }: { tabId: string }) {
   const [dismissed, setDismissed] = useState(false);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const pulse = useAnnotationPulse();
+  const split = useSplit();
+  const companionAutoRef = useRef(false);
+
+  const openCompanionEditor = (forceSource: boolean) => {
+    if (isCompanionNotePath(adapter.handle.path)) {
+      const cur = getEditState(tabId);
+      if (forceSource || !cur.viewModeManual) setEditViewMode(tabId, "source", false);
+    }
+    void setEditing(tabId, true, adapter);
+  };
 
   useEffect(() => {
     const off = adapter.subscribe(force);
@@ -195,18 +206,30 @@ export default function FlowView({ tabId }: { tabId: string }) {
     adapter,
   ]);
 
-  /* M3-Wire: entering the companion note with a pending quote switches to the editor so FlowEditor can insert it. */
+  /* M3-Wire/M3-Fix: entering the companion note with a pending quote switches to single-column source editor. */
   useEffect(() => {
-    const maybeEdit = () => { if (hasPendingCompanionQuote(tabId)) void setEditing(tabId, true, adapter); };
+    const maybeEdit = (forceSource = true) => {
+      if (hasPendingCompanionQuote(tabId)) openCompanionEditor(forceSource);
+    };
     maybeEdit();
     const onQuote = (ev: Event) => {
       const d = (ev as CustomEvent<{ noteTabId?: string; notePath?: string }>).detail;
       if (!d) return;
-      if (d.noteTabId === tabId || (d.notePath && samePath(adapter.handle.path, d.notePath))) maybeEdit();
+      if (d.noteTabId === tabId || (d.notePath && samePath(adapter.handle.path, d.notePath))) maybeEdit(true);
     };
     window.addEventListener("quire:companion-quote", onQuote);
     return () => window.removeEventListener("quire:companion-quote", onQuote);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabId, adapter, version]);
+
+  /* M3-Fix: opening a companion note as the right-hand split pane defaults to single-column editing. */
+  useEffect(() => {
+    if (!split.splitTabId || split.splitTabId !== tabId) return;
+    if (companionAutoRef.current || !isCompanionNotePath(adapter.handle.path)) return;
+    companionAutoRef.current = true;
+    if (!getEditState(tabId).editing) openCompanionEditor(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [split.splitTabId, tabId, adapter, version]);
 
   const onArticleClick = (e: MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;

@@ -4,6 +4,7 @@ import { ipcM2 } from "../services/ipcM2";
 import { isTauri, pickSavePath } from "../services/system";
 import { toast } from "./notificationStore";
 import { m2ErrorCode, type FileChangedEventM2 } from "../services/contractM2";
+import { isCompanionNotePath } from "../lib/recent";
 
 export type EditSaveState = "idle" | "dirty" | "saving" | "saved" | "error" | "conflict" | "readonly";
 export type EditViewMode = "wysiwyg" | "split" | "source";
@@ -27,6 +28,8 @@ export interface TabEditState {
   conflictDiskFingerprint: string | null;
   externalFingerprint: string | null;
   viewMode: EditViewMode;
+  /** True only after the user explicitly clicks a view-mode segment; companion notes use single-column default otherwise. */
+  viewModeManual: boolean;
   anchorRatio: number;
   previewOnly: boolean;
   /** External editors (XLSX / PDF page ops) mirror their counters here for shared UI. */
@@ -86,7 +89,7 @@ function ensure(tabId: string): TabEditState {
       tabId, loaded: false, loading: false, editing: false, docKey: "", text: "", originalText: "",
       encoding: "UTF-8", bom: false, newline: "lf", baseFingerprint: "", readOnly: false,
       dirty: false, saveState: "idle", error: null, conflictDiskFingerprint: null,
-      externalFingerprint: null, viewMode: "split", anchorRatio: 0, previewOnly: false,
+      externalFingerprint: null, viewMode: "split", viewModeManual: false, anchorRatio: 0, previewOnly: false,
       changedCellCount: 0, externalKind: null,
     };
     states.set(tabId, s);
@@ -183,7 +186,13 @@ export async function setEditing(tabId: string, on: boolean, adapter: AdapterRun
     // 记录当前阅读滚动比例，切换后还原（锚点偏差尽量小）
     const scroller = document.querySelector<HTMLElement>(`.canvas-host[data-tab-id="${CSS.escape(tabId)}"] .flow-scroll`);
     const ratio = scroller ? scroller.scrollTop / Math.max(1, scroller.scrollHeight - scroller.clientHeight) : 0;
-    patch(tabId, { editing: true, anchorRatio: ratio });
+    const cur = ensure(tabId);
+    const companionSource = isCompanionNotePath(adapter.handle.path) && !cur.viewModeManual;
+    patch(tabId, {
+      editing: true,
+      anchorRatio: ratio,
+      ...(companionSource ? { viewMode: "source" as const } : {}),
+    });
   } else {
     patch(tabId, { editing: false });
   }
@@ -208,8 +217,8 @@ function scheduleDraft(tabId: string): void {
   draftTimers.set(tabId, { timer, lastWrite: last });
 }
 
-export function setEditViewMode(tabId: string, mode: EditViewMode): void {
-  patch(tabId, { viewMode: mode });
+export function setEditViewMode(tabId: string, mode: EditViewMode, manual = true): void {
+  patch(tabId, manual ? { viewMode: mode, viewModeManual: true } : { viewMode: mode, viewModeManual: false });
 }
 
 export function updateEditText(tabId: string, text: string): void {

@@ -77,9 +77,16 @@ export default function DocxEditToolbar({ tabId, adapter, actions = {} }: { tabI
       <select className="m3-docx-select" data-docx-control="对齐" aria-label="对齐" defaultValue="left" onChange={(e) => actions.onAlign?.(e.target.value as "left" | "center" | "right" | "both")}>
         {DOCX_ALIGN_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
       </select>
-      <span className="m3-save-pill" data-docx-control="保存状态" data-state={actions.saveState ?? "idle"}>
-        {actions.saveState === "saving" ? "保存中" : actions.saveState === "failed" ? "保存失败" : actions.saveState === "saved" ? "已保存" : "未保存"}
-      </span>
+      <button
+        type="button"
+        className="m3-save-pill"
+        data-docx-control="保存状态"
+        data-state={actions.saveState ?? "idle"}
+        title="默认另存为新文件，不会直接覆盖原 DOCX（Ctrl+S）"
+        onClick={() => actions.onSaveAs?.()}
+      >
+        {actions.saveState === "saving" ? "保存中…" : actions.saveState === "failed" ? "保存失败 · 重试" : actions.saveState === "saved" ? "已保存 · 另存为" : "另存为 · 未保存"}
+      </button>
       <button type="button" className="wb-tb-btn" data-docx-control="阅读/编辑" title="切换阅读/编辑" onClick={() => actions.onMode?.()}>阅读</button>
       <button type="button" className="wb-tb-btn" data-docx-control="检查器开关" title="格式与批注" onClick={() => toggleInspectorTab("annotations")}>Aa</button>
       <button

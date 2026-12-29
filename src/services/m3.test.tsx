@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, act } from "@testing-library/react";
 afterEach(() => cleanup());
 import { applyTaskProgress, cancelPdfAnnotationExport, errorMessageForPdfExport, exportGate, getExportTask, progressPercent, setExportTask, resetExportTask } from "../stores/exportTaskStore";
 import SelectionBarPopover from "../workbench/overlays/SelectionBarPopover";
@@ -26,6 +26,11 @@ import { clearCompanionQuotes, consumeCompanionQuote, enqueueCompanionQuote, has
 import LibraryView from "../library/LibraryView";
 import LibraryCardCover from "../library/LibraryCardCover";
 import PptxPresenterOverlay from "../viewers/office/PptxPresenterOverlay";
+import FileIcon, { fileBadgeLabel } from "../components/FileIcon";
+import CodeEditToolbar, { codeToolbarPill } from "../workbench/toolbars/CodeEditToolbar";
+import { codeToolbarKey, publishCodeToolbarState } from "../workbench/toolbars/codeToolbarState";
+import { isCompanionNotePath } from "../lib/recent";
+import type { AdapterRuntime } from "../viewers/adapter";
 
 describe("M3-A PDF/EPUB annotation export", () => {
   it("gates encrypted or non-exportable PDFs", () => {
@@ -223,5 +228,51 @@ describe("M3-Wire toolbars, companion quote insertion & backlinks", () => {
     expect(container.querySelector(".m3-presenter .m3-presenter-bar.glass")).not.toBeNull();
     fireEvent.click(screen.getByText(/L 激光/));
     expect(container.querySelector(".m3-laser-dot")).not.toBeNull();
+  });
+});
+
+describe("M3-Fix blockers", () => {
+  it("labels EPUB / CSV / code language badges instead of FILE", () => {
+    expect(fileBadgeLabel("C:\\books\\山湖.epub")).toBe("EPUB");
+    expect(fileBadgeLabel("C:\\data\\table.csv")).toBe("CSV");
+    expect(fileBadgeLabel("C:\\src\\main.rs")).toBe("RS");
+    expect(fileBadgeLabel("app.tsx")).toBe("TS");
+    const { container } = render(<FileIcon kind="mixed.ts" size={14} />);
+    expect(container.querySelector("text")?.textContent).toBe("TS");
+  });
+  it("syncs code Row 2 state even when published before the toolbar mounts", () => {
+    const path = "C:\\qure-test\\sync-check.rs";
+    const key = codeToolbarKey(path);
+    publishCodeToolbarState(key, { languageName: "Rust", canEdit: true, editing: false, status: "只读预览", largeFile: false, dirty: false });
+    const adapter = { handle: { path } } as unknown as AdapterRuntime;
+    const { container } = render(<CodeEditToolbar adapter={adapter} />);
+    expect(screen.getByRole("button", { name: "编辑" })).toBeTruthy();
+    const pill = () => container.querySelector('[data-code-control="保存状态"]')?.textContent;
+    expect(pill()).toBe("可编辑");
+    expect(codeToolbarPill({ languageName: "Rust", canEdit: true, editing: true, status: "编辑中", largeFile: false, dirty: false })).toBe("编辑中");
+    expect(codeToolbarPill({ languageName: "Rust", canEdit: true, editing: true, status: "未保存", largeFile: false, dirty: true })).toBe("未保存");
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+    act(() => publishCodeToolbarState(key, { languageName: "Rust", canEdit: true, editing: true, status: "未保存", largeFile: false, dirty: true }));
+    expect(pill()).toBe("未保存");
+    act(() => publishCodeToolbarState(key, { languageName: "Rust", canEdit: true, editing: false, status: "已保存", largeFile: false, dirty: false }));
+    expect(pill()).toBe("已保存");
+  });
+  it("uses real library_preview cover, CSV cells and code lines", () => {
+    const epub = render(<LibraryCardCover preview={{ docKey: "e", kind: "epub", coverUrl: "quire://epub/e/cover", title: "山海", authors: ["作者甲", "作者乙"], lines: [], rows: [], language: null }} title="山海" kind="epub" />);
+    expect(epub.container.querySelector(".m3-epub-cover-img")?.getAttribute("src")).toBe("quire://epub/e/cover");
+    expect(epub.container.querySelector(".m3-epub-cover-byline")?.textContent).toContain("作者甲");
+    cleanup();
+    const csv = render(<LibraryCardCover preview={{ docKey: "c", kind: "csv", coverUrl: null, title: "表", authors: [], lines: [], rows: [["姓名", "分数", "城市"], ["00123", "98", "成都"]], language: null }} title="表" kind="csv" />);
+    expect(csv.container.textContent).toContain("00123");
+    expect(csv.container.textContent).toContain("成都");
+    cleanup();
+    const code = render(<LibraryCardCover preview={{ docKey: "r", kind: "code", coverUrl: null, title: null, authors: [], lines: ["fn main() {", "    println!(\"hi\");"], rows: [], language: "rust" }} title="main.rs" kind="code" />);
+    expect(code.container.textContent).toContain("println!");
+    expect(code.container.querySelector(".m3-code-mini-line code")?.textContent).toBe("fn main() {");
+  });
+  it("identifies companion notes and includes kind filters in truth-library queries", () => {
+    expect(isCompanionNotePath("C:\\notes\\mixed-笔记.md")).toBe(true);
+    expect(isCompanionNotePath("C:\\notes\\普通.md")).toBe(false);
+    expect(buildM3Filter({ starredOnly: false, selectedTagIds: [], tagMatch: "any", tagsExpanded: false }, "表", ["csv"]).kinds).toEqual(["csv"]);
   });
 });

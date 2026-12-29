@@ -73,6 +73,12 @@ export function samePath(a: string, b: string): boolean {
   return canonicalPath(a) === canonicalPath(b);
 }
 
+/** Companion notes default to `{stem}-笔记.md` (or a bound manual note ending in 笔记.md). */
+export function isCompanionNotePath(path: string): boolean {
+  const name = splitPath(path).name;
+  return /笔记(?:\s*\(\d+\))?\.md$/i.test(name);
+}
+
 /** 只有内容成功呈现后才会调用：把这份文档提到最近列表最前面。 */
 export function recordRecent(
   list: RecentEntry[],

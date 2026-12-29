@@ -6,7 +6,6 @@ import { getDocxEdit, guardReadOnlyPatch, resetDocxEdit, setDocxEdit, setDocxSel
 import { toast } from "../../stores/notificationStore";
 import DocxReadOnlyLock from "./DocxReadOnlyLock";
 import { docxOverwriteFlow, docxSaveAsFlow } from "./docxEditActions";
-import { runPrintForTab } from "../../workbench/print/printMenu";
 
 /** M3-C DOCX property-only editor: chunked DocxBlock list, 5s draft sync, save-as default. */
 export default function DocxEditor() {
@@ -103,12 +102,6 @@ export default function DocxEditor() {
           <div className="m3-docx-block m3-docx-locked" data-reasons={b.readOnlyReasons.join(",")}>{b.text}</div>
         </DocxReadOnlyLock>
       ))}
-      <div className="m3-docx-savebar glass" role="group" aria-label="保存方式">
-        <span>默认另存为新文件，原 DOCX 不会被直接改写</span>
-        <button type="button" className="m3-btn-primary" onClick={() => void docxSaveAsFlow(adapter)}>另存为新文档…</button>
-        <button type="button" disabled={!state.session.overwriteAllowed} title={state.session.overwriteAllowed ? "会再次确认" : "当前文档受保护，请另存为"} onClick={() => void docxOverwriteFlow()}>覆盖原文档…</button>
-        <button type="button" onClick={() => void runPrintForTab(adapter)}>打印</button>
-      </div>
     </div>
   );
 }

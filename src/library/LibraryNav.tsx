@@ -1,19 +1,24 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { IconClock, IconEye, IconFolder, IconHome, IconStar } from "../components/icons";
 import { canonicalPath, samePath } from "../lib/recent";
-import { useLibraryItems } from "./model";
+import { libraryItemFromBackend, libraryKindMatches, useLibraryItems, type LibraryItem } from "./model";
 import {
   setLibraryCategory,
   useLibrary,
   type LibraryCategory,
 } from "../stores/libraryStore";
-import { useWorkspace } from "../stores/workspaceStore";
+import { getWorkspace, useWorkspace } from "../stores/workspaceStore";
+import { ipcM3 } from "../services/ipcM3";
+import { isTauri } from "../services/env";
 
 const FORMATS: Array<{ kind: string; label: string }> = [
   { kind: "pdf", label: "PDF" },
   { kind: "docx", label: "DOCX" },
   { kind: "pptx", label: "PPTX" },
   { kind: "xlsx", label: "XLSX" },
+  { kind: "epub", label: "EPUB" },
+  { kind: "csv", label: "CSV" },
+  { kind: "code", label: "代码" },
   { kind: "md", label: "Markdown" },
   { kind: "txt", label: "纯文本" },
 ];
@@ -54,6 +59,20 @@ function FormatGlyph({ kind }: { kind: string }) {
           <rect x="3" y="3" width="12" height="12" rx="1.6" />
           <path d="M3 7h12M3 11h12M7 3v12M11 3v12" />
         </>
+      ) : kind === "epub" ? (
+        <>
+          <path d="M9 4.2C7.4 3.1 5.5 2.8 3.3 3.1v10.3c2.2-.3 4.1 0 5.7 1.1 1.6-1.1 3.5-1.4 5.7-1.1V3.1C12.5 2.8 10.6 3.1 9 4.2Z" />
+          <path d="M9 4.2v10.3" />
+        </>
+      ) : kind === "csv" ? (
+        <>
+          <rect x="2.8" y="3.2" width="12.4" height="11.6" rx="1.4" />
+          <path d="M2.8 6.8h12.4M2.8 10.3h12.4M6.2 3.2v11.6M9.8 3.2v11.6" />
+        </>
+      ) : kind === "code" ? (
+        <>
+          <path d="M6.2 5.4 2.9 9l3.3 3.6M11.8 5.4 15.1 9l-3.3 3.6M10.1 4.2 7.9 13.8" />
+        </>
       ) : kind === "md" ? (
         <>
           <path d="M3 13.5V5l2.8 4L8.6 5v8.5" />
@@ -75,13 +94,39 @@ function folderLabel(dir: string): string {
 }
 
 export default function LibraryNav() {
-  const items = useLibraryItems();
+  const localItems = useLibraryItems();
+  const [truthItems, setTruthItems] = useState<LibraryItem[] | null>(null);
   const lib = useLibrary();
   const ws = useWorkspace();
   const openPaths = new Set(ws.tabs.map((t) => canonicalPath(t.path)));
 
-  const counts = new Map<string, number>();
-  for (const it of items) counts.set(it.kind, (counts.get(it.kind) ?? 0) + 1);
+  // Count / filter against the truth library when running under Tauri, so drag-imported EPUB/CSV/code files show up.
+  useEffect(() => {
+    if (!isTauri) return;
+    let alive = true;
+    const load = () => {
+      ipcM3.libraryList(undefined, "lastOpened", 500).then((res) => {
+        if (!alive) return;
+        if (res.items.length > 0) {
+          const opened = new Set(getWorkspace().tabs.map((t) => canonicalPath(t.path)));
+          setTruthItems(res.items.map((it) => libraryItemFromBackend(it, opened)));
+        } else {
+          setTruthItems(null);
+        }
+      }).catch(() => undefined);
+    };
+    load();
+    window.addEventListener("quire:library-changed", load);
+    return () => {
+      alive = false;
+      window.removeEventListener("quire:library-changed", load);
+    };
+  }, []);
+
+  const baseItems = truthItems ?? localItems;
+  const items = truthItems
+    ? baseItems.map((it) => ({ ...it, open: openPaths.has(canonicalPath(it.path)) }))
+    : baseItems;
 
   const folders: Array<{ dir: string; count: number }> = [];
   for (const it of items) {
@@ -121,7 +166,7 @@ export default function LibraryNav() {
       <div className="lib-nav-heading">按格式</div>
       <div className="lib-nav-group">
         {FORMATS.map((f) => {
-          const n = counts.get(f.kind) ?? 0;
+          const n = items.filter((it) => libraryKindMatches(it.kind, f.kind)).length;
           const cat: LibraryCategory = `kind:${f.kind}`;
           return (
             <button

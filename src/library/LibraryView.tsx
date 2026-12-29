@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { openPath } from "../stores/workspaceStore";
 import {
   buildM3Filter,
@@ -12,32 +12,14 @@ import {
   useM3Library,
 } from "../stores/libraryStore";
 import { pickFiles } from "../services/system";
-import { categoryLabel, useFilteredLibraryItems, type LibraryItem } from "./model";
+import { categoryLabel, libraryItemFromBackend, useFilteredLibraryItems, type LibraryItem } from "./model";
 import LibraryGrid from "./LibraryGrid";
 import LibraryList from "./LibraryList";
 import LibrarySidebar from "./LibrarySidebar";
 import { IconOpenFile } from "../components/icons";
 import { ipcM3 } from "../services/ipcM3";
 import { isTauri } from "../services/env";
-import type { LibraryItem as BackendLibraryItem, LibraryTag } from "../services/contractM3";
-import { splitPath } from "../lib/recent";
-
-function fromBackend(item: BackendLibraryItem): LibraryItem {
-  const parsed = item.lastOpenedAt ? Date.parse(item.lastOpenedAt) : 0;
-  return {
-    path: item.path,
-    name: item.title || item.path.split(/[\\/]/).pop() || item.path,
-    kind: item.kind,
-    size: 0,
-    dir: splitPath(item.path).dir,
-    at: Number.isFinite(parsed) ? parsed : 0,
-    favorite: item.starred,
-    open: false,
-    docKey: item.docKey,
-    tags: item.tags,
-    starred: item.starred,
-  };
-}
+import type { LibraryTag } from "../services/contractM3";
 
 export default function LibraryView() {
   const { items: localItems, state } = useFilteredLibraryItems();
@@ -47,6 +29,7 @@ export default function LibraryView() {
   const [tagError, setTagError] = useState<string | null>(null);
   const [backendItems, setBackendItems] = useState<LibraryItem[] | null>(null);
   const [tick, setTick] = useState(0);
+  const listSeq = useRef(0);
   const title = categoryLabel(lib.category);
 
   /* Tags are shared truth (library_tags_list); browser preview keeps a tiny in-memory list. */
@@ -61,11 +44,12 @@ export default function LibraryView() {
   useEffect(() => {
     if (!isTauri) return;
     let alive = true;
+    const seq = ++listSeq.current;
     ipcM3.libraryList(undefined, "lastOpened", 500).then((res) => {
-      if (!alive) return;
-      if (res.items.length > 0) setBackendItems(res.items.map(fromBackend));
+      if (!alive || seq !== listSeq.current) return;
+      if (res.items.length > 0) setBackendItems(res.items.map((it) => libraryItemFromBackend(it)));
       else setBackendItems(null);
-    }).catch(() => { if (alive) setBackendItems(null); });
+    }).catch(() => { if (alive && seq === listSeq.current) setBackendItems(null); });
     return () => { alive = false; };
   }, [tick]);
 
@@ -73,14 +57,19 @@ export default function LibraryView() {
   useEffect(() => {
     if (!isTauri || backendItems === null) return;
     let alive = true;
-    const filter = buildM3Filter(m3, lib.query.trim() || undefined);
+    const seq = ++listSeq.current;
+    const kindFilter = lib.category.startsWith("kind:") ? lib.category.slice(5) : null;
+    const filter = buildM3Filter(m3, lib.query.trim() || undefined, kindFilter ? [kindFilter] : undefined);
     const sort = lib.sort === "name" || lib.sort === "kind" ? "title" : "lastOpened";
     ipcM3.libraryList(filter, sort, 500)
-      .then((res) => { if (alive) setBackendItems(res.items.map(fromBackend)); })
+      .then((res) => {
+        if (!alive || seq !== listSeq.current) return;
+        setBackendItems(res.items.map((it) => libraryItemFromBackend(it)));
+      })
       .catch(() => undefined);
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [m3.starredOnly, m3.selectedTagIds.join(","), lib.query, lib.sort, tick]);
+  }, [m3.starredOnly, m3.selectedTagIds.join(","), lib.query, lib.sort, lib.category, tick]);
 
   useEffect(() => {
     const onChanged = () => setTick((t) => t + 1);

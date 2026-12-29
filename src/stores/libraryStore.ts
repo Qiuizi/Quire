@@ -88,10 +88,11 @@ export function toggleM3Tag(tagId: number): void {
   m3LibraryStore.set({ ...c, selectedTagIds });
 }
 export function setM3TagsExpanded(tagsExpanded: boolean): void { m3LibraryStore.set({ ...m3LibraryStore.get(), tagsExpanded }); }
-export function buildM3Filter(state: M3LibraryState, query?: string): import("../services/contractM3").LibraryFilter {
+export function buildM3Filter(state: M3LibraryState, query?: string, kinds?: string[]): import("../services/contractM3").LibraryFilter {
   return {
     ...(state.starredOnly ? { starred: true } : {}),
     ...(state.selectedTagIds.length ? { tagIds: state.selectedTagIds, tagMatch: "any" } : {}),
+    ...(kinds?.length ? { kinds } : {}),
     ...(query?.trim() ? { query: query.trim() } : {}),
   };
 }

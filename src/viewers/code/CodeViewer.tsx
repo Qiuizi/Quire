@@ -7,6 +7,12 @@ import { pickSavePath } from "../../services/system";
 import { toast } from "../../stores/notificationStore";
 import type { CodeDetectResult } from "../../services/contractM3";
 import { tokenizeCodeLine } from "./syntax";
+import {
+  codeToolbarKey,
+  publishCodeToolbarState,
+  requestCodeToolbarState,
+  type CodeToolbarState,
+} from "../../workbench/toolbars/codeToolbarState";
 
 /** M3-C code viewer: monospace + faint line numbers + low-saturation tokens; lightweight edit unless large file. */
 export default function CodeViewer() {
@@ -20,17 +26,24 @@ export default function CodeViewer() {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [status, setStatus] = useState("只读预览");
+  const [dirty, setDirty] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const stateKey = codeToolbarKey(adapter.handle.path);
 
   useEffect(() => {
     let alive = true;
     void (async () => {
-      if (!isTauri) { setDetect({ language: "plaintext", languageName: "纯文本", sizeBytes: 0, lineCount: 3, largeFile: false, editable: true, readOnlyReason: null }); setText("// 浏览器预览\nfn main() {\n    println!(\"Quire\");\n}"); return; }
+      if (!isTauri) {
+        setDetect({ language: "plaintext", languageName: "纯文本", sizeBytes: 0, lineCount: 3, largeFile: false, editable: true, readOnlyReason: null });
+        setText("// 浏览器预览\nfn main() {\n    println!(\"Quire\");\n}");
+        setStatus("只读预览");
+        return;
+      }
       try {
         const det = await ipcM3.codeDetect(adapter.handle.docId, adapter.handle.rev);
         if (!alive) return;
         setDetect(det);
-        if (det.largeFile || !det.editable) { setStatus("只读锁定（大文件）"); return; }
+        if (det.largeFile || !det.editable) { setStatus(det.largeFile ? "只读锁定（大文件）" : "只读"); return; }
         const f = await ipcM2.readTextForEdit(adapter.handle.docId, adapter.handle.rev);
         if (!alive) return;
         setText(f.text);
@@ -51,33 +64,44 @@ export default function CodeViewer() {
   const toggleEdit = async () => {
     if (!canEdit) return;
     if (!editing) {
-      setDraft(text);
+      if (!dirty) setDraft(text);
       setEditing(true);
+      setStatus("编辑中");
       adapter.setMode("edit");
-      try { if (isTauri) await ipcM2.draftPut(adapter.handle.path, text, fingerprint); } catch { /* draft best effort */ }
+      try { if (isTauri) await ipcM2.draftPut(adapter.handle.path, dirty ? draft : text, fingerprint); } catch { /* draft best effort */ }
     } else {
       setEditing(false);
       adapter.setMode("read");
+      setStatus(dirty ? "未保存" : "只读预览");
     }
   };
 
   const save = async (as: boolean) => {
     if (!canEdit) return;
-    if (!isTauri) { setText(draft); setEditing(false); return; }
+    const savingText = draft;
+    if (!isTauri) {
+      setText(savingText);
+      setDirty(false);
+      setEditing(false);
+      adapter.setMode("read");
+      setStatus("已保存");
+      return;
+    }
     try {
       setStatus("保存中");
       if (as || !fingerprint) {
         const target = await pickSavePath(adapter.handle.path.split(/[\\/]/).pop() ?? "code.txt", [{ name: "源文件", extensions: ["*"] }]);
-        if (!target) { setStatus("未保存"); return; }
-        await ipcM2.saveTextDocumentAs(adapter.handle.docId, adapter.handle.rev, target, draft, { encoding, newline: newline === "\r\n" ? "crlf" : "lf", overwriteExisting: false });
-        setText(draft);
+        if (!target) { setStatus(dirty ? "未保存" : "编辑中"); return; }
+        await ipcM2.saveTextDocumentAs(adapter.handle.docId, adapter.handle.rev, target, savingText, { encoding, newline: newline === "\r\n" ? "crlf" : "lf", overwriteExisting: false });
       } else {
-        await ipcM2.saveTextDocument(adapter.handle.docId, adapter.handle.rev, draft, fingerprint, { encoding, newline: newline === "\r\n" ? "crlf" : "lf" });
-        setText(draft);
+        await ipcM2.saveTextDocument(adapter.handle.docId, adapter.handle.rev, savingText, fingerprint, { encoding, newline: newline === "\r\n" ? "crlf" : "lf" });
       }
+      setText(savingText);
+      setDirty(false);
       try { await ipcM2.draftDelete(adapter.handle.path); } catch { /* ignore */ }
       setStatus("已保存");
       setEditing(false);
+      adapter.setMode("read");
     } catch (e) {
       setStatus("保存失败");
       toast((e as { code?: string })?.code === "EDIT_LEASE_CONFLICT" ? "另一栏正在编辑此文档" : "保存失败，草稿已保留");
@@ -94,28 +118,47 @@ export default function CodeViewer() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  /* M3-Wire: Row 2 CodeEditToolbar drives this viewer through window commands; state is mirrored back. */
+  /* M3-Fix: path-keyed state bus; never misses an early toolbar mount or mixes split panes. */
+  const toolbarState: CodeToolbarState = {
+    languageName: detect?.languageName ?? "代码",
+    canEdit,
+    editing,
+    status: canEdit ? status : (detect?.largeFile ? "只读锁定（大文件）" : status),
+    largeFile: Boolean(detect?.largeFile),
+    dirty,
+  };
+  const toolbarStateRef = useRef(toolbarState);
+  toolbarStateRef.current = toolbarState;
+  const publishState = () => publishCodeToolbarState(stateKey, toolbarStateRef.current);
+  useEffect(() => {
+    publishState();
+    const onRequest = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ key?: string }>).detail;
+      if (detail?.key && detail.key !== stateKey) return;
+      publishState();
+    };
+    window.addEventListener("quire:code-state-request", onRequest);
+    return () => window.removeEventListener("quire:code-state-request", onRequest);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stateKey, detect, canEdit, editing, status, dirty]);
+
+  /* M3-Wire: Row 2 CodeEditToolbar drives this viewer through window commands; commands are path-targeted. */
   useEffect(() => {
     const onCmd = (ev: Event) => {
-      const cmd = (ev as CustomEvent<{ cmd?: string }>).detail?.cmd;
-      if (cmd === "toggle-edit") void toggleEdit();
-      else if (cmd === "save") void save(false);
-      else if (cmd === "save-as") void save(true);
+      const detail = (ev as CustomEvent<{ cmd?: string; key?: string }>).detail;
+      if (!detail) return;
+      if (detail.key && detail.key !== stateKey) return;
+      if (detail.cmd === "toggle-edit") void toggleEdit();
+      else if (detail.cmd === "save") void save(false);
+      else if (detail.cmd === "save-as") void save(true);
     };
     window.addEventListener("quire:code-command", onCmd);
     return () => window.removeEventListener("quire:code-command", onCmd);
   });
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent("quire:code-state", {
-      detail: {
-        languageName: detect?.languageName ?? "代码",
-        canEdit,
-        editing,
-        status: canEdit ? status : "只读锁定（大文件）",
-        largeFile: Boolean(detect?.largeFile),
-      },
-    }));
-  }, [detect, canEdit, editing, status]);
+    // Ask any mounted toolbar to pull our latest state when this viewer appears after the toolbar.
+    requestCodeToolbarState(stateKey);
+  }, [stateKey]);
 
   return (
     <div className="m3-code-viewer" data-language={detect?.language ?? "plaintext"} data-large-file={detect?.largeFile ? "true" : "false"}>
@@ -125,7 +168,13 @@ export default function CodeViewer() {
           className="m3-code-textarea"
           spellCheck={false}
           value={draft}
-          onChange={(e) => { setDraft(e.target.value); setStatus("有修改"); }}
+          onChange={(e) => {
+            const v = e.target.value;
+            setDraft(v);
+            const nextDirty = v !== text;
+            setDirty(nextDirty);
+            setStatus(nextDirty ? "未保存" : "编辑中");
+          }}
         />
       ) : (
         <pre className="m3-code-pre"><code>{lines.map((line, i) => (

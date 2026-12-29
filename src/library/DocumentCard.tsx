@@ -17,6 +17,7 @@ function M3Cover({ item }: { item: LibraryItem }) {
   const [preview, setPreview] = useState<LibraryPreview | null>(null);
   useEffect(() => {
     let alive = true;
+    setPreview(null);
     if (!item.docKey || !isTauri) return;
     ipcM3.libraryPreview(item.docKey, item.kind === "code" ? 5 : 4)
       .then((p) => { if (alive) setPreview(p); })

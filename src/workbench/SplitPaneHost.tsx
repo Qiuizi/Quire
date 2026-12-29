@@ -59,6 +59,7 @@ export default function SplitPaneHost({ primary, secondary }: { primary: ReactNo
         className={`m2-split-pane is-primary${sw.focusedPane === "primary" ? " is-focused" : ""}`}
         style={{ flexBasis: `${leftPercent}%` }}
         onPointerDown={() => focusPane("primary")}
+        onFocusCapture={() => focusPane("primary")}
       >
         {primary}
         {sw.focusedPane !== "primary" ? (
@@ -80,6 +81,7 @@ export default function SplitPaneHost({ primary, secondary }: { primary: ReactNo
         className={`m2-split-pane is-secondary${sw.focusedPane === "secondary" ? " is-focused" : ""}`}
         style={{ flexBasis: `${100 - leftPercent}%` }}
         onPointerDown={() => focusPane("secondary")}
+        onFocusCapture={() => focusPane("secondary")}
       >
         {secondary}
         {sw.focusedPane !== "secondary" ? (

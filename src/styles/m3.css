@@ -34,9 +34,11 @@
 .epub-mark { position: absolute; left: 12px; right: 12px; height: 2px; top: 24px; background: var(--hl-amber-mark); pointer-events: none; }
 .epub-mark-strikeout { height: 1.5px; background: #B06A5A; top: 42px; }
 .epub-foot { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 8px; border-top: 1px solid var(--border-subtle); font-size: 12px; }
-.m3-docx-toolbar, .m3-csv-toolbar { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.m3-docx-toolbar, .m3-csv-toolbar, .m3-code-toolbar { display: flex; align-items: center; gap: 4px; min-width: 0; flex-wrap: nowrap; }
 .m3-docx-select { height: 26px; border-radius: 7px; border: 1px solid var(--border-subtle); background: var(--surface-segment); color: var(--text-primary); padding: 0 6px; font-size: 12px; }
 .m3-save-pill { font-size: 11px; padding: 2px 8px; border-radius: 9px; background: var(--surface-segment); color: var(--text-secondary); white-space: nowrap; }
+button.m3-save-pill { border: 1px solid var(--border-subtle); cursor: pointer; font-family: inherit; line-height: 1.25; height: 26px; }
+button.m3-save-pill:hover { background: var(--accent-subtle); color: var(--text-primary); }
 .m3-save-pill[data-state="failed"] { color: #B45309; }
 .m3-docx-editor { max-width: 760px; margin: 32px auto; padding: 36px 44px; background: var(--paper-bg); box-shadow: 0 2px 18px rgba(20,34,68,.08); }
 .m3-docx-block { margin: 0 0 10px; line-height: 1.6; }
@@ -64,12 +66,14 @@
 :root[data-theme="dark"] .m3-cover-epub { background: linear-gradient(135deg, #33302B, #22242A); }
 .m3-epub-cover-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .m3-epub-cover-fallback { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px; text-align: center; font-family: var(--font-reading-serif); }
+.m3-epub-cover-byline { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 8px 6px; font-size: 9px; line-height: 1.2; color: #fff; background: linear-gradient(180deg, transparent, rgba(0,0,0,.62)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .m3-epub-spine-shadow { position: absolute; left: 0; top: 0; bottom: 0; width: 7px; background: linear-gradient(90deg, rgba(0,0,0,.28), rgba(0,0,0,0)); }
-.m3-csv-skeleton { padding: 18px 12px; display: grid; gap: 4px; }
+.m3-csv-skeleton { padding: 16px 10px; display: grid; gap: 4px; }
 .m3-csv-srow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-.m3-csv-srow span { height: 16px; border: 1px solid var(--border-subtle); border-radius: 2px; font-size: 7px; overflow: hidden; padding: 1px 3px; }
-.m3-code-mini { padding: 14px 10px; font-family: var(--font-mono); font-size: 7px; line-height: 1.7; }
+.m3-csv-srow span { height: 16px; border: 1px solid var(--border-subtle); border-radius: 2px; font-size: 8px; line-height: 1.35; display: flex; align-items: center; overflow: hidden; padding: 1px 3px; white-space: nowrap; text-overflow: ellipsis; background: var(--glass-bg); }
+.m3-code-mini { padding: 13px 9px; font-family: var(--font-mono); font-size: 7.5px; line-height: 1.65; }
 .m3-code-mini-line { display: flex; gap: 5px; white-space: nowrap; overflow: hidden; }
+.m3-code-mini-line code { overflow: hidden; text-overflow: ellipsis; }
 .m3-code-mini-line span { opacity: .35; }
 .m3-cover-badge { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 6px; font-size: 9px; font-weight: 700; letter-spacing: .04em; background: var(--glass-bg); color: var(--text-primary); border: 1px solid var(--glass-border); }
 .m3-tag-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--tag-slate); display: inline-block; }
@@ -78,7 +82,12 @@
 .m3-drop-overlay { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--glass-bg) 72%, transparent); }
 .m3-drop-frame { padding: 48px 72px; border: 1.5px dashed var(--accent-primary); border-radius: 22px; color: var(--text-primary); font-size: 15px; }
 .m3-presenter { position: fixed; inset: 0; z-index: 120; background: #0B0C0F; color: #F5F5F5; display: flex; align-items: center; justify-content: center; }
-.m3-presenter-stage { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: 40px 56px; }
+.m3-presenter-stage { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; padding: 28px 36px 72px; min-height: 0; min-width: 0; }
+.m3-presenter-slide-surface { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; }
+.m3-presenter-canvas { display: block; max-width: 100%; max-height: 100%; border-radius: 4px; background: #fff; box-shadow: 0 22px 64px rgba(0, 0, 0, .55); opacity: 0; transition: opacity .18s ease; }
+.m3-presenter-canvas.is-ready { opacity: 1; }
+.m3-presenter-slide-loading, .m3-presenter-slide-error { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; color: rgba(255, 255, 255, .72); pointer-events: none; }
+.m3-presenter-slide-error { color: #FF9B8E; }
 .m3-presenter-bar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 20px; color: #F5F5F5; }
 .m3-presenter-bar button { border: 0; background: transparent; color: inherit; cursor: pointer; }
 .m3-laser-dot { position: fixed; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #E5484D; box-shadow: 0 0 12px 4px rgba(229,72,77,.55); pointer-events: none; z-index: 130; }
@@ -92,11 +101,6 @@
 .m3-btn-primary:disabled { opacity: .45; cursor: default; }
 .m3-code-lang { font-size: 11px; padding: 2px 8px; border-radius: 9px; background: var(--surface-segment); color: var(--text-secondary); white-space: nowrap; }
 .m3-code-toolbar { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1 1 auto; }
-.m3-docx-savebar { position: sticky; bottom: 14px; margin-top: 22px; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 14px; font-size: 12px; color: var(--text-secondary); }
-.m3-docx-savebar > span { margin-right: auto; }
-.m3-docx-savebar button { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-subtle); background: var(--surface-segment); color: var(--text-primary); font-size: 12px; cursor: pointer; white-space: nowrap; }
-.m3-docx-savebar button.m3-btn-primary { background: var(--accent-primary); color: #fff; border-color: transparent; }
-.m3-docx-savebar button:disabled { opacity: .45; cursor: default; }
 .m3-docx-block.is-selected { background: color-mix(in srgb, var(--accent-subtle) 55%, transparent); border-radius: 4px; }
 .wb-more-menu { min-width: 190px; padding: 5px; border-radius: 12px; background: var(--glass-bg, rgba(255,255,255,.92)); border: 1px solid var(--glass-border, rgba(0,0,0,.08)); box-shadow: 0 10px 30px rgba(15,23,42,.16); backdrop-filter: blur(18px) saturate(1.4); display: flex; flex-direction: column; gap: 2px; }
 .wb-more-menu button { display: flex; align-items: center; justify-content: space-between; gap: 14px; border: 0; background: transparent; color: var(--text-primary); font-size: 12.5px; padding: 7px 9px; border-radius: 8px; cursor: pointer; text-align: left; white-space: nowrap; }
@@ -128,10 +132,6 @@
 .m3-drop-host { position: fixed; inset: 0; z-index: 88; pointer-events: none; }
 .m3-drop-host:not(.is-controlled) { pointer-events: auto; }
 .m3-drop-host.is-controlled.is-active { pointer-events: none; }
-.m3-presenter-slide { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.m3-presenter-slide-kicker { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; opacity: .5; }
-.m3-presenter-slide h1 { margin: 0; font-size: clamp(34px, 5vw, 72px); font-weight: 650; letter-spacing: -.02em; }
-.m3-presenter-slide p { margin: 0; font-size: 14px; opacity: .55; }
 a.md-link-quire { color: var(--accent-primary); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .m3-backlink-pulse { animation: m3-backlink-pulse 1.2s ease-out; border-radius: 10px; }
 @keyframes m3-backlink-pulse {

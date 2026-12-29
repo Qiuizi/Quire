@@ -27,6 +27,7 @@ import { closeSplit, openSplit, useSplit } from "../stores/splitStore";
 import { getSplitWorkspace, focusPane, setSplitState } from "../stores/splitWorkspaceStore";
 import { getOrCreateCompanionNote } from "../stores/companionStore";
 import { getWorkspace, openPath, activateTab } from "../stores/workspaceStore";
+import { setEditViewMode } from "../stores/editStore";
 import { toast } from "../stores/notificationStore";
 import { samePath } from "../lib/recent";
 import { enqueueCompanionQuote } from "./companion/companionQuoteBus";
@@ -136,6 +137,8 @@ export default function Workbench() {
             setSplitState({ mode: "split", focusedPane: "secondary" });
           }
           if (noteTabId) {
+            // M3-Fix: companion notes open as a single-column editor in split, never nested source+preview.
+            setEditViewMode(noteTabId, "source", false);
             enqueueCompanionQuote(noteTabId, payload);
             const detail = { noteTabId, notePath: note.notePath, ...payload };
             window.setTimeout(() => {

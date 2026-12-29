@@ -20,6 +20,7 @@ export default function PptxPresenterOverlay({
   renderSlide?: (slideIndex: number) => ReactNode;
 }) {
   const [index, setIndex] = useState(() => Math.max(0, Math.min(slides.length - 1, startIndex)));
+  const startAppliedRef = useRef(slides.length > 1 || startIndex <= 0);
   const [chromeVisible, setChromeVisible] = useState(true);
   const [laser, setLaser] = useState(false);
   const [pointer, setPointer] = useState({ x: 0, y: 0 });
@@ -41,6 +42,14 @@ export default function PptxPresenterOverlay({
       if (document.fullscreenElement) document.exitFullscreen?.().catch(() => undefined);
     };
   }, []);
+
+  useEffect(() => {
+    setIndex((i) => Math.min(Math.max(0, slides.length - 1), i));
+    if (!startAppliedRef.current && slides.length > 1) {
+      startAppliedRef.current = true;
+      setIndex(Math.max(0, Math.min(slides.length - 1, startIndex)));
+    }
+  }, [slides.length, startIndex]);
 
   useEffect(() => {
     wake();

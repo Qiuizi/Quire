@@ -69,7 +69,7 @@ export default function TitleTabBar() {
                   }
                 }}
               >
-                <FileIcon kind={t.legacyKind} size={14} className="wb-tab-icon" />
+                <FileIcon kind={t.path || t.name || t.legacyKind} size={14} className="wb-tab-icon" />
                 <span className="wb-tab-name">{t.name}</span>
                 {dirty ? <span className="wb-tab-dot" aria-hidden="true" /> : null}
                 <button

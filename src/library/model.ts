@@ -4,6 +4,7 @@ import { canonicalPath, samePath, type RecentEntry } from "../lib/recent";
 import { useLibrary, type LibraryCategory, type LibraryState } from "../stores/libraryStore";
 import { useRecentEntries } from "../stores/recentStore";
 import { useWorkspace, type TabRecord } from "../stores/workspaceStore";
+import type { LibraryItem as BackendLibraryItem } from "../services/contractM3";
 
 export interface LibraryItem {
   path: string;
@@ -20,6 +21,40 @@ export interface LibraryItem {
   docKey?: string;
   tags?: import("../services/contractM3").LibraryTag[];
   starred?: boolean;
+}
+
+const CODE_KIND_TOKENS = new Set([
+  "code", "rs", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "go", "java", "kt", "c", "h", "cc", "cpp", "cxx",
+  "cs", "rb", "php", "swift", "json", "yaml", "yml", "toml", "xml", "html", "htm", "css", "scss", "sh", "bash",
+  "zsh", "ps1", "sql", "lua", "vue",
+]);
+
+export function libraryKindMatches(kind: string, target: string): boolean {
+  const k = String(kind ?? "").toLowerCase();
+  const t = String(target ?? "").toLowerCase();
+  if (t === "code") return CODE_KIND_TOKENS.has(k);
+  if (t === "csv") return k === "csv" || k === "tsv";
+  return k === t;
+}
+
+/** M3 truth library items share the same view model as recent/favorites-derived items. */
+export function libraryItemFromBackend(item: BackendLibraryItem, openPaths?: Set<string>): LibraryItem {
+  const parsed = item.lastOpenedAt ? Date.parse(item.lastOpenedAt) : 0;
+  const name = item.title || item.path.split(/[\\/]/).pop() || item.path;
+  const dir = dirOf(item.path);
+  return {
+    path: item.path,
+    name,
+    kind: item.kind,
+    size: 0,
+    dir,
+    at: Number.isFinite(parsed) ? parsed : 0,
+    favorite: item.starred,
+    open: openPaths ? openPaths.has(canonicalPath(item.path)) : false,
+    docKey: item.docKey,
+    tags: item.tags,
+    starred: item.starred,
+  };
 }
 
 function dirOf(path: string): string {
@@ -83,6 +118,9 @@ export function categoryLabel(category: LibraryCategory): string {
     const k = category.slice(5);
     if (k === "md") return "Markdown";
     if (k === "txt") return "纯文本";
+    if (k === "epub") return "EPUB";
+    if (k === "csv") return "CSV";
+    if (k === "code") return "代码";
     return k.toUpperCase();
   }
   return "文档";
@@ -99,7 +137,7 @@ export function filterAndSortItems(
     if (cat === "favorites") return it.favorite;
     if (cat === "open") return it.open;
     if (cat === "recent") return recentPaths ? recentPaths.has(canonicalPath(it.path)) : true;
-    if (cat.startsWith("kind:")) return it.kind === cat.slice(5);
+    if (cat.startsWith("kind:")) return libraryKindMatches(it.kind, cat.slice(5));
     if (cat.startsWith("folder:")) return samePath(it.dir, cat.slice(7));
     return true;
   });
