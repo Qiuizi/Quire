@@ -15,6 +15,31 @@ use crate::fingerprint_hex;
 
 const BACKUP_KEEP: usize = 5;
 
+/// 校验 docKey 必须是 32 位小写十六进制（`^[0-9a-f]{32}$`）。
+pub fn validate_doc_key(doc_key: &str) -> Result<(), AppError> {
+    if doc_key.len() == 32 && doc_key.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        Ok(())
+    } else {
+        Err(AppError::invalid_argument_reason(
+            "docKey 必须是 32 位小写十六进制",
+            "invalidDocKey",
+        ))
+    }
+}
+
+/// 拼接 drafts 目录下的文件名：先校验 docKey，再断言结果仍在 drafts 目录内（第二道防线）。
+fn draft_file_in(dir: &Path, doc_key: &str, ext: &str) -> Result<PathBuf, AppError> {
+    validate_doc_key(doc_key)?;
+    let p = dir.join(format!("{doc_key}.{ext}"));
+    if p.parent() != Some(dir) {
+        return Err(AppError::invalid_argument_reason(
+            "docKey 必须是 32 位小写十六进制",
+            "invalidDocKey",
+        ));
+    }
+    Ok(p)
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TextForEdit {
@@ -26,6 +51,9 @@ pub struct TextForEdit {
     pub mixed_newlines: bool,
     pub fingerprint: String,
     pub read_only: bool,
+    /// 只读原因：replacementChars | largeFile | fileReadOnly（v0.4.0 B3）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_only_reason: Option<String>,
     pub had_replacement_chars: bool,
     /// 代码文件语言 ID（M3-T5；仅代码文件返回）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -392,7 +420,15 @@ pub fn read_text_for_edit(path: &Path, doc_key: &str) -> Result<TextForEdit, App
         newline: d.newline,
         mixed_newlines: d.mixed_newlines,
         fingerprint: fingerprint_hex(&bytes),
-        read_only: file_is_readonly(path).read_only,
+        // 含替换字符（U+FFFD）的文件可能丢字节，只读打开，禁止写回原件。
+        read_only: file_is_readonly(path).read_only || d.had_replacement_chars,
+        read_only_reason: if d.had_replacement_chars {
+            Some("replacementChars".into())
+        } else if file_is_readonly(path).read_only {
+            Some("fileReadOnly".into())
+        } else {
+            None
+        },
         had_replacement_chars: d.had_replacement_chars,
         language: None,
         large_file: false,
@@ -488,6 +524,12 @@ pub fn save_text_document(
         return Err(AppError::conflict(disk_fp));
     }
     let opened = decode_for_edit(&disk);
+    if opened.had_replacement_chars {
+        return Err(AppError::read_only_reason(
+            "文件包含无法解码的字符（），已以只读方式打开，可将内容另存为 UTF-8 副本",
+            "replacementChars",
+        ));
+    }
     let target_enc = match encoding {
         Some(e) => canonical_encoding(e)?,
         None => canonical_encoding(&opened.encoding)?,
@@ -581,7 +623,9 @@ pub fn draft_put(
 ) -> Result<DraftPutResult, AppError> {
     let dir = app_data_dir.join("drafts");
     std::fs::create_dir_all(&dir).map_err(|e| map_write_err(e, "创建草稿目录"))?;
-    atomic_write(&dir.join(format!("{doc_key}.draft")), content.as_bytes())?;
+    let draft_path = draft_file_in(&dir, doc_key, "draft")?;
+    let json_path = draft_file_in(&dir, doc_key, "json")?;
+    atomic_write(&draft_path, content.as_bytes())?;
     let updated_at = crate::now_iso_utc();
     let meta = DraftMeta {
         doc_key: doc_key.to_string(),
@@ -594,14 +638,14 @@ pub fn draft_put(
         content_blake3: fingerprint_hex(content.as_bytes()),
     };
     let json = serde_json::to_vec(&meta).map_err(|e| AppError::db_error(format!("草稿元数据序列化失败：{e}")))?;
-    atomic_write(&dir.join(format!("{doc_key}.json")), &json)?;
+    atomic_write(&json_path, &json)?;
     Ok(DraftPutResult { updated_at })
 }
 
 pub fn draft_get(app_data_dir: &Path, doc_key: &str) -> Result<Option<Draft>, AppError> {
     let dir = app_data_dir.join("drafts");
-    let meta_path = dir.join(format!("{doc_key}.json"));
-    let content_path = dir.join(format!("{doc_key}.draft"));
+    let meta_path = draft_file_in(&dir, doc_key, "json")?;
+    let content_path = draft_file_in(&dir, doc_key, "draft")?;
     if !meta_path.exists() || !content_path.exists() {
         return Ok(None);
     }
@@ -630,7 +674,12 @@ pub fn draft_get(app_data_dir: &Path, doc_key: &str) -> Result<Option<Draft>, Ap
 }
 
 pub fn draft_delete(app_data_dir: &Path, doc_key: &str) -> Result<(), AppError> {
+    let dir = app_data_dir.join("drafts");
+    let a = draft_file_in(&dir, doc_key, "draft")?;
+    let b = draft_file_in(&dir, doc_key, "json")?;
+    // 旧实现的 remove_drafts 只用于内部清理，这里显式校验后的路径。
     remove_drafts(app_data_dir, doc_key);
+    let _ = (a, b);
     Ok(())
 }
 
@@ -660,6 +709,204 @@ pub fn edit_settings_set(app_data_dir: &Path, auto_save_original: bool) -> Resul
     let json = serde_json::to_vec(&settings).map_err(|e| AppError::db_error(format!("设置序列化失败：{e}")))?;
     atomic_write(&app_data_dir.join("edit-settings.json"), &json)?;
     Ok(settings)
+}
+
+/* ------------------------------ 源目录残留草稿清理（v0.4.0 B3） ------------------------------ */
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftResidueItem {
+    pub source_path: String,
+    pub action: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftResidueReport {
+    pub migrated: u32,
+    pub removed: u32,
+    pub skipped: u32,
+    pub items: Vec<DraftResidueItem>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ResidueManifest {
+    items: Vec<DraftResidueItem>,
+}
+
+/// 启动时 / 手动命令使用的「是否已完成过一次清理」标记文件路径。
+pub fn draft_residue_manifest_path(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join("drafts").join("residue-cleanup.json")
+}
+
+fn same_path(a: &str, b: &str) -> bool {
+    let norm = |s: &str| {
+        let s = s.strip_prefix(r"\\?\").unwrap_or(s);
+        let s = s.replace('/', "\\");
+        if cfg!(windows) { s.to_ascii_lowercase() } else { s }
+    };
+    norm(a) == norm(b)
+}
+
+fn parse_residue_meta(json_path: &Path) -> Option<DraftMeta> {
+    let bytes = std::fs::read(json_path).ok()?;
+    serde_json::from_slice::<DraftMeta>(&bytes).ok()
+}
+
+/// 扫描书库中的 code/markdown/text/html 文档，把旧版写在源文件旁的 `<文件名>.draft` + `<文件名>.json`
+/// 迁移到 `drafts/<docKey>.*` 并删除源目录残留；其余保留并在报告里记为 `skipped`。幂等。
+pub fn draft_residue_cleanup(
+    app_data_dir: &Path,
+    library: &crate::LibraryDb,
+) -> Result<DraftResidueReport, AppError> {
+    let docs: Vec<(String, String)> = library.with_conn(|conn| {
+        let mut stmt = conn
+            .prepare(
+                "SELECT doc_key, canonical_path FROM documents \
+                 WHERE kind IN ('code','markdown','text','html') AND canonical_path <> ''",
+            )
+            .map_err(|e| AppError::db_error(format!("查询待清理文档失败：{e}")))?;
+        let rows = stmt
+            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+            .map_err(|e| AppError::db_error(format!("查询待清理文档失败：{e}")))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| AppError::db_error(format!("查询待清理文档失败：{e}")))?;
+        Ok(rows)
+    })?;
+
+    let drafts_dir = app_data_dir.join("drafts");
+    let _ = std::fs::create_dir_all(&drafts_dir);
+    let mut report = DraftResidueReport::default();
+
+    for (doc_key, source_path) in docs {
+        let src = Path::new(&source_path);
+        let (Some(parent), Some(file_name)) = (src.parent(), src.file_name()) else {
+            continue;
+        };
+        let name = file_name.to_string_lossy().to_string();
+        let residue_json = parent.join(format!("{name}.json"));
+        let residue_draft = parent.join(format!("{name}.draft"));
+        let (has_json, has_draft) = (residue_json.is_file(), residue_draft.is_file());
+        if !has_json && !has_draft {
+            continue;
+        }
+        let skip = |report: &mut DraftResidueReport| {
+            report.skipped += 1;
+            report.items.push(DraftResidueItem {
+                source_path: source_path.clone(),
+                action: "skipped".into(),
+            });
+        };
+        if !has_json || !has_draft {
+            skip(&mut report);
+            continue;
+        }
+        let Some(meta) = parse_residue_meta(&residue_json) else {
+            skip(&mut report);
+            continue;
+        };
+        let key_matches = same_path(&meta.doc_key, &source_path)
+            || same_path(&meta.canonical_path, &source_path);
+        if !key_matches {
+            skip(&mut report);
+            continue;
+        }
+        let Ok(draft_bytes) = std::fs::read(&residue_draft) else {
+            skip(&mut report);
+            continue;
+        };
+        if fingerprint_hex(&draft_bytes) != meta.content_blake3 {
+            skip(&mut report);
+            continue;
+        }
+        if validate_doc_key(&doc_key).is_err() {
+            skip(&mut report);
+            continue;
+        }
+        let (Ok(target_draft), Ok(target_json)) = (
+            draft_file_in(&drafts_dir, &doc_key, "draft"),
+            draft_file_in(&drafts_dir, &doc_key, "json"),
+        ) else {
+            skip(&mut report);
+            continue;
+        };
+        let existing_newer = std::fs::read(&target_json)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<DraftMeta>(&b).ok())
+            .map(|existing| existing.updated_at > meta.updated_at)
+            .unwrap_or(false);
+        let action = if existing_newer {
+            "removed"
+        } else {
+            let new_meta = DraftMeta {
+                doc_key: doc_key.clone(),
+                canonical_path: source_path.clone(),
+                base_fingerprint: meta.base_fingerprint.clone(),
+                encoding: meta.encoding.clone(),
+                bom: meta.bom,
+                newline: meta.newline.clone(),
+                updated_at: meta.updated_at.clone(),
+                content_blake3: meta.content_blake3.clone(),
+            };
+            let json = match serde_json::to_vec(&new_meta) {
+                Ok(j) => j,
+                Err(_) => {
+                    skip(&mut report);
+                    continue;
+                }
+            };
+            let write_ok = atomic_write(&target_draft, &draft_bytes).is_ok()
+                && atomic_write(&target_json, &json).is_ok();
+            let verified = write_ok
+                && std::fs::read(&target_draft)
+                    .map(|b| b == draft_bytes && fingerprint_hex(&b) == meta.content_blake3)
+                    .unwrap_or(false)
+                && draft_get(app_data_dir, &doc_key)
+                    .ok()
+                    .flatten()
+                    .map(|d| d.content == String::from_utf8_lossy(&draft_bytes))
+                    .unwrap_or(false);
+            if !verified {
+                let _ = std::fs::remove_file(&target_draft);
+                skip(&mut report);
+                continue;
+            }
+            "migrated"
+        };
+        let removed_json = std::fs::remove_file(&residue_json).is_ok();
+        let removed_draft = std::fs::remove_file(&residue_draft).is_ok();
+        if !removed_json || !removed_draft {
+            // 残留未能完全删除：保留报告，保守记 skipped，下次再试。
+            skip(&mut report);
+            continue;
+        }
+        if action == "migrated" {
+            report.migrated += 1;
+        } else {
+            report.removed += 1;
+        }
+        report.items.push(DraftResidueItem {
+            source_path: source_path.clone(),
+            action: action.into(),
+        });
+    }
+
+    // 把本次结果并入清单文件（幂等追加去重）。
+    let manifest_path = draft_residue_manifest_path(app_data_dir);
+    let mut manifest: ResidueManifest = std::fs::read(&manifest_path)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    for item in &report.items {
+        if !manifest.items.iter().any(|i| i == item) {
+            manifest.items.push(item.clone());
+        }
+    }
+    if let Ok(json) = serde_json::to_vec_pretty(&manifest) {
+        let _ = atomic_write(&manifest_path, &json);
+    }
+    Ok(report)
 }
 
 #[cfg(test)]
@@ -781,18 +1028,18 @@ mod tests {
         let app = dir.path().join("app");
         let path = dir.path().join("d.md");
         std::fs::write(&path, "v1").unwrap();
-        let opened = read_text_for_edit(&path, "dk").unwrap();
-        let put = draft_put(&app, "dk", Some(path.to_str().unwrap()), "草稿", &opened.fingerprint, None, None, None).unwrap();
+        let opened = read_text_for_edit(&path, "0123456789abcdef0123456789abcdef").unwrap();
+        let put = draft_put(&app, "0123456789abcdef0123456789abcdef", Some(path.to_str().unwrap()), "草稿", &opened.fingerprint, None, None, None).unwrap();
         assert!(!put.updated_at.is_empty());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "v1");
-        let draft = draft_get(&app, "dk").unwrap().unwrap();
+        let draft = draft_get(&app, "0123456789abcdef0123456789abcdef").unwrap().unwrap();
         assert_eq!(draft.content, "草稿");
         assert!(!draft.stale);
         std::fs::write(&path, "v2").unwrap();
-        assert!(draft_get(&app, "dk").unwrap().unwrap().stale);
-        let res = save_text_document(&app, &path, "dk", "草稿", None, None, &opened.fingerprint, Some("overwriteAfterConflict")).unwrap();
+        assert!(draft_get(&app, "0123456789abcdef0123456789abcdef").unwrap().unwrap().stale);
+        let res = save_text_document(&app, &path, "0123456789abcdef0123456789abcdef", "草稿", None, None, &opened.fingerprint, Some("overwriteAfterConflict")).unwrap();
         assert!(res.draft_cleared);
-        assert!(draft_get(&app, "dk").unwrap().is_none());
+        assert!(draft_get(&app, "0123456789abcdef0123456789abcdef").unwrap().is_none());
         assert!(!path.with_extension("bak").exists());
     }
 
@@ -866,6 +1113,156 @@ mod tests {
     }
 
     #[test]
+    fn invalid_doc_key_rejected_without_writing_files() {
+        let dir = tempdir().unwrap();
+        let app = dir.path().join("app");
+        let path = dir.path().join("x.md");
+        std::fs::write(&path, "x").unwrap();
+        let bad_keys = [
+            "../evil",
+            "0123456789ABCDEF0123456789abcdef",
+            "0123456789abcdef",
+            "0123456789abcdef0123456789abcdeg",
+            "0123456789abcdef0123456789abcdef/../x",
+            "",
+        ];
+        for key in bad_keys {
+            let err = draft_put(&app, key, Some(path.to_str().unwrap()), "c", "fp", None, None, None).unwrap_err();
+            match err {
+                AppError::InvalidArgument { reason, .. } => assert_eq!(reason.as_deref(), Some("invalidDocKey")),
+                other => panic!("expected InvalidArgument(invalidDocKey), got {other:?}"),
+            }
+            let err = draft_get(&app, key).unwrap_err();
+            assert!(matches!(err, AppError::InvalidArgument { reason: Some(ref r), .. } if r == "invalidDocKey"));
+            let err = draft_delete(&app, key).unwrap_err();
+            assert!(matches!(err, AppError::InvalidArgument { reason: Some(ref r), .. } if r == "invalidDocKey"));
+        }
+        let drafts = app.join("drafts");
+        assert!(!drafts.exists() || std::fs::read_dir(&drafts).unwrap().count() == 0);
+        assert!(!dir.path().join("evil.draft").exists());
+    }
+
+    #[test]
+    fn replacement_chars_open_readonly_and_refuse_save() {
+        let dir = tempdir().unwrap();
+        let app = dir.path().join("app");
+        let path = dir.path().join("bad.txt");
+        let original = b"good\xff\xfeend".to_vec();
+        std::fs::write(&path, &original).unwrap();
+        let opened = read_text_for_edit(&path, "k").unwrap();
+        assert!(opened.had_replacement_chars);
+        assert!(opened.read_only);
+        let err = save_text_document(&app, &path, "k", &opened.text, None, None, &opened.fingerprint, None).unwrap_err();
+        match err {
+            AppError::ReadOnly { reason, .. } => assert_eq!(reason.as_deref(), Some("replacementChars")),
+            other => panic!("expected ReadOnly(replacementChars), got {other:?}"),
+        }
+        assert_eq!(opened.read_only_reason.as_deref(), Some("replacementChars"));
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert!(list_backups(&app, "k").is_empty());
+    }
+
+    #[test]
+    fn residue_cleanup_migrates_removes_skips_and_is_idempotent() {
+        let dir = tempdir().unwrap();
+        let app = dir.path().join("app");
+        let docs_dir = dir.path().join("docs");
+        std::fs::create_dir_all(&docs_dir).unwrap();
+        let library = crate::LibraryDb::open(&app.join("quire.db")).unwrap();
+        let k_code = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let k_md = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        let k_txt = "cccccccccccccccccccccccccccccccc";
+        let k_html = "dddddddddddddddddddddddddddddddd";
+        let k_clean = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+
+        let insert = |key: &str, path: &Path, kind: &str| {
+            library
+                .with_conn(|conn| {
+                    conn.execute(
+                        "INSERT INTO documents(doc_key, canonical_path, blake3_hash, size_bytes, mtime_ns, kind, title, missing, first_seen_at, last_opened_at) \
+                         VALUES (?1, ?2, ?3, 0, 0, ?4, NULL, 0, 't', 't')",
+                        rusqlite::params![key, path.to_string_lossy(), "h", kind],
+                    )
+                    .map_err(|e| AppError::db_error(e.to_string()))?;
+                    Ok(())
+                })
+                .unwrap();
+        };
+        let write_residue = |src: &Path, meta_key: &str, content: &str, updated_at: &str| -> (PathBuf, PathBuf) {
+            let name = src.file_name().unwrap().to_string_lossy().to_string();
+            let draft_p = src.parent().unwrap().join(format!("{name}.draft"));
+            let json_p = src.parent().unwrap().join(format!("{name}.json"));
+            std::fs::write(&draft_p, content).unwrap();
+            let meta = serde_json::json!({
+                "docKey": meta_key,
+                "canonicalPath": src.to_string_lossy(),
+                "baseFingerprint": "fp",
+                "encoding": "UTF-8",
+                "bom": false,
+                "newline": "lf",
+                "updatedAt": updated_at,
+                "contentBlake3": fingerprint_hex(content.as_bytes()),
+            });
+            std::fs::write(&json_p, serde_json::to_vec(&meta).unwrap()).unwrap();
+            (draft_p, json_p)
+        };
+
+        // 1) 正常迁移
+        let a_rs = docs_dir.join("a.rs");
+        std::fs::write(&a_rs, "fn main(){}").unwrap();
+        insert(k_code, &a_rs, "code");
+        let (a_draft, a_json) = write_residue(&a_rs, a_rs.to_str().unwrap(), "草稿代码", "2026-01-01T00:00:00.000Z");
+
+        // 2) 内容哈希不匹配 → skipped 保留
+        let b_md = docs_dir.join("b.md");
+        std::fs::write(&b_md, "# hi").unwrap();
+        insert(k_md, &b_md, "markdown");
+        let (b_draft, b_json) = write_residue(&b_md, b_md.to_str().unwrap(), "原文", "2026-01-01T00:00:00.000Z");
+        std::fs::write(&b_draft, "被篡改").unwrap();
+
+        // 3) 只有 json，无 draft → skipped 保留
+        let c_txt = docs_dir.join("c.txt");
+        std::fs::write(&c_txt, "t").unwrap();
+        insert(k_txt, &c_txt, "text");
+        let c_json = docs_dir.join("c.txt.json");
+        std::fs::write(&c_json, b"{}").unwrap();
+
+        // 4) 草稿区已有更新版本 → 仅删除残留（removed），草稿区内容不变
+        let d_html = docs_dir.join("d.html");
+        std::fs::write(&d_html, "<p>x</p>").unwrap();
+        insert(k_html, &d_html, "html");
+        let (d_draft_res, d_json_res) = write_residue(&d_html, d_html.to_str().unwrap(), "旧草稿", "2026-01-01T00:00:00.000Z");
+        draft_put(&app, k_html, Some(d_html.to_str().unwrap()), "新草稿", "fp", None, None, None).unwrap();
+
+        // 5) 无残留，不产生条目
+        let e_rs = docs_dir.join("e.rs");
+        std::fs::write(&e_rs, "clean").unwrap();
+        insert(k_clean, &e_rs, "code");
+
+        let report = draft_residue_cleanup(&app, &library).unwrap();
+        assert_eq!(report.migrated, 1, "{report:?}");
+        assert_eq!(report.removed, 1, "{report:?}");
+        assert_eq!(report.skipped, 2, "{report:?}");
+        assert!(!a_draft.exists() && !a_json.exists());
+        assert!(!d_draft_res.exists() && !d_json_res.exists());
+        assert!(b_draft.exists() && b_json.exists());
+        assert!(c_json.exists());
+        assert_eq!(std::fs::read_to_string(&a_draft.with_file_name("a.rs")).unwrap(), "fn main(){}");
+        let migrated = draft_get(&app, k_code).unwrap().unwrap();
+        assert_eq!(migrated.content, "草稿代码");
+        assert_eq!(migrated.doc_key, k_code);
+        let kept = draft_get(&app, k_html).unwrap().unwrap();
+        assert_eq!(kept.content, "新草稿");
+        assert!(draft_residue_manifest_path(&app).exists());
+
+        // 幂等：再次执行不再产生任何变更
+        let again = draft_residue_cleanup(&app, &library).unwrap();
+        assert_eq!(again.migrated, 0);
+        assert_eq!(again.removed, 0);
+        // 未被识别/保留的残留仍会被再次报告 skipped，但不会产生新的迁移或删除。
+    }
+
+    #[test]
     fn drafts_and_backups_never_touch_source_dir() {
         let dir = tempdir().unwrap();
         let app = dir.path().join("app");
@@ -873,11 +1270,11 @@ mod tests {
         std::fs::create_dir_all(&src_dir).unwrap();
         let path = src_dir.join("note.txt");
         std::fs::write(&path, "x").unwrap();
-        draft_put(&app, "kz", Some(path.to_str().unwrap()), "d", "fp", None, None, None).unwrap();
+        draft_put(&app, "fedcba9876543210fedcba9876543210", Some(path.to_str().unwrap()), "d", "fp", None, None, None).unwrap();
         let before: Vec<_> = std::fs::read_dir(&src_dir).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(before.len(), 1);
-        let opened = read_text_for_edit(&path, "kz").unwrap();
-        save_text_document(&app, &path, "kz", "y", None, None, &opened.fingerprint, None).unwrap();
+        let opened = read_text_for_edit(&path, "fedcba9876543210fedcba9876543210").unwrap();
+        save_text_document(&app, &path, "fedcba9876543210fedcba9876543210", "y", None, None, &opened.fingerprint, None).unwrap();
         let after: Vec<_> = std::fs::read_dir(&src_dir).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(after.len(), 1);
     }

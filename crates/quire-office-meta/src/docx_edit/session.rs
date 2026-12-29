@@ -159,6 +159,34 @@ fn draft_path(app_data_dir: &Path, doc_key: &str) -> PathBuf {
         .join(format!("{doc_key}.docx-draft.json"))
 }
 
+fn validate_doc_key(doc_key: &str) -> Result<(), AppError> {
+    if doc_key.len() == 32
+        && doc_key
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        Ok(())
+    } else {
+        Err(AppError::invalid_argument_reason(
+            "docKey 必须是 32 位小写十六进制",
+            "invalidDocKey",
+        ))
+    }
+}
+
+fn draft_path_checked(app_data_dir: &Path, doc_key: &str) -> Result<PathBuf, AppError> {
+    validate_doc_key(doc_key)?;
+    let dir = app_data_dir.join("drafts");
+    let p = dir.join(format!("{doc_key}.docx-draft.json"));
+    if p.parent() != Some(dir.as_path()) {
+        return Err(AppError::invalid_argument_reason(
+            "docKey 必须是 32 位小写十六进制",
+            "invalidDocKey",
+        ));
+    }
+    Ok(p)
+}
+
 fn backup_dir(app_data_dir: &Path, doc_key: &str) -> PathBuf {
     app_data_dir.join("backups").join(doc_key)
 }
@@ -575,6 +603,7 @@ impl DocxEditStore {
         let session = map
             .get(session_id)
             .ok_or_else(|| AppError::not_found(format!("DOCX 编辑会话不存在：{session_id}")))?;
+        let target = draft_path_checked(app_data_dir, &session.doc_key)?;
         let updated_at = now_iso_utc();
         let stored = StoredDraft {
             doc_key: session.doc_key.clone(),
@@ -593,7 +622,7 @@ impl DocxEditStore {
         tmp.as_file()
             .sync_all()
             .map_err(|e| map_io_err(e, "同步草稿"))?;
-        tmp.persist(draft_path(app_data_dir, &session.doc_key))
+        tmp.persist(target)
             .map_err(|e| map_io_err(e.error, "保存草稿"))?;
         Ok(DocxDraftPutResult { updated_at })
     }
@@ -603,7 +632,7 @@ impl DocxEditStore {
         doc_key: &str,
         app_data_dir: &Path,
     ) -> Result<Option<DocxDraft>, AppError> {
-        let path = draft_path(app_data_dir, doc_key);
+        let path = draft_path_checked(app_data_dir, doc_key)?;
         if !path.exists() {
             return Ok(None);
         }
@@ -624,7 +653,7 @@ impl DocxEditStore {
     }
 
     pub fn draft_delete(&self, doc_key: &str, app_data_dir: &Path) -> Result<(), AppError> {
-        let path = draft_path(app_data_dir, doc_key);
+        let path = draft_path_checked(app_data_dir, doc_key)?;
         match std::fs::remove_file(path) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),

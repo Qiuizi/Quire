@@ -87,6 +87,9 @@ pub async fn read_text_for_edit_impl(
                 Ok(det) => {
                     if det.large_file {
                         out.read_only = true;
+                        if out.read_only_reason.is_none() {
+                            out.read_only_reason = Some("largeFile".into());
+                        }
                     }
                     out.large_file = det.large_file;
                     out.language = det.language;

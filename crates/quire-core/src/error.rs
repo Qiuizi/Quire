@@ -99,7 +99,7 @@ pub enum AppError {
     SaveFailed { message: String },
 
     #[error("{message}")]
-    ReadOnly { message: String },
+    ReadOnly { message: String, reason: Option<String> },
 
     #[error("{message}")]
     DiskFull { message: String },
@@ -274,6 +274,14 @@ impl AppError {
     pub fn read_only(message: impl Into<String>) -> Self {
         Self::ReadOnly {
             message: message.into(),
+            reason: None,
+        }
+    }
+
+    pub fn read_only_reason(message: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self::ReadOnly {
+            message: message.into(),
+            reason: Some(reason.into()),
         }
     }
 
@@ -438,7 +446,8 @@ impl AppError {
             Self::UnsupportedFormat { reason: Some(r), .. }
             | Self::ParseFailed { reason: Some(r), .. }
             | Self::EncodingError { reason: Some(r), .. }
-            | Self::InvalidArgument { reason: Some(r), .. } => Some(serde_json::json!({ "reason": r })),
+            | Self::InvalidArgument { reason: Some(r), .. }
+            | Self::ReadOnly { reason: Some(r), .. } => Some(serde_json::json!({ "reason": r })),
             Self::BudgetExceeded {
                 pinned_bytes,
                 limit_bytes,

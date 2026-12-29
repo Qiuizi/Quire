@@ -409,7 +409,7 @@ fn overwrite_conflict_backup_and_draft_lifecycle() {
     std::fs::write(&path, &bytes).unwrap();
     let store = DocxEditStore::default();
     let limits = OfficeLimits::default();
-    let info = store.open("doc-ow", &path, &bytes, false, &limits).unwrap();
+    let info = store.open("0123456789abcdef0123456789abcdef", &path, &bytes, false, &limits).unwrap();
     let sid = info.session_id.clone();
     let blocks = get_blocks(&store, &sid, 100);
     let h0 = blocks[0].text_hash.clone();
@@ -420,8 +420,8 @@ fn overwrite_conflict_backup_and_draft_lifecycle() {
     // 草稿写入、读取（stale=false），过期检测。
     let put = store.draft_put(&sid, &app_data).unwrap();
     assert!(put.updated_at.ends_with('Z'));
-    let draft = store.draft_get("doc-ow", &app_data).unwrap().unwrap();
-    assert_eq!(draft.doc_key, "doc-ow");
+    let draft = store.draft_get("0123456789abcdef0123456789abcdef", &app_data).unwrap().unwrap();
+    assert_eq!(draft.doc_key, "0123456789abcdef0123456789abcdef");
     assert_eq!(draft.base_fingerprint, info.fingerprint);
     assert_eq!(draft.patches.len(), 1);
     assert!(!draft.stale);
@@ -429,7 +429,7 @@ fn overwrite_conflict_backup_and_draft_lifecycle() {
     let mut changed_disk = disk.clone();
     changed_disk.push(0);
     std::fs::write(&path, &changed_disk).unwrap();
-    let draft = store.draft_get("doc-ow", &app_data).unwrap().unwrap();
+    let draft = store.draft_get("0123456789abcdef0123456789abcdef", &app_data).unwrap().unwrap();
     assert!(draft.stale);
     std::fs::write(&path, &disk).unwrap();
 
@@ -450,14 +450,14 @@ fn overwrite_conflict_backup_and_draft_lifecycle() {
     assert!(saved.validated);
     let backup = saved.backup_path.clone().expect("覆盖前应有备份");
     assert!(Path::new(&backup).exists());
-    assert!(Path::new(&backup).starts_with(app_data.join("backups").join("doc-ow")));
+    assert!(Path::new(&backup).starts_with(app_data.join("backups").join("0123456789abcdef0123456789abcdef")));
     assert_eq!(std::fs::read(&backup).unwrap(), disk);
     let new_disk = std::fs::read(&path).unwrap();
     assert_ne!(new_disk, disk);
     // 成功后草稿文件已清理。
-    assert!(store.draft_get("doc-ow", &app_data).unwrap().is_none());
-    store.draft_delete("doc-ow", &app_data).unwrap();
-    store.draft_delete("doc-ow", &app_data).unwrap();
+    assert!(store.draft_get("0123456789abcdef0123456789abcdef", &app_data).unwrap().is_none());
+    store.draft_delete("0123456789abcdef0123456789abcdef", &app_data).unwrap();
+    store.draft_delete("0123456789abcdef0123456789abcdef", &app_data).unwrap();
 
     // 会话继续修改并覆盖：旧指纹已失效，按新指纹成功。
     let blocks2 = get_blocks(&store, &sid, 100);

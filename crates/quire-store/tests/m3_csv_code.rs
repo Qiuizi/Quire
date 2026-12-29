@@ -283,13 +283,13 @@ fn code_languages_shebang_large_file_and_m2_edit_roundtrip() {
     let code = dir.path().join("small.rs");
     let src = b"\xEF\xBB\xBFfn main() {\r\n    println!(\"hi\");\r\n}\r\n";
     std::fs::write(&code, src).unwrap();
-    let opened = read_text_for_edit(&code, "code-key").unwrap();
+    let opened = read_text_for_edit(&code, "0123456789abcdef0123456789abcdef").unwrap();
     assert_eq!(opened.encoding, "UTF-8");
     assert!(opened.bom);
     assert_eq!(opened.newline, "crlf");
-    draft_put(&app, "code-key", Some(code.to_str().unwrap()), &opened.text, &opened.fingerprint, None, None, None).unwrap();
+    draft_put(&app, "0123456789abcdef0123456789abcdef", Some(code.to_str().unwrap()), &opened.text, &opened.fingerprint, None, None, None).unwrap();
     let edited = opened.text.replace("hi", "你好");
-    let saved = save_text_document(&app, &code, "code-key", &edited, None, None, &opened.fingerprint, None).unwrap();
+    let saved = save_text_document(&app, &code, "0123456789abcdef0123456789abcdef", &edited, None, None, &opened.fingerprint, None).unwrap();
     assert!(saved.draft_cleared);
     let bytes = std::fs::read(&code).unwrap();
     assert_eq!(&bytes[..3], &[0xEF, 0xBB, 0xBF]);

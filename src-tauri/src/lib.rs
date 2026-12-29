@@ -21,6 +21,7 @@ mod commands_m3_epub;
 mod commands_m3_library;
 mod commands_m3_pdf_annot;
 mod commands_v2;
+mod commands_v40_drafts;
 mod commands_v40_html;
 mod desktop;
 mod m2_index;
@@ -196,7 +197,22 @@ pub fn run() {
                     Err(e.to_string())
                 }
             };
-            app.manage(m2_state::M2State(backend));
+            app.manage(m2_state::M2State(backend.clone()));
+            // v0.4.0 B3：启动时自动执行一次旧版源目录草稿残留清理（清单已存在则不再扫描）。
+            if let Ok(b) = &backend {
+                if !quire_store::edit_text::draft_residue_manifest_path(&data_dir).exists() {
+                    if let Ok(report) =
+                        quire_store::edit_text::draft_residue_cleanup(&data_dir, &b.library)
+                    {
+                        if report.migrated + report.removed + report.skipped > 0 {
+                            eprintln!(
+                                "[quire][drafts] residue cleanup: migrated={} removed={} skipped={}",
+                                report.migrated, report.removed, report.skipped
+                            );
+                        }
+                    }
+                }
+            }
             app.manage(commands_m2_edit::EditWatchState::default());
             Ok(())
         })
@@ -216,6 +232,7 @@ pub fn run() {
             commands_v2::decode_text_document,
             commands_v2::get_memory_stats,
             commands_v40_html::html_preview_prepare,
+            commands_v40_drafts::draft_residue_cleanup,
             commands_m2_store::document_resolve,
             commands_m2_store::annotations_list,
             commands_m2_store::annotations_put,
