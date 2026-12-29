@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <clipPath id="ggd-clip">
+      <path d="M 160,24 L 352,24 C 458,24 488,54 488,160 L 488,352 C 488,458 458,488 352,488 L 160,488 C 54,488 24,458 24,352 L 24,160 C 24,54 54,24 160,24 Z"/>
+    </clipPath>
+
+    <!-- Deep-Glass Obsidian-Indigo Tile for Dark Mode (luminous cold-glass feel without chalky glare) -->
+    <linearGradient id="ggd-bg" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#27354D"/>
+      <stop offset="50%" stop-color="#1A2436"/>
+      <stop offset="100%" stop-color="#111724"/>
+    </linearGradient>
+
+    <radialGradient id="ggd-zenith" cx="50%" cy="6%" r="68%">
+      <stop offset="0%" stop-color="#90B9F5" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#4C73AD" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#111724" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="ggd-rim" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#EEF5FF" stop-opacity="0.52"/>
+      <stop offset="22%" stop-color="#AFCBFA" stop-opacity="0.24"/>
+      <stop offset="80%" stop-color="#7BA4E0" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#DCE8FA" stop-opacity="0.18"/>
+    </linearGradient>
+
+    <!-- Sheet 3 (Back): Warm Apricot Paper -->
+    <linearGradient id="ggd-back" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6E5C2"/>
+      <stop offset="100%" stop-color="#D4B584"/>
+    </linearGradient>
+
+    <!-- Sheet 2 (Middle): Luminous Translucent Indigo Glass -->
+    <linearGradient id="ggd-mid" x1="10%" y1="0%" x2="90%" y2="100%">
+      <stop offset="0%" stop-color="#6F9CE0" stop-opacity="0.90"/>
+      <stop offset="52%" stop-color="#416EB3" stop-opacity="0.94"/>
+      <stop offset="100%" stop-color="#294A80" stop-opacity="0.98"/>
+    </linearGradient>
+
+    <!-- Sheet 1 (Front): Crisp Porcelain Frosted Glass -->
+    <linearGradient id="ggd-front" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="70%" stop-color="#F2F6FC" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#DFEAFA" stop-opacity="0.93"/>
+    </linearGradient>
+
+    <filter id="ggd-outer-shadow" x="-10%" y="-8%" width="120%" height="124%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#02050C" flood-opacity="0.45"/>
+    </filter>
+    <filter id="ggd-card-shadow" x="-16%" y="-12%" width="136%" height="136%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#040A16" flood-opacity="0.48"/>
+    </filter>
+    <filter id="ggd-soft-shadow" x="-14%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#050C1B" flood-opacity="0.36"/>
+    </filter>
+  </defs>
+
+  <path d="M 160,24 L 352,24 C 458,24 488,54 488,160 L 488,352 C 488,458 458,488 352,488 L 160,488 C 54,488 24,458 24,352 L 24,160 C 24,54 54,24 160,24 Z" fill="#111724" filter="url(#ggd-outer-shadow)"/>
+
+  <g clip-path="url(#ggd-clip)">
+    <rect x="24" y="24" width="464" height="464" fill="url(#ggd-bg)"/>
+    <rect x="24" y="24" width="464" height="464" fill="url(#ggd-zenith)"/>
+
+    <!-- Sheet 3 (Back): Warm Apricot Paper (-14.5 deg) -->
+    <g transform="rotate(-14.5 232 278)" filter="url(#ggd-soft-shadow)">
+      <rect x="112" y="114" width="212" height="284" rx="25" fill="url(#ggd-back)"/>
+    </g>
+
+    <!-- Sheet 2 (Middle): Luminous Indigo Liquid Glass (-6.5 deg) -->
+    <g transform="rotate(-6.5 248 270)" filter="url(#ggd-soft-shadow)">
+      <rect x="138" y="108" width="216" height="288" rx="25" fill="url(#ggd-mid)"/>
+      <rect x="139" y="109" width="214" height="286" rx="24" fill="none" stroke="#DCEBFF" stroke-width="2" stroke-opacity="0.62"/>
+    </g>
+
+    <!-- Sheet 1 (Front): Porcelain Glass Sheet -->
+    <g filter="url(#ggd-card-shadow)">
+      <rect x="174" y="108" width="216" height="292" rx="25" fill="url(#ggd-front)"/>
+      <rect x="175" y="109" width="214" height="290" rx="24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-opacity="0.92"/>
+      <path d="M 322,108 L 354,108 L 354,170 L 338,157 L 322,170 Z" fill="#2B4C7E"/>
+      <rect x="206" y="196" width="102" height="16" rx="8" fill="#2B4C7E" fill-opacity="0.94"/>
+      <rect x="206" y="234" width="150" height="11" rx="5.5" fill="#6785B3" fill-opacity="0.72"/>
+      <rect x="206" y="262" width="124" height="11" rx="5.5" fill="#6785B3" fill-opacity="0.50"/>
+    </g>
+
+    <path d="M 160,25 L 352,25 C 457,25 487,55 487,160 L 487,352 C 487,457 457,487 352,487 L 160,487 C 55,487 25,457 25,352 L 25,160 C 25,55 55,25 160,25 Z" fill="none" stroke="url(#ggd-rim)" stroke-width="2.2"/>
+  </g>
+</svg>

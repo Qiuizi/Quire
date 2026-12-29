@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <clipPath id="ggl-clip">
+      <path d="M 160,24 L 352,24 C 458,24 488,54 488,160 L 488,352 C 488,458 458,488 352,488 L 160,488 C 54,488 24,458 24,352 L 24,160 C 24,54 54,24 160,24 Z"/>
+    </clipPath>
+
+    <!-- Cool-Mist Liquid Glass Tile (balanced for crisp separation on #F3F5F8 & #FFFFFF) -->
+    <linearGradient id="ggl-bg" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#EDF4FD"/>
+      <stop offset="52%" stop-color="#D7E5F7"/>
+      <stop offset="100%" stop-color="#C0D3EE"/>
+    </linearGradient>
+
+    <radialGradient id="ggl-zenith" cx="50%" cy="6%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72"/>
+      <stop offset="58%" stop-color="#FFFFFF" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#C0D3EE" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="ggl-rim" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="35%" stop-color="#B9CDE8" stop-opacity="0.76"/>
+      <stop offset="100%" stop-color="#8FAAD2" stop-opacity="0.92"/>
+    </linearGradient>
+
+    <!-- Sheet 3 (Back): Warm Apricot/Almond Paper (#F1E8D2 family) -->
+    <linearGradient id="ggl-back" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8EBD0"/>
+      <stop offset="60%" stop-color="#EEDAB3"/>
+      <stop offset="100%" stop-color="#DEC497"/>
+    </linearGradient>
+
+    <!-- Sheet 2 (Middle): Translucent Quire Indigo Liquid Glass -->
+    <linearGradient id="ggl-mid" x1="10%" y1="0%" x2="90%" y2="100%">
+      <stop offset="0%" stop-color="#5381C8" stop-opacity="0.88"/>
+      <stop offset="48%" stop-color="#2F5590" stop-opacity="0.93"/>
+      <stop offset="100%" stop-color="#1C3764" stop-opacity="0.97"/>
+    </linearGradient>
+    <linearGradient id="ggl-mid-rim" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#EAF3FF" stop-opacity="0.75"/>
+      <stop offset="50%" stop-color="#8BB4EC" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#182E54" stop-opacity="0.25"/>
+    </linearGradient>
+
+    <!-- Sheet 1 (Front): Porcelain Frosted Glass Sheet -->
+    <linearGradient id="ggl-front" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="68%" stop-color="#F7FAFE" stop-opacity="0.94"/>
+      <stop offset="100%" stop-color="#E7EFFA" stop-opacity="0.92"/>
+    </linearGradient>
+    <linearGradient id="ggl-front-bevel" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="45%" stop-color="#D2E3F8" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#8CAAD6" stop-opacity="0.62"/>
+    </linearGradient>
+
+    <filter id="ggl-outer-shadow" x="-10%" y="-8%" width="120%" height="124%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#12223D" flood-opacity="0.20"/>
+    </filter>
+    <filter id="ggl-card-shadow" x="-16%" y="-12%" width="136%" height="136%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#132647" flood-opacity="0.25"/>
+    </filter>
+    <filter id="ggl-soft-shadow" x="-14%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#16294A" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <path d="M 160,24 L 352,24 C 458,24 488,54 488,160 L 488,352 C 488,458 458,488 352,488 L 160,488 C 54,488 24,458 24,352 L 24,160 C 24,54 54,24 160,24 Z" fill="#D7E5F7" filter="url(#ggl-outer-shadow)"/>
+
+  <g clip-path="url(#ggl-clip)">
+    <rect x="24" y="24" width="464" height="464" fill="url(#ggl-bg)"/>
+    <rect x="24" y="24" width="464" height="464" fill="url(#ggl-zenith)"/>
+
+    <!-- Sheet 3 (Back): Warm Apricot Paper (-14.5 deg) -->
+    <g transform="rotate(-14.5 232 278)" filter="url(#ggl-soft-shadow)">
+      <rect x="112" y="114" width="212" height="284" rx="25" fill="url(#ggl-back)"/>
+      <rect x="113" y="115" width="210" height="282" rx="24" fill="none" stroke="#FFFDF8" stroke-width="1.8" stroke-opacity="0.82"/>
+    </g>
+
+    <!-- Sheet 2 (Middle): Translucent Indigo Liquid Glass (-6.5 deg) -->
+    <g transform="rotate(-6.5 248 270)" filter="url(#ggl-soft-shadow)">
+      <rect x="138" y="108" width="216" height="288" rx="25" fill="url(#ggl-mid)"/>
+      <rect x="139" y="109" width="214" height="286" rx="24" fill="none" stroke="url(#ggl-mid-rim)" stroke-width="2"/>
+    </g>
+
+    <!-- Sheet 1 (Front): Gathered Upright Porcelain Glass Sheet (0 deg) -->
+    <g filter="url(#ggl-card-shadow)">
+      <rect x="174" y="108" width="216" height="292" rx="25" fill="url(#ggl-front)"/>
+      <rect x="175" y="109" width="214" height="290" rx="24" fill="none" stroke="url(#ggl-front-bevel)" stroke-width="2.2"/>
+
+      <!-- Indigo Bookmark Tab at top-right -->
+      <path d="M 322,108 L 354,108 L 354,170 L 338,157 L 322,170 Z" fill="#2B4C7E"/>
+
+      <!-- Minimalist Editorial Typography Rules (3 clean bars) -->
+      <rect x="206" y="196" width="102" height="16" rx="8" fill="#2B4C7E" fill-opacity="0.92"/>
+      <rect x="206" y="234" width="150" height="11" rx="5.5" fill="#708CB8" fill-opacity="0.68"/>
+      <rect x="206" y="262" width="124" height="11" rx="5.5" fill="#708CB8" fill-opacity="0.46"/>
+    </g>
+
+    <!-- Crisp 1.5px inner rim + top chamfer gleam -->
+    <path d="M 160,25.5 L 352,25.5 C 456.5,25.5 486.5,55.5 486.5,160 L 486.5,352 C 486.5,456.5 456.5,486.5 352,486.5 L 160,486.5 C 55.5,486.5 25.5,456.5 25.5,352 L 25.5,160 C 25.5,55.5 55.5,25.5 160,25.5 Z" fill="none" stroke="url(#ggl-rim)" stroke-width="3.2"/>
+  </g>
+</svg>

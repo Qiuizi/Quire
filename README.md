@@ -1,8 +1,12 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/readme-header-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/brand/readme-header-light.svg" />
+    <img src="assets/brand/readme-header-light.svg" alt="Quire — 把散落的纸页，收成一册。" width="480" />
+  </picture>
+</p>
+
 <div align="center">
-
-# Quire
-
-**把散落的纸页，收成一册。**
 
 Windows 上的本地文档阅读与轻量编辑工具：PDF、Word、PPT、Excel、Markdown、纯文本、EPUB、CSV/TSV、代码文件，一个窗口打开。
 

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- Exact 1px outer border at x=0.5..15.5 -->
+  <rect x="0.5" y="0.5" width="15" height="15" rx="3.5" fill="#D0E0F5" stroke="#6E90C0" stroke-width="1"/>
+  <!-- Warm Apricot corner peek (left edge x=2..4, unmistakable 04 warm DNA) -->
+  <rect x="2" y="4" width="3" height="9" rx="1" fill="#E6C280"/>
+  <!-- Indigo Gathered Back Sheet (solid high-contrast x=4..10, y=3..13) -->
+  <rect x="4" y="3" width="6.5" height="10.5" rx="1.2" fill="#204275"/>
+  <!-- Front Pure White Sheet: exact integer interior x=6..13, y=2..13 with subtle right/bottom crisp edge -->
+  <rect x="6.5" y="2.5" width="7" height="11" rx="1" fill="#FFFFFF" stroke="#3B629B" stroke-width="1"/>
+  <!-- Bold 2x3px Indigo Bookmark Tab at top-right (exact pixels x=10..12, y=3..6) -->
+  <rect x="10" y="3" width="2" height="3" fill="#204275"/>
+  <!-- Single razor-sharp 1px Indigo Title Bar (exact pixel row y=9..10) -->
+  <rect x="8" y="9" width="4" height="1" fill="#204275"/>
+</svg>
