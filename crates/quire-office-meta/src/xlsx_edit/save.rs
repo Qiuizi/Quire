@@ -32,7 +32,7 @@ fn map_io_err(e: std::io::Error, what: &str) -> AppError {
 }
 
 fn write_validated_temp_impl<F>(
-    session: &Session,
+    session: &mut Session,
     dir: &Path,
     limits: &OfficeLimits,
     after_write: F,
@@ -40,6 +40,7 @@ fn write_validated_temp_impl<F>(
 where
     F: FnOnce(&Path),
 {
+    crate::xlsx_edit::recalc::sync_recalc_to_book(session);
     let mut tmp = NamedTempFile::new_in(dir).map_err(|e| map_io_err(e, "创建临时文件"))?;
     {
         let file = tmp.as_file_mut();
@@ -62,7 +63,7 @@ where
 }
 
 fn write_validated_temp(
-    session: &Session,
+    session: &mut Session,
     dir: &Path,
     limits: &OfficeLimits,
 ) -> Result<(NamedTempFile, Vec<u8>), AppError> {
@@ -223,11 +224,13 @@ pub fn overwrite(
         return Err(AppError::conflict(disk_fp));
     }
 
-    let parent = session
+    let parent_owned = session
         .source_path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
+        .unwrap_or_else(|| Path::new("."))
+        .to_path_buf();
+    let parent = parent_owned.as_path();
     let (tmp, bytes) = write_validated_temp(session, parent, limits)?;
     let new_fp = fingerprint_hex(&bytes);
     let backup_path = backup_current(app_data_dir, &session.doc_key, &disk)?;

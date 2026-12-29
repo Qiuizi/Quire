@@ -606,3 +606,82 @@ pub fn function_catalog() -> Vec<XlsxFunctionInfo> {
 pub fn check_cancelled(cancel: &std::sync::atomic::AtomicBool) -> bool {
     cancel.load(std::sync::atomic::Ordering::SeqCst)
 }
+/// B11：保存前把会话内重算结果写回对应公式单元格的缓存值。
+/// 不支持函数与循环引用保留原缓存；公式文本不变。
+pub fn sync_recalc_to_book(session: &mut crate::xlsx_edit::session::Session) {
+    let fallbacks: Vec<(CellKey, String)> = session
+        .recalc_cells
+        .iter()
+        .filter(|(_, s)| s.recalc_state != "recalculated" || s.cell.circular || s.cell.unsupported)
+        .map(|(k, s)| (*k, s.cell.display.clone()))
+        .collect();
+    for (key, display) in fallbacks {
+        if let Some(sample) = session.baseline_samples.iter_mut().find(|s| s.sheet_index == key.sheet_index && s.row == key.row && s.col == key.col) {
+            sample.value = crate::xlsx_edit::session::BaselineValue::String(display);
+        }
+    }
+    let mut actions: Vec<(CellKey, String, String, serde_json::Value, Option<String>)> = Vec::new();
+    for (key, stored) in &session.recalc_cells {
+        if stored.recalc_state != "recalculated" || stored.cell.circular {
+            continue;
+        }
+        if stored.cell.unsupported {
+            continue;
+        }
+        actions.push((
+            *key,
+            stored.cell.value_type.clone(),
+            stored.cell.display.clone(),
+            stored.cell.value.clone(),
+            stored.cell.error.clone(),
+        ));
+    }
+    for (key, value_type, display, value, error) in actions {
+        if let Some(sample) = session.baseline_samples.iter_mut().find(|s| s.sheet_index == key.sheet_index && s.row == key.row && s.col == key.col) {
+            sample.value = if let Some(err) = error.as_deref() {
+                let mapped = match err {
+                    "#DIV/0!" => "Div0", "#NAME?" => "Name", "#N/A" => "NA", "#NUM!" => "Num",
+                    "#VALUE!" => "Value", "#REF!" => "Ref", "#NULL!" => "Null", _ => "",
+                };
+                if mapped.is_empty() {
+                    crate::xlsx_edit::session::BaselineValue::String(err.to_string())
+                } else {
+                    crate::xlsx_edit::session::BaselineValue::Error(mapped.to_string())
+                }
+            } else if value_type == "number" {
+                crate::xlsx_edit::session::BaselineValue::Float(value.as_f64().unwrap_or(0.0))
+            } else if value_type == "bool" {
+                crate::xlsx_edit::session::BaselineValue::Bool(value.as_bool().unwrap_or(false))
+            } else {
+                crate::xlsx_edit::session::BaselineValue::String(value.as_str().map(|s| s.to_string()).unwrap_or_else(|| display.clone()))
+            };
+        }
+        let Ok(sheet) = session.book.sheet_mut(key.sheet_index as usize) else { continue };
+        let cell = sheet.cell_mut((key.col + 1, key.row + 1));
+        if let Some(err) = error {
+            match err.as_str() {
+                "#DIV/0!" => { cell.set_formula_result_error(umya_spreadsheet::CellErrorType::Div0); }
+                "#NAME?" => { cell.set_formula_result_error(umya_spreadsheet::CellErrorType::Name); }
+                "#N/A" => { cell.set_formula_result_error(umya_spreadsheet::CellErrorType::NA); }
+                "#NUM!" => { cell.set_formula_result_error(umya_spreadsheet::CellErrorType::Num); }
+                "#VALUE!" => { cell.set_formula_result_error(umya_spreadsheet::CellErrorType::Value); }
+                "#REF!" => { cell.set_formula_result_error(umya_spreadsheet::CellErrorType::Ref); }
+                "#NULL!" => { cell.set_formula_result_error(umya_spreadsheet::CellErrorType::Null); }
+                other => { cell.set_formula_result_string(other.to_string()); }
+            }
+        } else if value_type == "number" {
+            if let Some(n) = value.as_f64() {
+                cell.set_formula_result_number(n);
+            }
+        } else if value_type == "bool" {
+            if let Some(b) = value.as_bool() {
+                cell.set_formula_result_bool(b);
+            }
+        } else if value_type == "string" {
+            let s = value.as_str().map(|s| s.to_string()).unwrap_or(display);
+            cell.set_formula_result_string(s);
+        } else {
+            cell.set_formula_result_blank();
+        }
+    }
+}

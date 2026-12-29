@@ -1,3 +1,4 @@
+use calamine::Reader;
 use std::io::Cursor;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -82,4 +83,30 @@ fn v040_b10_recalculate_errors_cancel_catalog_and_auto() {
     assert!(cat.len() > 300, "catalog={}", cat.len());
     assert!(cat.iter().any(|f| f.name == "SUM" && f.supported));
     assert!(AUTO_MAX_FORMULAS == 50_000);
+}
+#[test]
+fn v040_b11_save_writes_cached_values_and_keeps_formulas() {
+    let bytes = book_bytes();
+    let store = XlsxEditStore::new();
+    let path = std::env::temp_dir().join("quire-v040-b11-source.xlsx");
+    let opened = store.open("k", &path, &bytes, &OfficeLimits::default()).unwrap();
+    let res = recalculate_session(&store, &opened.session_id, None, None, false, None, None).unwrap();
+    assert_eq!(res.summary.status, "done");
+    // patch A1 -> B1 becomes 35
+    apply_patches(&store, &opened.session_id, &[XlsxPatch::Number { sheet_index: 0, address: "A1".into(), value: 25.0 }]).unwrap();
+    let target = std::env::temp_dir().join("quire-v040-b11-out.xlsx");
+    let _ = std::fs::remove_file(&target);
+    quire_office_meta::xlsx_edit::save_as(&store, &opened.session_id, &target, false, &OfficeLimits::default()).unwrap();
+    let mut wb = calamine::open_workbook_auto_from_rs(Cursor::new(std::fs::read(&target).unwrap())).unwrap();
+    let range = wb.worksheet_range("Sheet1").unwrap();
+    let b1 = range.get_value((0, 1)).cloned();
+    assert!(matches!(b1, Some(calamine::Data::Float(f)) if (f - 45.0).abs() < 1e-9), "b1={b1:?}");
+    // formula text kept
+    let mut archive = zip::ZipArchive::new(Cursor::new(std::fs::read(&target).unwrap())).unwrap();
+    let mut entry = archive.by_name("xl/worksheets/sheet1.xml").unwrap();
+    let mut xml = String::new();
+    use std::io::Read;
+    entry.read_to_string(&mut xml).unwrap();
+    assert!(xml.contains("SUM(A1:A2)"), "formula missing");
+    let _ = std::fs::remove_file(&target);
 }
