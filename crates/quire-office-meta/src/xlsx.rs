@@ -7,6 +7,7 @@ use std::io::Cursor;
 use calamine::{open_workbook_auto_from_rs, Data, Reader, SheetVisible};
 use quire_core::AppError;
 use quick_xml::events::Event;
+use serde::{Deserialize, Serialize};
 
 use crate::limits::OfficeLimits;
 use crate::outline::{
@@ -389,4 +390,75 @@ pub fn xlsx_outline(extract: XlsxExtract) -> DocumentOutline {
         sheets: Some(extract.sheets),
         truncated: extract.truncated,
     }
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct XlsxViewInfo {
+    pub sheet_index: u32,
+    pub frozen: FrozenPane,
+    pub auto_filter: bool,
+    pub auto_filter_ref: Option<String>,
+}
+
+fn parse_auto_filter(xml: &[u8], _limits: &OfficeLimits) -> Result<Option<String>, AppError> {
+    let mut reader = xml_reader(xml);
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
+                if e.name().local_name().as_ref() == b"autoFilter" {
+                    for a in e.attributes().flatten() {
+                        if a.key.local_name().as_ref() == b"ref" {
+                            if let Ok(v) = a.unescape_value() {
+                                return Ok(Some(v.into_owned()));
+                            }
+                        }
+                    }
+                    return Ok(Some(String::new()));
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(AppError::parse_failed(format!("XLSX 解析失败：{e}"))),
+            _ => {}
+        }
+    }
+    Ok(None)
+}
+
+/// v0.4.0 B9：只读返回某工作表的冻结窗格与自动筛选信息。
+pub fn xlsx_view_info(
+    bytes: &[u8],
+    sheet_index: u32,
+    limits: &OfficeLimits,
+) -> Result<XlsxViewInfo, AppError> {
+    let mut zip = open_zip(bytes, limits)?;
+    let mut total_read = 0u64;
+    let wb_xml = read_entry(&mut zip, "xl/workbook.xml", limits, &mut total_read)?
+        .ok_or_else(|| AppError::parse_failed("XLSX 缺少 xl/workbook.xml"))?;
+    let wb_sheets = parse_workbook(&wb_xml, limits)?;
+    if sheet_index as usize >= wb_sheets.len() {
+        return Err(AppError::invalid_argument(format!("sheetIndex 越界：{sheet_index}")));
+    }
+    let rels = match read_entry(&mut zip, "xl/_rels/workbook.xml.rels", limits, &mut total_read)? {
+        Some(xml) => parse_workbook_rels(&xml, limits)?,
+        None => HashMap::new(),
+    };
+    let sheet = &wb_sheets[sheet_index as usize];
+    let mut frozen = FrozenPane::default();
+    let mut auto_filter_ref = None;
+    if let Some(rid) = &sheet.target {
+        if let Some(path) = rels.get(rid) {
+            if let Some(sheet_xml) = read_entry(&mut zip, path, limits, &mut total_read)? {
+                frozen = parse_frozen_pane(&sheet_xml, limits)?;
+                auto_filter_ref = parse_auto_filter(&sheet_xml, limits)?;
+            }
+        }
+    }
+    Ok(XlsxViewInfo {
+        sheet_index,
+        frozen,
+        auto_filter: auto_filter_ref.is_some(),
+        auto_filter_ref,
+    })
 }

@@ -23,6 +23,7 @@ mod commands_m3_pdf_annot;
 mod commands_v2;
 mod commands_v40_create;
 mod commands_v40_drafts;
+mod commands_v40_xlsx;
 mod commands_v40_html;
 mod desktop;
 mod m2_index;
@@ -233,6 +234,7 @@ pub fn run() {
             commands_v2::decode_text_document,
             commands_v2::get_memory_stats,
             commands_v40_create::document_create,
+        commands_v40_xlsx::xlsx_get_view,
         commands_v40_html::html_preview_prepare,
             commands_v40_drafts::draft_residue_cleanup,
             commands_m2_store::document_resolve,
