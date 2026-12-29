@@ -21,22 +21,41 @@ const FILE_ASSOC_KEY: &str = r"Software\Quire\Capabilities\FileAssociations";
 const REGISTERED_APPS_KEY: &str = r"Software\RegisteredApplications";
 const USER_CHOICE_ROOT: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts";
 
-/// 规范扩展名列表（与安装包声明的 7 个扩展名一致；`markdown` 是 `md` 的别名）。
-pub const KNOWN_EXTS: [&str; 7] = ["pdf", "docx", "pptx", "xlsx", "md", "markdown", "txt"];
+/// 代码组扩展名（不含 html / htm，二者单列在 [`KNOWN_EXTS`] 中）。
+pub const CODE_EXTS: [&str; 19] = [
+    "rs", "py", "ts", "tsx", "js", "jsx", "json", "yaml", "yml", "toml", "xml", "css", "sh", "sql",
+    "go", "java", "c", "cpp", "h",
+];
+
+/// 规范扩展名列表：安装包 `bundle.fileAssociations` 声明的全部扩展名，再加 `htm`。
+pub const KNOWN_EXTS: [&str; 31] = [
+    "pdf", "docx", "pptx", "xlsx", "md", "markdown", "txt", "epub", "csv", "tsv", "html", "htm",
+    "rs", "py", "ts", "tsx", "js", "jsx", "json", "yaml", "yml", "toml", "xml", "css", "sh", "sql",
+    "go", "java", "c", "cpp", "h",
+];
 
 /// 把扩展名规范成不带点的小写形式。
 pub fn normalize(ext: &str) -> String {
     ext.trim().trim_start_matches('.').to_ascii_lowercase()
 }
 
-/// 把一个类型展开成它包含的全部扩展名（Markdown 同时包含 `.md` 与 `.markdown`）。
+/// 把一个类型展开成它包含的全部扩展名。
+///
+/// 白名单之外的名字返回空列表（登记时直接忽略），因此不会把任意扩展名写进注册表。
+/// 组别名：`md/markdown`、`html/htm`、`csv/tsv`、`code`。
 pub fn expand_ext(ext: &str) -> Vec<String> {
     match normalize(ext).as_str() {
         "md" | "markdown" => vec!["md".into(), "markdown".into()],
-        other if !other.is_empty() => vec![other.to_string()],
+        "html" => vec!["html".into(), "htm".into()],
+        "csv" => vec!["csv".into(), "tsv".into()],
+        "code" => CODE_EXTS.iter().map(|s| (*s).to_string()).collect(),
+        other if KNOWN_EXTS.contains(&other) => vec![other.to_string()],
         _ => Vec::new(),
     }
 }
+
+/// 以普通扩展名形式罗列的组别名。
+pub const GROUP_ALIASES: [&str; 4] = ["md", "html", "csv", "code"];
 
 /// 当前 ProgId 是否属于 Quire。
 pub fn is_quire_prog_id(prog_id: &str) -> bool {
@@ -271,7 +290,11 @@ mod platform {
         let exe = std::env::current_exe().map_err(|e| format!("找不到 Quire 可执行文件：{e}"))?;
         let exe = exe.display().to_string();
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        register_in(&hkcu, exts, &exe)
+    }
 
+    /// 在给定的注册表根键下执行登记（测试用 HKCU 临时子键隔离，不碰真实关联）。
+    pub fn register_in(hkcu: &RegKey, exts: &[String], exe: &str) -> Result<(), String> {
         // 1. ProgId：右键「打开方式」和系统设置页都要认它
         let (prog, _) = hkcu
             .create_subkey(r"Software\Classes\Quire.Document")
@@ -289,8 +312,13 @@ mod platform {
             .map_err(win_err)?;
         cmd.set_value("", &format!("\"{exe}\" \"%1\"")).map_err(win_err)?;
 
-        // 2. 展开扩展名（Markdown → md + markdown），去重并排序
-        let mut target: Vec<String> = exts.iter().flat_map(|e| expand_ext(e)).collect();
+        // 2. 展开扩展名（Markdown → md + markdown；html → html + htm；csv → csv + tsv；
+        //    code → 代码组），白名单外的输入 expand_ext 返回空，直接忽略。
+        let mut target: Vec<String> = exts
+            .iter()
+            .flat_map(|e| expand_ext(e))
+            .filter(|e| KNOWN_EXTS.contains(&e.as_str()))
+            .collect();
         target.sort();
         target.dedup();
 
@@ -419,9 +447,145 @@ mod platform {
 
 pub use platform::{open_default_apps_settings, open_uri, register, status};
 
+/// 测试专用：在 HKCU 下的临时子键里执行登记，不触碰真实文件关联。
+#[cfg(all(test, windows))]
+pub(crate) fn register_in_test_root(root: &str, exts: &[String]) -> Result<(), String> {
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    let (root_key, _) = hkcu.create_subkey(root).map_err(|e| e.to_string())?;
+    platform::register_in(&root_key, exts, r"C:\Fake\Quire\quire.exe")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn known_exts_match_installer_declarations_plus_htm() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json");
+        let mut declared: Vec<String> = conf["bundle"]["fileAssociations"]
+            .as_array()
+            .expect("fileAssociations")
+            .iter()
+            .flat_map(|entry| entry["ext"].as_array().into_iter().flatten())
+            .filter_map(|v| v.as_str().map(|s| s.to_ascii_lowercase()))
+            .collect();
+        declared.sort();
+        declared.dedup();
+
+        let mut expected: Vec<String> = declared.clone();
+        expected.push("htm".into());
+        expected.sort();
+        expected.dedup();
+
+        let mut actual: Vec<String> = KNOWN_EXTS.iter().map(|s| s.to_string()).collect();
+        actual.sort();
+        actual.dedup();
+        assert_eq!(actual, expected);
+        assert_eq!(KNOWN_EXTS.len(), 31);
+
+        // 代码组：安装包里代码组的扩展名（含 html）= CODE_EXTS + html
+        let code_group = conf["bundle"]["fileAssociations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["name"] == "Source Code")
+            .expect("Source Code group");
+        let mut code_declared: Vec<String> = code_group["ext"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str().map(|s| s.to_string()))
+            .collect();
+        code_declared.sort();
+        let mut code_expected: Vec<String> = CODE_EXTS.iter().map(|s| s.to_string()).collect();
+        code_expected.push("html".into());
+        code_expected.sort();
+        assert_eq!(code_declared, code_expected);
+        assert!(!CODE_EXTS.contains(&"html"));
+        assert!(!CODE_EXTS.contains(&"htm"));
+    }
+
+    #[test]
+    fn expands_group_aliases_and_ignores_unknown() {
+        assert_eq!(expand_ext("html"), vec!["html", "htm"]);
+        assert_eq!(expand_ext(".HTM"), vec!["htm"]);
+        assert_eq!(expand_ext("csv"), vec!["csv", "tsv"]);
+        assert_eq!(expand_ext("code").len(), CODE_EXTS.len());
+        assert!(!expand_ext("code").iter().any(|e| e == "html" || e == "htm"));
+        assert!(expand_ext("exe").is_empty());
+        assert!(expand_ext("bat").is_empty());
+        assert!(expand_ext("../evil").is_empty());
+        for ext in KNOWN_EXTS {
+            assert!(!expand_ext(ext).is_empty(), "{ext} should expand");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn register_writes_whitelist_and_cleans_all_known_exts_in_isolated_key() {
+        use winreg::RegKey;
+        use winreg::enums::HKEY_CURRENT_USER;
+        let root = format!(r"Software\QuireTest\assoc-{}", std::process::id());
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let _ = hkcu.delete_subkey_all(&root);
+        // 预置另一个程序的值，确认清理不会误删
+        {
+            let (other, _) = hkcu
+                .create_subkey(format!(r"{root}\Software\Classes\.epub\OpenWithProgids"))
+                .unwrap();
+            other.set_value("Other.Reader", &"").unwrap();
+            let (other_txt, _) = hkcu
+                .create_subkey(format!(r"{root}\Software\Classes\.txt\OpenWithProgids"))
+                .unwrap();
+            other_txt.set_value("Notepad", &"").unwrap();
+        }
+
+        let first: Vec<String> = ["epub", "csv", "code", "exe"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        register_in_test_root(&root, &first).unwrap();
+        let fa = hkcu.open_subkey(format!(r"{root}\Software\Quire\Capabilities\FileAssociations")).unwrap();
+        let values: Vec<String> = fa.enum_values().map(|v| v.unwrap().0).collect();
+        assert!(values.contains(&".epub".to_string()));
+        assert!(values.contains(&".csv".to_string()));
+        assert!(values.contains(&".tsv".to_string()));
+        assert!(values.contains(&".rs".to_string()));
+        assert!(values.contains(&".h".to_string()));
+        assert!(!values.contains(&".html".to_string()));
+        assert!(!values.contains(&".exe".to_string()));
+        // 非白名单不写 OpenWithProgids
+        assert!(
+            hkcu.open_subkey(format!(r"{root}\Software\Classes\.exe\OpenWithProgids"))
+                .is_err()
+        );
+        let ow_epub = hkcu
+            .open_subkey(format!(r"{root}\Software\Classes\.epub\OpenWithProgids"))
+            .unwrap();
+        assert!(ow_epub.get_value::<String, _>(PROG_ID).is_ok());
+
+        // 第二次只选 pdf：之前写过的 epub/csv/code 应被清理，其他程序的值保留
+        register_in_test_root(&root, &["pdf".to_string()]).unwrap();
+        let fa = hkcu.open_subkey(format!(r"{root}\Software\Quire\Capabilities\FileAssociations")).unwrap();
+        let values: Vec<String> = fa.enum_values().map(|v| v.unwrap().0).collect();
+        assert_eq!(values, vec![".pdf".to_string()]);
+        let ow_epub = hkcu
+            .open_subkey(format!(r"{root}\Software\Classes\.epub\OpenWithProgids"))
+            .unwrap();
+        assert!(ow_epub.get_value::<String, _>(PROG_ID).is_err());
+        assert!(ow_epub.get_value::<String, _>("Other.Reader").is_ok());
+        let ow_rs = hkcu
+            .open_subkey(format!(r"{root}\Software\Classes\.rs\OpenWithProgids"))
+            .unwrap();
+        assert!(ow_rs.get_value::<String, _>(PROG_ID).is_err());
+        let ow_txt = hkcu
+            .open_subkey(format!(r"{root}\Software\Classes\.txt\OpenWithProgids"))
+            .unwrap();
+        assert!(ow_txt.get_value::<String, _>("Notepad").is_ok());
+
+        let _ = hkcu.delete_subkey_all(&root);
+    }
 
     #[test]
     fn normalizes_extensions() {
