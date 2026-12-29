@@ -105,7 +105,7 @@ export default function LibraryNav() {
     if (!isTauri) return;
     let alive = true;
     const load = () => {
-      ipcM3.libraryList(undefined, "lastOpened", 500).then((res) => {
+      ipcM3.libraryList(undefined, "lastOpened", 200).then((res) => {
         if (!alive) return;
         if (res.items.length > 0) {
           const opened = new Set(getWorkspace().tabs.map((t) => canonicalPath(t.path)));

@@ -45,7 +45,7 @@ export default function LibraryView() {
     if (!isTauri) return;
     let alive = true;
     const seq = ++listSeq.current;
-    ipcM3.libraryList(undefined, "lastOpened", 500).then((res) => {
+    ipcM3.libraryList(undefined, "lastOpened", 200).then((res) => {
       if (!alive || seq !== listSeq.current) return;
       if (res.items.length > 0) setBackendItems(res.items.map((it) => libraryItemFromBackend(it)));
       else setBackendItems(null);
@@ -61,7 +61,7 @@ export default function LibraryView() {
     const kindFilter = lib.category.startsWith("kind:") ? lib.category.slice(5) : null;
     const filter = buildM3Filter(m3, lib.query.trim() || undefined, kindFilter ? [kindFilter] : undefined);
     const sort = lib.sort === "name" || lib.sort === "kind" ? "title" : "lastOpened";
-    ipcM3.libraryList(filter, sort, 500)
+    ipcM3.libraryList(filter, sort, 200)
       .then((res) => {
         if (!alive || seq !== listSeq.current) return;
         setBackendItems(res.items.map((it) => libraryItemFromBackend(it)));
