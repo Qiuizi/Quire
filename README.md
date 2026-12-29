@@ -6,7 +6,9 @@
 
 Windows 上的本地文档阅读与轻量编辑工具：PDF、Word、PPT、Excel、Markdown、纯文本、EPUB、CSV/TSV、代码文件……一个窗口打开。
 
-![Quire 0.2.0 首页（真实 Windows 构建）](design/preview-0.2.0-home.png)
+![Quire 0.3.0 书库（真实 Windows 构建）](design/preview-0.3.0-library.png)
+
+![Quire 0.3.0 PDF 阅读与分屏伴读笔记（真实 Windows 构建）](design/preview-0.3.0-reading.png)
 
 </div>
 
