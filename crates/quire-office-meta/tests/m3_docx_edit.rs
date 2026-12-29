@@ -6,7 +6,7 @@ use std::path::Path;
 
 use quire_core::ErrorCode;
 use quire_office_meta::docx::extract_docx;
-use quire_office_meta::docx_edit::package::validate_package;
+use quire_office_meta::docx_edit::package::{build_package, validate_package};
 use quire_office_meta::docx_edit::{
     parse_blocks, text_hash, DocxEditStore, DocxPatch, DocxSaveResult,
 };
@@ -651,9 +651,127 @@ fn patch_json_contract_and_validation_package_rejects_tamper() {
         &changed,
         &styles,
         &limits,
+        &quire_office_meta::docx_edit::package::AllowedChanges::document_only(),
     )
     .unwrap_err();
     assert_eq!(code_of(&err), "DOCX_VALIDATION_FAILED");
     let _: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let _: ErrorCode = err.code();
+}
+#[test]
+fn v040_b4_allowed_change_set_controls_passthrough_and_additions() {
+    use quire_office_meta::docx_edit::package::{
+        build_package_with, AllowedChanges, PackageParts, PART_RELS,
+    };
+    let limits = OfficeLimits::default();
+    let doc_xml = sample_document_xml();
+    let orig = make_docx(&doc_xml, false);
+    let styles = quire_office_meta::docx_edit::parse_styles(styles_xml().as_bytes(), &limits).unwrap();
+    let blocks = parse_blocks(doc_xml.as_bytes(), &styles, &limits).unwrap();
+    let changed: std::collections::BTreeSet<u32> = Default::default();
+
+    // 原样输出（仅 document 允许改动）：通过。
+    let same = build_package(&orig, doc_xml.as_bytes(), &limits).unwrap();
+    validate_package(
+        &orig, &same, doc_xml.as_bytes(), &blocks, &blocks, &changed, &styles, &limits,
+        &AllowedChanges::document_only(),
+    )
+    .unwrap();
+
+    // 篡改 header（不在允许集合）→ 失败；把 header 加入允许集合 → 通过。
+    let mut entries = base_entries(&doc_xml, false);
+    for e in entries.iter_mut() {
+        if e.0 == "word/header1.xml" {
+            e.1 = b"<w:hdr/>".to_vec();
+        }
+    }
+    let tampered = build_zip(&entries, false);
+    let err = validate_package(
+        &orig, &tampered, doc_xml.as_bytes(), &blocks, &blocks, &changed, &styles, &limits,
+        &AllowedChanges::document_only(),
+    )
+    .unwrap_err();
+    assert_eq!(code_of(&err), "DOCX_VALIDATION_FAILED");
+    let mut allow_header = AllowedChanges::document_only();
+    allow_header.allow("word/header1.xml");
+    validate_package(
+        &orig, &tampered, doc_xml.as_bytes(), &blocks, &blocks, &changed, &styles, &limits,
+        &allow_header,
+    )
+    .unwrap();
+
+    // 条目顺序变化：即使允许改动的条目也不能重排。
+    let mut swapped = base_entries(&doc_xml, false);
+    let idx_doc = swapped.iter().position(|e| e.0 == "word/document.xml").unwrap();
+    let idx_styles = swapped.iter().position(|e| e.0 == "word/styles.xml").unwrap();
+    swapped.swap(idx_doc, idx_styles);
+    let swapped_out = build_zip(&swapped, false);
+    let err = validate_package(
+        &orig, &swapped_out, doc_xml.as_bytes(), &blocks, &blocks, &changed, &styles, &limits,
+        &AllowedChanges::document_only(),
+    )
+    .unwrap_err();
+    assert_eq!(code_of(&err), "DOCX_VALIDATION_FAILED");
+
+    // 未允许的新增部件（追加在末尾）→ 失败；allow_new 后 → 通过；声明了却没写入 → 失败。
+    let numbering = br#"<?xml version="1.0" encoding="UTF-8"?><w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>"#;
+    let parts = PackageParts {
+        document_xml: doc_xml.as_bytes(),
+        replacements: vec![],
+        additions: vec![("word/newpart.xml", numbering.to_vec())],
+    };
+    let with_numbering = build_package_with(&orig, &parts, &limits).unwrap();
+    let err = validate_package(
+        &orig, &with_numbering, doc_xml.as_bytes(), &blocks, &blocks, &changed, &styles, &limits,
+        &AllowedChanges::document_only(),
+    )
+    .unwrap_err();
+    assert_eq!(code_of(&err), "DOCX_VALIDATION_FAILED");
+    let mut allow_new = AllowedChanges::document_only();
+    allow_new.allow_new("word/newpart.xml");
+    validate_package(
+        &orig, &with_numbering, doc_xml.as_bytes(), &blocks, &blocks, &changed, &styles, &limits,
+        &allow_new,
+    )
+    .unwrap();
+    let err = validate_package(
+        &orig, &same, doc_xml.as_bytes(), &blocks, &blocks, &changed, &styles, &limits,
+        &allow_new,
+    )
+    .unwrap_err();
+    assert_eq!(code_of(&err), "DOCX_VALIDATION_FAILED");
+
+    // 已有部件替换：rels 未允许时失败，允许后通过；被允许的 rels 也必须是良构 XML。
+    let new_rels = format!("{}\n", String::from_utf8(rels_xml().as_bytes().to_vec()).unwrap());
+    let parts_rels = PackageParts {
+        document_xml: doc_xml.as_bytes(),
+        replacements: vec![(PART_RELS, new_rels.clone().into_bytes())],
+        additions: vec![],
+    };
+    let with_rels = build_package_with(&orig, &parts_rels, &limits).unwrap();
+    let err = validate_package(
+        &orig, &with_rels, doc_xml.as_bytes(), &blocks, &blocks, &changed, &styles, &limits,
+        &AllowedChanges::document_only(),
+    )
+    .unwrap_err();
+    assert_eq!(code_of(&err), "DOCX_VALIDATION_FAILED");
+    let mut allow_rels = AllowedChanges::document_only();
+    allow_rels.allow(PART_RELS);
+    validate_package(
+        &orig, &with_rels, doc_xml.as_bytes(), &blocks, &blocks, &changed, &styles, &limits,
+        &allow_rels,
+    )
+    .unwrap();
+    let parts_bad_rels = PackageParts {
+        document_xml: doc_xml.as_bytes(),
+        replacements: vec![(PART_RELS, b"<Relationships><broken>".to_vec())],
+        additions: vec![],
+    };
+    let bad_rels = build_package_with(&orig, &parts_bad_rels, &limits).unwrap();
+    let err = validate_package(
+        &orig, &bad_rels, doc_xml.as_bytes(), &blocks, &blocks, &changed, &styles, &limits,
+        &allow_rels,
+    )
+    .unwrap_err();
+    assert_eq!(code_of(&err), "DOCX_VALIDATION_FAILED");
 }

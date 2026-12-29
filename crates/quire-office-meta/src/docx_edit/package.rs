@@ -17,10 +17,83 @@ fn map_zip_err(e: impl std::fmt::Display) -> AppError {
     AppError::docx_validation_failed(format!("DOCX 包处理失败：{e}"))
 }
 
+pub const PART_DOCUMENT: &str = "word/document.xml";
+pub const PART_RELS: &str = "word/_rels/document.xml.rels";
+pub const PART_NUMBERING: &str = "word/numbering.xml";
+pub const PART_CONTENT_TYPES: &str = "[Content_Types].xml";
+
+/// 本次保存允许改动的部件集合（v0.4.0 B4）。
+///
+/// 不在集合内的条目必须数量、顺序、压缩字节逐字节一致；
+/// `added` 只允许出现在 zip 末尾（新建部件）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AllowedChanges {
+    parts: BTreeSet<String>,
+    added: BTreeSet<String>,
+}
+
+impl AllowedChanges {
+    /// 默认：只有 `word/document.xml`。
+    pub fn document_only() -> Self {
+        let mut a = Self::default();
+        a.parts.insert(PART_DOCUMENT.to_string());
+        a
+    }
+
+    /// 允许修改一个已有部件。
+    pub fn allow(&mut self, name: &str) -> &mut Self {
+        self.parts.insert(name.to_string());
+        self
+    }
+
+    /// 允许在 zip 末尾新建一个部件。
+    pub fn allow_new(&mut self, name: &str) -> &mut Self {
+        self.added.insert(name.to_string());
+        self
+    }
+
+    pub fn contains(&self, name: &str) -> bool {
+        self.parts.contains(name) || self.added.contains(name)
+    }
+
+    pub fn is_added(&self, name: &str) -> bool {
+        self.added.contains(name)
+    }
+
+    pub fn added_parts(&self) -> &BTreeSet<String> {
+        &self.added
+    }
+
+    pub fn parts(&self) -> &BTreeSet<String> {
+        &self.parts
+    }
+}
+
+/// 待写入包的替换部件（已有部件改内容）与新建部件（追加在末尾）。
+#[derive(Default)]
+pub struct PackageParts<'a> {
+    pub document_xml: &'a [u8],
+    pub replacements: Vec<(&'a str, Vec<u8>)>,
+    pub additions: Vec<(&'a str, Vec<u8>)>,
+}
+
 /// 只重新生成 word/document.xml；其余条目按原始压缩字节与顺序 raw_copy_file 透传。
 pub fn build_package(
     original_bytes: &[u8],
     new_document_xml: &[u8],
+    limits: &OfficeLimits,
+) -> Result<Vec<u8>, AppError> {
+    let parts = PackageParts {
+        document_xml: new_document_xml,
+        ..Default::default()
+    };
+    build_package_with(original_bytes, &parts, limits)
+}
+
+/// 按允许改动集合重写包：已有条目保持原始顺序；被替换的部件按原压缩方式重写；新建部件追加在末尾。
+pub fn build_package_with(
+    original_bytes: &[u8],
+    parts: &PackageParts<'_>,
     limits: &OfficeLimits,
 ) -> Result<Vec<u8>, AppError> {
     let mut archive = open_zip(original_bytes, limits)?;
@@ -30,23 +103,37 @@ pub fn build_package(
     for i in 0..len {
         let file = archive.by_index_raw(i).map_err(map_zip_err)?;
         let name = file.name().to_string();
-        if name == "word/document.xml" {
-            found_doc = true;
+        let replacement: Option<&[u8]> = if name == PART_DOCUMENT {
+            Some(parts.document_xml)
+        } else {
+            parts
+                .replacements
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, data)| data.as_slice())
+        };
+        if let Some(data) = replacement {
+            if name == PART_DOCUMENT {
+                found_doc = true;
+            }
             let opts = SimpleFileOptions::default().compression_method(file.compression());
             let opts = match file.last_modified() {
                 Some(t) => opts.last_modified_time(t),
                 None => opts,
             };
-            writer
-                .start_file("word/document.xml", opts)
-                .map_err(map_zip_err)?;
-            writer.write_all(new_document_xml).map_err(map_zip_err)?;
+            writer.start_file(name.as_str(), opts).map_err(map_zip_err)?;
+            writer.write_all(data).map_err(map_zip_err)?;
         } else {
             writer.raw_copy_file(file).map_err(map_zip_err)?;
         }
     }
     if !found_doc {
         return Err(AppError::parse_failed("DOCX 缺少 word/document.xml"));
+    }
+    for (name, data) in &parts.additions {
+        let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        writer.start_file(*name, opts).map_err(map_zip_err)?;
+        writer.write_all(data).map_err(map_zip_err)?;
     }
     let cursor = writer.finish().map_err(map_zip_err)?;
     Ok(cursor.into_inner())
@@ -219,19 +306,35 @@ pub fn validate_package(
     changed_indices: &BTreeSet<u32>,
     styles: &StyleSet,
     limits: &OfficeLimits,
+    allowed: &AllowedChanges,
 ) -> Result<(), AppError> {
-        // 1) zip 完整性 + 未改条目压缩字节逐字节一致（含顺序）。
+    // 1) zip 完整性：已有条目数量与顺序不变；不在允许改动集合内的条目压缩字节逐字节一致；
+    //    新增部件只允许出现在 zip 末尾且必须已登记在 allowed.added。
     let orig_raw = raw_entries(original_bytes, limits)?;
     let out_raw = raw_entries(output_bytes, limits)?;
-    if orig_raw.len() != out_raw.len() {
-        return Err(fail_msg("输出 zip 条目数与原包不一致"));
+    if out_raw.len() < orig_raw.len() {
+        return Err(fail_msg("输出 zip 条目数少于原包"));
     }
     for ((on, ob), (nn, nb)) in orig_raw.iter().zip(out_raw.iter()) {
         if on != nn {
             return Err(fail_msg(format!("zip 条目顺序发生变化：{on} -> {nn}")));
         }
-        if on != "word/document.xml" && ob != nb {
-            return Err(fail_msg(format!("未改条目 {on} 的压缩字节未逐字节透传")));
+        if !allowed.contains(on) && ob != nb {
+            return Err(fail_msg(format!("未允许改动的条目 {on} 压缩字节未逐字节透传")));
+        }
+    }
+    let mut seen_added: BTreeSet<String> = BTreeSet::new();
+    for (nn, _) in out_raw.iter().skip(orig_raw.len()) {
+        if !allowed.is_added(nn) {
+            return Err(fail_msg(format!("出现未允许新增的部件：{nn}")));
+        }
+        if !seen_added.insert(nn.clone()) {
+            return Err(fail_msg(format!("新增部件重复：{nn}")));
+        }
+    }
+    for expected in allowed.added_parts() {
+        if !seen_added.contains(expected) {
+            return Err(fail_msg(format!("缺少应新建的部件：{expected}")));
         }
     }
     let out_entries = read_all_entries(output_bytes, limits)?;
@@ -239,12 +342,20 @@ pub fn validate_package(
     let mut has_ct = false;
     let mut has_rels = false;
     let mut rels_xml: Option<Vec<u8>> = None;
+    let mut ct_xml: Option<Vec<u8>> = None;
+    let mut numbering_xml: Option<Vec<u8>> = None;
     for (name, data) in &out_entries {
         match name.as_str() {
-            "[Content_Types].xml" => has_ct = true,
+            "[Content_Types].xml" => {
+                has_ct = true;
+                ct_xml = Some(data.clone());
+            }
             "word/_rels/document.xml.rels" => {
                 has_rels = true;
                 rels_xml = Some(data.clone());
+            }
+            "word/numbering.xml" => {
+                numbering_xml = Some(data.clone());
             }
             "word/document.xml" => {
                 doc_found = true;
@@ -264,10 +375,20 @@ pub fn validate_package(
     if !has_rels {
         return Err(fail_msg("输出缺少 word/_rels/document.xml.rels"));
     }
-    // 2) XML 良构。
+    // 1b) 允许改动的 XML 部件也必须良构。
     validate_xml_well_formed(new_document_xml, limits)?;
     let rels_bytes = rels_xml.unwrap();
     validate_xml_well_formed(&rels_bytes, limits)?;
+    if allowed.contains("[Content_Types].xml") {
+        if let Some(ct) = &ct_xml {
+            validate_xml_well_formed(ct, limits)?;
+        }
+    }
+    if let Some(num) = &numbering_xml {
+        if allowed.contains("word/numbering.xml") {
+            validate_xml_well_formed(num, limits)?;
+        }
+    }
     // 3) 关系校验。
     validate_relationships(new_document_xml, &rels_bytes, limits)?;
     // 4) 回读：全部段落 == 会话预期；未改段落 == 原文。

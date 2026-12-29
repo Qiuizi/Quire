@@ -465,6 +465,7 @@ impl DocxEditStore {
             &changed,
             &session.styles,
             limits,
+            &super::package::AllowedChanges::document_only(),
         )?;
         Ok((tmp, bytes))
     }
