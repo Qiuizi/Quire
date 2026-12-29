@@ -268,7 +268,7 @@ mod tests {
             .open("doc", &path, &bytes, &OfficeLimits::default())
             .unwrap();
         let mut inner = store.lock();
-        let session = inner.sessions.get(&session_dto.session_id).unwrap();
+        let session = inner.sessions.get_mut(&session_dto.session_id).unwrap();
         let target_dir = dir.path().join("out");
         std::fs::create_dir_all(&target_dir).unwrap();
         let err = write_validated_temp_impl(session, &target_dir, &OfficeLimits::default(), |p| {
