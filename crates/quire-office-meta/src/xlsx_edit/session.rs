@@ -75,6 +75,14 @@ pub struct Session {
     pub modified: BTreeMap<CellKey, ExpectedCell>,
     pub modified_order: Vec<CellKey>,
     pub baseline_samples: Vec<BaselineSample>,
+    pub source_bytes: Vec<u8>,
+    pub formula_count: u32,
+    pub session_revision: u64,
+    pub recalc_status: String,
+    pub full_calc_on_load: bool,
+    pub recalc_cells: BTreeMap<CellKey, crate::xlsx_edit::recalc::StoredRecalcCell>,
+    pub recalc_issues: Vec<crate::xlsx_edit::recalc::XlsxFormulaIssue>,
+    pub last_recalc: Option<crate::xlsx_edit::recalc::XlsxRecalcSummary>,
 }
 
 impl Session {
@@ -87,6 +95,9 @@ impl Session {
             overwrite_recommended: self.overwrite_recommended,
             editable: self.editable,
             read_only_reason: self.read_only_reason.clone(),
+            formula_count: self.formula_count,
+            recalc_status: self.recalc_status.clone(),
+            full_calc_on_load: self.full_calc_on_load,
         }
     }
 
@@ -213,6 +224,9 @@ impl XlsxEditStore {
                 }
             }
         }
+        let formula_count = crate::xlsx_edit::recalc::count_formulas(bytes);
+        let full_calc_on_load = crate::xlsx_edit::recalc::full_calc_on_load(bytes);
+        let recalc_status = if formula_count > 0 { "idle".to_string() } else { "notNeeded".to_string() };
         inner.seq += 1;
         let seq = inner.seq;
         let id = format!("xlsx-{}-{}", std::process::id(), seq);
@@ -233,6 +247,14 @@ impl XlsxEditStore {
             modified: BTreeMap::new(),
             modified_order: Vec::new(),
             baseline_samples,
+            source_bytes: bytes.to_vec(),
+            formula_count,
+            session_revision: 0,
+            recalc_status,
+            full_calc_on_load,
+            recalc_cells: BTreeMap::new(),
+            recalc_issues: Vec::new(),
+            last_recalc: None,
         };
         let dto = session.dto();
         inner.sessions.insert(id, session);

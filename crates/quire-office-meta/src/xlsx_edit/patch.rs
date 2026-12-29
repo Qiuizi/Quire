@@ -128,6 +128,7 @@ pub fn apply_patches(
 
     if !parsed.is_empty() {
         session.dirty = true;
+        session.session_revision += 1;
         for p in &parsed {
             let key = CellKey {
                 sheet_index: p.sheet_index,
@@ -155,8 +156,12 @@ pub fn apply_patches(
         )?);
     }
 
-    Ok(XlsxPatchResult {
+    let mut result = XlsxPatchResult {
         applied: parsed.len() as u32,
         changed,
-    })
+        recalc: None,
+    };
+    drop(inner);
+    crate::xlsx_edit::recalc::auto_recalc_after_patch(store, session_id, &mut result);
+    Ok(result)
 }

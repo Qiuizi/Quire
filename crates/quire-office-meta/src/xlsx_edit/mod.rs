@@ -6,6 +6,8 @@
 //! - 不实现样式修改、增删行列、工作表增删改名。
 
 pub mod patch;
+pub(crate) mod function_names;
+pub mod recalc;
 pub mod read;
 pub mod save;
 pub mod scan;
@@ -16,6 +18,7 @@ use serde::{Deserialize, Serialize};
 
 pub use patch::apply_patches;
 pub use read::{build_cell, build_window, cell_get, parse_address};
+pub use recalc::{XlsxFormulaIssue, XlsxFunctionInfo, XlsxRecalcCell, XlsxRecalcErrors, XlsxRecalcResult, XlsxRecalcSummary};
 pub use scan::scan_warnings;
 pub use save::{overwrite, save_as};
 pub use session::{Session, XlsxEditStore};
@@ -42,6 +45,9 @@ pub struct XlsxEditSession {
     pub overwrite_recommended: bool,
     pub editable: bool,
     pub read_only_reason: Option<String>,
+    pub formula_count: u32,
+    pub recalc_status: String,
+    pub full_calc_on_load: bool,
 }
 
 /// 单元格只读样式元数据。
@@ -66,6 +72,10 @@ pub struct XlsxCell {
     pub display: String,
     pub formula: Option<String>,
     pub style: Option<XlsxCellStyle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recalc_state: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsupported: Option<bool>,
 }
 
 /// 窗口读取响应（rowStart / colStart 0 基）。
@@ -136,6 +146,7 @@ impl XlsxPatch {
 pub struct XlsxPatchResult {
     pub applied: u32,
     pub changed: Vec<XlsxCell>,
+    pub recalc: Option<XlsxRecalcResult>,
 }
 
 /// `xlsx_save_as` / `xlsx_overwrite` 响应。

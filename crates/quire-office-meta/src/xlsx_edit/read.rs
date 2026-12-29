@@ -232,7 +232,20 @@ pub fn build_cell(
         display,
         formula,
         style,
+        recalc_state: None,
+        unsupported: None,
     })
+}
+
+fn apply_recalc_overlay(session: &crate::xlsx_edit::session::Session, cell: &mut XlsxCell, sheet_index: u32, row: u32, col: u32) {
+    let key = crate::xlsx_edit::session::CellKey { sheet_index, row, col };
+    if let Some(stored) = session.recalc_cells.get(&key) {
+        cell.value_type = stored.cell.value_type.clone();
+        cell.value = stored.cell.value.clone();
+        cell.display = stored.cell.display.clone();
+        cell.recalc_state = Some(stored.recalc_state.clone());
+        cell.unsupported = Some(stored.cell.unsupported);
+    }
 }
 
 /// 读取窗口（rowStart / colStart 0 基；窗口单元格数上限 20000）。
@@ -276,7 +289,9 @@ pub fn build_window(
     for r in row_start..row_end {
         let mut row_cells = Vec::with_capacity(col_count as usize);
         for c in col_start..col_end {
-            row_cells.push(build_cell(book, sheet_index, r, c)?);
+            let mut cell = build_cell(book, sheet_index, r, c)?;
+            apply_recalc_overlay(session, &mut cell, sheet_index, r, c);
+            row_cells.push(cell);
         }
         cells.push(row_cells);
     }
@@ -303,7 +318,9 @@ pub fn cell_get(
             "工作表索引越界：{sheet_index}"
         )));
     }
-    build_cell(&session.book, sheet_index, row, col)
+    let mut cell = build_cell(&session.book, sheet_index, row, col)?;
+    apply_recalc_overlay(session, &mut cell, sheet_index, row, col);
+    Ok(cell)
 }
 
 /// 由 `ExpectedCell` 生成与 `XlsxCell.formula` 同规则的展示/校验文本。
