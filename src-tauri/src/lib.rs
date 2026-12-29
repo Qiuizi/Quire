@@ -278,6 +278,7 @@ pub fn run() {
             commands_m3_docx_edit::docx_edit_open,
             commands_m3_docx_edit::docx_read_blocks,
             commands_m3_docx_edit::docx_apply_patches,
+        commands_m3_docx_edit::docx_list_bookmarks,
             commands_m3_docx_edit::docx_save_as,
             commands_m3_docx_edit::docx_overwrite,
             commands_m3_docx_edit::docx_edit_close,

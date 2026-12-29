@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use quire_core::AppError;
 use quire_office_meta::docx_edit::{
-    DocxBlock, DocxDraft, DocxEditStore, DocxPatch, DocxPatchResult, DocxSaveResult,
+    DocxBlock, DocxBookmark, DocxDraft, DocxEditStore, DocxPatch, DocxPatchResult, DocxSaveResult,
     DocxSessionInfo,
 };
 use quire_office_meta::OfficeLimits;
@@ -85,6 +85,12 @@ pub async fn docx_read_blocks_impl(
     .await
 }
 
+pub async fn docx_list_bookmarks_impl(
+    store: Arc<DocxEditStore>,
+    session_id: String,
+) -> Result<Vec<DocxBookmark>, AppError> {
+    blocking(move || store.list_bookmarks(&session_id)).await
+}
 pub async fn docx_apply_patches_impl(
     store: Arc<DocxEditStore>,
     session_id: String,
@@ -197,6 +203,13 @@ pub async fn docx_read_blocks(
     Ok(DocxReadBlocksResponse { start, blocks })
 }
 
+#[tauri::command]
+pub async fn docx_list_bookmarks(
+    docx: State<'_, DocxEditState>,
+    session_id: String,
+) -> Result<Vec<DocxBookmark>, AppError> {
+    docx_list_bookmarks_impl(docx.store(), session_id).await
+}
 #[tauri::command]
 pub async fn docx_apply_patches(
     docx: State<'_, DocxEditState>,
