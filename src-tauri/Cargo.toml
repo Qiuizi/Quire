@@ -20,6 +20,7 @@ pdfium = []
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+zip = { version = "8", default-features = false, features = ["deflate"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "=2.5.5"
@@ -35,7 +36,6 @@ tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "sync", "m
 notify = "6"
 
 [dev-dependencies]
-zip = { version = "8", default-features = false, features = ["deflate"] }
 umya-spreadsheet = "=3.1.1"
 
 [target.'cfg(windows)'.dependencies]
