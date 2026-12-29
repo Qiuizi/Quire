@@ -72,6 +72,14 @@ pub enum AssetRoute {
     },
     /// 书库封面临时路由：`/epub/key/{docKey}/cover`（供 library_preview 无 docId/rev 时使用）。
     EpubKeyCover { doc_key: String },
+    /// HTML 安全预览：`/html/{docId}/{rev}/preview`（v0.4.0 B2）。
+    HtmlPreview { doc_id: u64, rev: u32 },
+    /// HTML 相对资源：`/html/{docId}/{rev}/res/{rel}`（限定在 HTML 所在目录及子目录内）。
+    HtmlRes {
+        doc_id: u64,
+        rev: u32,
+        rel_path: String,
+    },
 }
 
 /// 协议层的请求快照（与 Tauri / http crate 解耦，方便单测）。
@@ -409,10 +417,111 @@ fn parse_epub_asset_path(path: &str) -> Result<Option<AssetRoute>, AppError> {
     }
 }
 
+/* ------------------------------ HTML 预览路由（B2） ------------------------------ */
+
+fn html_denied(message: impl Into<String>) -> AppError {
+    AppError::epub_resource_denied(format!("HTML_RESOURCE_DENIED: {}", message.into()))
+}
+
+fn html_request_like(path: &str) -> bool {
+    let raw = path.trim_start_matches('/');
+    let first = raw.split('/').next().unwrap_or("");
+    first.eq_ignore_ascii_case("html") || first.to_ascii_lowercase().starts_with("html%2f")
+}
+
+fn validate_html_rel_text(decoded: &str) -> Result<String, AppError> {
+    if decoded.is_empty()
+        || decoded.starts_with('/')
+        || decoded.starts_with('\\')
+        || decoded.contains('\\')
+        || decoded.contains(':')
+        || decoded.contains("..")
+        || decoded.chars().any(|c| c.is_control() || c == '\0')
+    {
+        return Err(html_denied("资源路径越界或非法"));
+    }
+    if decoded.split('/').any(|seg| seg.is_empty() || seg == ".") {
+        return Err(html_denied("资源路径段非法"));
+    }
+    Ok(decoded.to_string())
+}
+
+fn parse_html_route_normal(raw: &str) -> Result<AssetRoute, AppError> {
+    let segs: Vec<&str> = raw.split('/').collect();
+    match segs.as_slice() {
+        ["html", doc, rev, "preview"] => {
+            let doc_id = parse_digits_u64(doc).ok_or_else(|| html_denied("docId 非法"))?;
+            let rev = parse_digits_u32(rev).ok_or_else(|| html_denied("rev 非法"))?;
+            Ok(AssetRoute::HtmlPreview { doc_id, rev })
+        }
+        ["html", doc, rev, "res", rest @ ..] => {
+            if rest.is_empty() {
+                return Err(html_denied("资源路径为空"));
+            }
+            let doc_id = parse_digits_u64(doc).ok_or_else(|| html_denied("docId 非法"))?;
+            let rev = parse_digits_u32(rev).ok_or_else(|| html_denied("rev 非法"))?;
+            let joined = rest.join("/");
+            let decoded = percent_decode_strict(&joined)
+                .ok_or_else(|| html_denied("资源路径百分号编码非法"))?;
+            let rel_path = validate_html_rel_text(&decoded)?;
+            Ok(AssetRoute::HtmlRes {
+                doc_id,
+                rev,
+                rel_path,
+            })
+        }
+        _ => Err(html_denied("无法识别的 HTML 资源路径")),
+    }
+}
+
+fn parse_html_route_decoded(decoded_path: &str) -> Result<AssetRoute, AppError> {
+    let trimmed = decoded_path.trim_start_matches('/');
+    let segs: Vec<&str> = trimmed.split('/').collect();
+    match segs.as_slice() {
+        ["html", doc, rev, "preview"] => {
+            let doc_id = parse_digits_u64(doc).ok_or_else(|| html_denied("docId 非法"))?;
+            let rev = parse_digits_u32(rev).ok_or_else(|| html_denied("rev 非法"))?;
+            Ok(AssetRoute::HtmlPreview { doc_id, rev })
+        }
+        ["html", doc, rev, "res", rest @ ..] => {
+            if rest.is_empty() {
+                return Err(html_denied("资源路径为空"));
+            }
+            let doc_id = parse_digits_u64(doc).ok_or_else(|| html_denied("docId 非法"))?;
+            let rev = parse_digits_u32(rev).ok_or_else(|| html_denied("rev 非法"))?;
+            let rel_path = validate_html_rel_text(&rest.join("/"))?;
+            Ok(AssetRoute::HtmlRes {
+                doc_id,
+                rev,
+                rel_path,
+            })
+        }
+        _ => Err(html_denied("无法识别的 HTML 资源路径")),
+    }
+}
+
+fn parse_html_asset_path(path: &str) -> Result<Option<AssetRoute>, AppError> {
+    if !html_request_like(path) {
+        return Ok(None);
+    }
+    let raw = path.trim_start_matches('/');
+    let first = raw.split('/').next().unwrap_or("");
+    if first.eq_ignore_ascii_case("html") && raw.contains('/') {
+        parse_html_route_normal(raw).map(Some)
+    } else {
+        let decoded = percent_decode_strict(raw)
+            .ok_or_else(|| html_denied("非法百分号编码"))?;
+        parse_html_route_decoded(&decoded).map(Some)
+    }
+}
+
 /// 解析逻辑路径 + 查询串。路径只接受纯数字的 docId / rev / page / col / row，
 /// 任何非数字、`..` 或文件路径一律返回 `INVALID_ARGUMENT`（HTTP 400）。
 /// EPUB 资源路径先独立分流：越界/非法一律 `EPUB_RESOURCE_DENIED`（HTTP 403）。
 pub fn parse_asset_path(path: &str, query: Option<&str>) -> Result<AssetRoute, AppError> {
+    if let Some(route) = parse_html_asset_path(path)? {
+        return Ok(route);
+    }
     if let Some(route) = parse_epub_asset_path(path)? {
         return Ok(route);
     }
@@ -783,6 +892,128 @@ fn handle_epub_cover_by_key(
     Ok(with_epub_security(resp))
 }
 
+fn html_resource_content_type(rel: &str) -> &'static str {
+    let ext = rel.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "svg" => "image/svg+xml",
+        "ico" => "image/x-icon",
+        "avif" => "image/avif",
+        "css" => "text/css; charset=utf-8",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "eot" => "application/vnd.ms-fontobject",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" | "oga" => "audio/ogg",
+        "ogv" => "video/ogg",
+        "mp4" | "m4a" => "video/mp4",
+        "aac" => "audio/aac",
+        "flac" => "audio/flac",
+        "webm" => "video/webm",
+        "mov" => "video/quicktime",
+        _ => "application/octet-stream",
+    }
+}
+
+fn is_allowed_html_resource(rel: &str) -> bool {
+    let ext = rel.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    matches!(
+        ext.as_str(),
+        "png" | "jpg"
+            | "jpeg"
+            | "gif"
+            | "webp"
+            | "bmp"
+            | "svg"
+            | "ico"
+            | "avif"
+            | "css"
+            | "woff"
+            | "woff2"
+            | "ttf"
+            | "otf"
+            | "eot"
+            | "mp3"
+            | "mp4"
+            | "wav"
+            | "ogg"
+            | "oga"
+            | "ogv"
+            | "webm"
+            | "m4a"
+            | "aac"
+            | "flac"
+            | "mov"
+    )
+}
+
+fn handle_html_preview(ctx: &AppCtx, doc_id: u64, rev: u32) -> Result<AssetResponse, AppError> {
+    let snap = ctx.snapshot(doc_id, rev)?;
+    if snap.kind != quire_core::DocumentKind::Html {
+        return Err(html_denied("该文档不是 HTML"));
+    }
+    let decoded = quire_core::decode_text(&snap.bytes);
+    let limits = OfficeLimits::default();
+    let sanitized = quire_office_meta::html_preview::sanitize_html_document(
+        &decoded.text, &limits, doc_id, rev,
+    )?;
+    let body = sanitized.html.into_bytes();
+    let resp = AssetResponse::new(200)
+        .header("Content-Type", "text/html; charset=utf-8")
+        .header("Cache-Control", "no-store")
+        .header("Content-Length", body.len().to_string())
+        .body(body);
+    Ok(with_epub_security(resp))
+}
+
+fn handle_html_resource(
+    ctx: &AppCtx,
+    doc_id: u64,
+    rev: u32,
+    rel_path: &str,
+) -> Result<AssetResponse, AppError> {
+    let snap = ctx.snapshot(doc_id, rev)?;
+    if snap.kind != quire_core::DocumentKind::Html {
+        return Err(html_denied("该文档不是 HTML"));
+    }
+    if !is_allowed_html_resource(rel_path) {
+        return Err(html_denied("不允许的 HTML 资源类型"));
+    }
+    let base_dir = snap
+        .key
+        .canonical_path
+        .parent()
+        .ok_or_else(|| html_denied("HTML 路径没有父目录"))?
+        .to_path_buf();
+    let canon_base = std::fs::canonicalize(&base_dir).map_err(|_| html_denied("HTML 目录不可访问"))?;
+    let mut candidate = base_dir.clone();
+    for seg in rel_path.split('/') {
+        candidate.push(seg);
+    }
+    let canon_file = std::fs::canonicalize(&candidate).map_err(|_| html_denied("资源不存在"))?;
+    if !canon_file.starts_with(&canon_base) {
+        return Err(html_denied("资源越界"));
+    }
+    let meta = std::fs::metadata(&canon_file).map_err(|_| html_denied("资源不存在"))?;
+    if !meta.is_file() {
+        return Err(html_denied("资源不是文件"));
+    }
+    let bytes = std::fs::read(&canon_file).map_err(|_| html_denied("资源读取失败"))?;
+    let resp = AssetResponse::new(200)
+        .header("Content-Type", html_resource_content_type(rel_path))
+        .header("Cache-Control", "private, max-age=300")
+        .header("Content-Length", bytes.len().to_string())
+        .body(bytes);
+    Ok(with_epub_security(resp))
+}
+
 /// 处理一个 `quire-asset` 请求（不依赖 Tauri 运行时）。
 pub async fn handle_asset(ctx: AppCtx, req: AssetRequest) -> AssetResponse {
     handle_asset_with_library(ctx, req, None).await
@@ -796,6 +1027,7 @@ pub async fn handle_asset_with_library(
 ) -> AssetResponse {
     let origin = req.origin.as_deref();
     let epub_like = epub_request_like(&req.path);
+    let html_like = html_request_like(&req.path);
     if req.method.eq_ignore_ascii_case("OPTIONS") {
         let mut resp = AssetResponse::new(204)
             .header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
@@ -803,7 +1035,7 @@ pub async fn handle_asset_with_library(
             .header("Access-Control-Max-Age", "600")
             .header("Cache-Control", NO_STORE_CACHE);
         apply_cors(&mut resp, origin);
-        if epub_like {
+        if epub_like || html_like {
             resp = with_epub_security(resp);
         }
         return resp;
@@ -823,6 +1055,12 @@ pub async fn handle_asset_with_library(
             AssetRoute::EpubKeyCover { doc_key } => {
                 handle_epub_cover_by_key(library.as_ref(), &doc_key)
             }
+            AssetRoute::HtmlPreview { doc_id, rev } => handle_html_preview(&ctx, doc_id, rev),
+            AssetRoute::HtmlRes {
+                doc_id,
+                rev,
+                rel_path,
+            } => handle_html_resource(&ctx, doc_id, rev, &rel_path),
         }
     }
     .await;
@@ -841,7 +1079,7 @@ pub async fn handle_asset_with_library(
         }
         Err(err) => {
             let mut resp = error_response(&err, origin);
-            if epub_like || err.code() == ErrorCode::EpubResourceDenied {
+            if epub_like || html_like || err.code() == ErrorCode::EpubResourceDenied {
                 resp = with_epub_security(resp);
             }
             resp

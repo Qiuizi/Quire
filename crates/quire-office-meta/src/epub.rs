@@ -1032,20 +1032,20 @@ pub fn is_html_resource(rel_path: &str, declared: Option<&str>) -> bool {
 
 /* ------------------------------ XHTML 净化 ------------------------------ */
 
-fn is_blocked_tag(local: &str) -> bool {
+pub(crate) fn is_blocked_tag(local: &str) -> bool {
     matches!(
         local,
         "script" | "iframe" | "object" | "embed" | "form" | "frameset" | "frame" | "applet" | "base"
     )
 }
 
-fn local_lower(raw: &[u8]) -> String {
+pub(crate) fn local_lower(raw: &[u8]) -> String {
     let s = String::from_utf8_lossy(raw);
     let local = s.rsplit(':').next().unwrap_or(&s);
     local.to_ascii_lowercase()
 }
 
-fn escape_attr(raw: &[u8]) -> Vec<u8> {
+pub(crate) fn escape_attr(raw: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(raw.len());
     for b in raw {
         match b {
@@ -1057,11 +1057,11 @@ fn escape_attr(raw: &[u8]) -> Vec<u8> {
     out
 }
 
-fn escape_text(s: &str) -> String {
+pub(crate) fn escape_text(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
-fn looks_external_or_script(value: &str) -> bool {
+pub(crate) fn looks_external_or_script(value: &str) -> bool {
     let compact: String = value
         .chars()
         .filter(|c| !c.is_ascii_control() && !c.is_whitespace())
@@ -1090,7 +1090,7 @@ fn looks_external_or_script(value: &str) -> bool {
     false
 }
 
-fn sanitize_css_text(css: &str) -> String {
+pub(crate) fn sanitize_css_text(css: &str) -> String {
     // 去掉 @import 规则并置空外部 url(...) / 危险表达式。
     let mut no_import = String::new();
     let lower = css.to_ascii_lowercase();
@@ -1148,7 +1148,7 @@ fn sanitize_css_text(css: &str) -> String {
     final_out
 }
 
-fn sanitize_srcset(value: &str) -> Option<String> {
+pub(crate) fn sanitize_srcset(value: &str) -> Option<String> {
     let mut kept: Vec<String> = Vec::new();
     for part in value.split(',') {
         let trimmed = part.trim();

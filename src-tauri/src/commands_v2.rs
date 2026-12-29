@@ -32,7 +32,8 @@ pub fn kind_v2(kind: DocumentKind) -> &'static str {
         DocumentKind::Csv => "csv",
         DocumentKind::Code => "code",
         DocumentKind::Epub => "epub",
-        DocumentKind::Html | DocumentKind::Unknown => "unknown",
+        DocumentKind::Html => "html",
+        DocumentKind::Unknown => "unknown",
     }
 }
 

@@ -54,8 +54,6 @@ pub fn expand_ext(ext: &str) -> Vec<String> {
     }
 }
 
-/// 以普通扩展名形式罗列的组别名。
-pub const GROUP_ALIASES: [&str; 4] = ["md", "html", "csv", "code"];
 
 /// 当前 ProgId 是否属于 Quire。
 pub fn is_quire_prog_id(prog_id: &str) -> bool {

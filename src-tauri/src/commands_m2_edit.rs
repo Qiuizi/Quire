@@ -95,6 +95,8 @@ pub async fn read_text_for_edit_impl(
                     out.language = quire_store::code_doc::language_for_file(&path).map(|(id, _)| id);
                 }
             }
+        } else if kind == "html" {
+            out.language = Some("html".to_string());
         }
         Ok(out)
     })

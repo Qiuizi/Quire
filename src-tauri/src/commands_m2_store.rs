@@ -14,7 +14,7 @@ use quire_store::annotations::{
 use quire_store::bookmarks::{delete_bookmark, list_bookmarks, put_bookmark, Bookmark, BookmarkInput};
 use quire_store::export_markdown::{export_markdown_to_file, ExportOptions, ExportResult};
 use quire_store::identity::{
-    file_name_from_path, normalize_path, resolve_document, schema_kind_from_id, title_from_path,
+    file_name_from_path, normalize_path, resolve_document, title_from_path,
     ResolveInput,
 };
 use quire_store::progress::{get_progress, put_progress, ReadingProgress};
@@ -23,7 +23,6 @@ use quire_store::{Anchor, LibraryDb};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::commands_v2::kind_v2;
 use crate::m2_state::{M2Backend, M2State};
 use crate::state::{AppCtx, AppState};
 
@@ -61,7 +60,19 @@ where
 }
 
 fn schema_kind_of(kind: DocumentKind) -> &'static str {
-    schema_kind_from_id(kind_v2(kind))
+    match kind {
+        DocumentKind::Pdf => "pdf",
+        DocumentKind::Markdown => "markdown",
+        DocumentKind::Text => "text",
+        DocumentKind::Docx => "docx",
+        DocumentKind::Pptx => "pptx",
+        DocumentKind::Xlsx => "xlsx",
+        DocumentKind::Csv => "csv",
+        DocumentKind::Code => "code",
+        DocumentKind::Epub => "epub",
+        DocumentKind::Html => "html",
+        DocumentKind::Unknown => "unknown",
+    }
 }
 
 /// 判断文件是否只读（Windows 上为只读属性；其他平台看权限位）。

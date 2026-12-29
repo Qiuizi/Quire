@@ -21,6 +21,7 @@ mod commands_m3_epub;
 mod commands_m3_library;
 mod commands_m3_pdf_annot;
 mod commands_v2;
+mod commands_v40_html;
 mod desktop;
 mod m2_index;
 mod m2_state;
@@ -29,6 +30,8 @@ mod state;
 
 #[cfg(test)]
 mod tests_m1;
+#[cfg(test)]
+mod tests_v040_html;
 #[cfg(test)]
 mod tests_m2_outline;
 #[cfg(test)]
@@ -212,6 +215,7 @@ pub fn run() {
             commands_v2::cancel_render_generation,
             commands_v2::decode_text_document,
             commands_v2::get_memory_stats,
+            commands_v40_html::html_preview_prepare,
             commands_m2_store::document_resolve,
             commands_m2_store::annotations_list,
             commands_m2_store::annotations_put,

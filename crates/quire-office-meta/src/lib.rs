@@ -7,6 +7,7 @@
 pub mod docx;
 pub mod docx_edit;
 pub mod epub;
+pub mod html_preview;
 pub mod limits;
 pub mod outline;
 pub mod pptx;
