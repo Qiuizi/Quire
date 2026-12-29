@@ -11,11 +11,14 @@ use quire_core::AppError;
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
-use super::package::{build_package, validate_package};
-use super::parse::{
-    parse_document, parse_styles, settings_track_revisions, StyleSet,
+use super::package::{
+    build_package_with, validate_package, AllowedChanges, PackageParts, PART_CONTENT_TYPES,
+    PART_NUMBERING, PART_RELS,
 };
-use super::patch::apply_patch_to_xml;
+use super::parse::{
+    parse_document_full, parse_styles, settings_track_revisions, StyleSet,
+};
+use super::patch::{apply_patch_to_state, DocxState};
 use super::{DocxBlock, DocxPatch, DocxPatchResult};
 use crate::limits::OfficeLimits;
 use crate::zip_util::{open_zip, read_entry};
@@ -88,8 +91,15 @@ struct DocxEditSession {
     fingerprint: String,
     source_bytes: Vec<u8>,
     xml: Vec<u8>,
+    rels: Option<Vec<u8>>,
+    numbering: Option<Vec<u8>>,
+    content_types: Option<Vec<u8>>,
+    original_rels: Option<Vec<u8>>,
+    original_numbering: Option<Vec<u8>>,
+    original_content_types: Option<Vec<u8>>,
     original_blocks: Vec<DocxBlock>,
     blocks: Vec<DocxBlock>,
+    bookmarks: Vec<super::DocxBookmark>,
     styles: StyleSet,
     patches: Vec<DocxPatch>,
     warnings: Vec<String>,
@@ -272,6 +282,9 @@ impl DocxEditStore {
             .ok_or_else(|| AppError::parse_failed("DOCX 缺少 word/document.xml"))?;
         let styles_xml = read_entry(&mut archive, "word/styles.xml", limits, &mut total_read)?;
         let settings_xml = read_entry(&mut archive, "word/settings.xml", limits, &mut total_read)?;
+        let rels_xml = read_entry(&mut archive, "word/_rels/document.xml.rels", limits, &mut total_read)?;
+        let numbering_xml = read_entry(&mut archive, "word/numbering.xml", limits, &mut total_read)?;
+        let content_types_xml = read_entry(&mut archive, "[Content_Types].xml", limits, &mut total_read)?;
         let names: Vec<String> = (0..archive.len())
             .filter_map(|i| archive.by_index_raw(i).ok().map(|e| e.name().to_string()))
             .collect();
@@ -297,7 +310,14 @@ impl DocxEditStore {
             Some(x) => parse_styles(x, limits)?,
             None => StyleSet::default(),
         };
-        let parsed = parse_document(&doc_xml, &styles, limits, track_revisions)?;
+        let parsed = parse_document_full(
+            &doc_xml,
+            &styles,
+            numbering_xml.as_deref(),
+            rels_xml.as_deref(),
+            limits,
+            track_revisions,
+        )?;
         let mut warnings = feature_risks.clone();
         if track_revisions {
             warnings.push("trackRevisions".into());
@@ -331,8 +351,15 @@ impl DocxEditStore {
             fingerprint: fingerprint_hex(bytes),
             source_bytes: bytes.to_vec(),
             xml: doc_xml,
+            original_rels: rels_xml.clone(),
+            rels: rels_xml,
+            original_numbering: numbering_xml.clone(),
+            numbering: numbering_xml,
+            original_content_types: content_types_xml.clone(),
+            content_types: content_types_xml,
             original_blocks: parsed.blocks.clone(),
             blocks: parsed.blocks,
+            bookmarks: parsed.bookmarks,
             styles,
             patches: Vec::new(),
             warnings: warnings.clone(),
@@ -364,6 +391,17 @@ impl DocxEditStore {
         Ok(info)
     }
 
+    pub fn list_bookmarks(&self, session_id: &str) -> Result<Vec<super::DocxBookmark>, AppError> {
+        let map = self.lock();
+        let s = map
+            .get(session_id)
+            .ok_or_else(|| AppError::not_found(format!("DOCX 编辑会话不存在：{session_id}")))?;
+        Ok(s.bookmarks
+            .iter()
+            .filter(|b| !b.name.starts_with("_GoBack") && !b.name.starts_with("_Toc"))
+            .cloned()
+            .collect())
+    }
     pub fn read_blocks(
         &self,
         session_id: &str,
@@ -397,17 +435,25 @@ impl DocxEditStore {
         let mut trial = session.clone();
         let mut changed_indices: BTreeSet<u32> = BTreeSet::new();
         let mut result_warnings: Vec<String> = Vec::new();
+        let mut state = DocxState {
+            xml: trial.xml.clone(),
+            rels: trial.rels.clone(),
+            numbering: trial.numbering.clone(),
+            content_types: trial.content_types.clone(),
+        };
         for patch in patches {
-            let (new_xml, _changed, warns) = apply_patch_to_xml(
-                &trial.xml,
+            let (new_state, changed, warns) = apply_patch_to_state(
+                &state,
                 &trial.styles,
                 limits,
                 trial.track_revisions,
                 patch,
             )?;
-            trial.xml = new_xml;
+            state = new_state;
             trial.patches.push(patch.clone());
-            changed_indices.insert(patch.paragraph_index());
+            for idx in changed {
+                changed_indices.insert(idx);
+            }
             for w in warns {
                 if !result_warnings.contains(&w) {
                     result_warnings.push(w.clone());
@@ -418,8 +464,20 @@ impl DocxEditStore {
             }
         }
         if !patches.is_empty() {
-            let parsed = parse_document(&trial.xml, &trial.styles, limits, trial.track_revisions)?;
+            trial.xml = state.xml;
+            trial.rels = state.rels;
+            trial.numbering = state.numbering;
+            trial.content_types = state.content_types;
+            let parsed = parse_document_full(
+                &trial.xml,
+                &trial.styles,
+                trial.numbering.as_deref(),
+                trial.rels.as_deref(),
+                limits,
+                trial.track_revisions,
+            )?;
             trial.blocks = parsed.blocks;
+            trial.bookmarks = parsed.bookmarks;
         }
         let changed: Vec<DocxBlock> = trial
             .blocks
@@ -441,7 +499,48 @@ impl DocxEditStore {
         dir: &Path,
         limits: &OfficeLimits,
     ) -> Result<(NamedTempFile, Vec<u8>), AppError> {
-        let out = build_package(&session.source_bytes, &session.xml, limits)?;
+        let mut allowed = AllowedChanges::document_only();
+        let mut replacements: Vec<(&str, Vec<u8>)> = Vec::new();
+        let mut additions: Vec<(&str, Vec<u8>)> = Vec::new();
+        if session.rels != session.original_rels {
+            if let Some(rel) = &session.rels {
+                if session.original_rels.is_some() {
+                    allowed.allow(PART_RELS);
+                    replacements.push((PART_RELS, rel.clone()));
+                } else {
+                    allowed.allow_new(PART_RELS);
+                    additions.push((PART_RELS, rel.clone()));
+                }
+            }
+        }
+        if session.numbering != session.original_numbering {
+            if let Some(num) = &session.numbering {
+                if session.original_numbering.is_some() {
+                    allowed.allow(PART_NUMBERING);
+                    replacements.push((PART_NUMBERING, num.clone()));
+                } else {
+                    allowed.allow_new(PART_NUMBERING);
+                    additions.push((PART_NUMBERING, num.clone()));
+                }
+            }
+        }
+        if session.content_types != session.original_content_types {
+            if let Some(ct) = &session.content_types {
+                if session.original_content_types.is_some() {
+                    allowed.allow(PART_CONTENT_TYPES);
+                    replacements.push((PART_CONTENT_TYPES, ct.clone()));
+                } else {
+                    allowed.allow_new(PART_CONTENT_TYPES);
+                    additions.push((PART_CONTENT_TYPES, ct.clone()));
+                }
+            }
+        }
+        let pkg_parts = PackageParts {
+            document_xml: &session.xml,
+            replacements,
+            additions,
+        };
+        let out = build_package_with(&session.source_bytes, &pkg_parts, limits)?;
         let mut tmp = NamedTempFile::new_in(dir).map_err(|e| map_io_err(e, "创建临时文件"))?;
         {
             let f = tmp.as_file_mut();
@@ -454,7 +553,7 @@ impl DocxEditStore {
         let changed: BTreeSet<u32> = session
             .patches
             .iter()
-            .map(|p| p.paragraph_index())
+            .flat_map(|p| p.paragraph_indexes())
             .collect();
         validate_package(
             &session.source_bytes,
@@ -465,7 +564,7 @@ impl DocxEditStore {
             &changed,
             &session.styles,
             limits,
-            &super::package::AllowedChanges::document_only(),
+            &allowed,
         )?;
         Ok((tmp, bytes))
     }
@@ -566,6 +665,9 @@ impl DocxEditStore {
         tmp.persist(&session.source_path)
             .map_err(|e| map_io_err(e.error, "替换原文件"))?;
         session.source_bytes = bytes;
+        session.original_rels = session.rels.clone();
+        session.original_numbering = session.numbering.clone();
+        session.original_content_types = session.content_types.clone();
         session.fingerprint = new_fp.clone();
         session.original_blocks = session.blocks.clone();
         session.patches.clear();
@@ -638,8 +740,10 @@ impl DocxEditStore {
             return Ok(None);
         }
         let bytes = std::fs::read(&path).map_err(|e| map_io_err(e, "读取草稿"))?;
-        let stored: StoredDraft = serde_json::from_slice(&bytes)
-            .map_err(|e| AppError::db_error(format!("草稿 JSON 损坏：{e}")))?;
+        // v0.4.0：读取失败的旧草稿（如旧版本不认识的新补丁类型）按无草稿处理。
+        let Ok(stored) = serde_json::from_slice::<StoredDraft>(&bytes) else {
+            return Ok(None);
+        };
         let stale = match std::fs::read(&stored.source_path) {
             Ok(current) => fingerprint_hex(&current) != stored.base_fingerprint,
             Err(_) => true,

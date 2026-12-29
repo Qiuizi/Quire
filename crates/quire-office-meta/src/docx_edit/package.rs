@@ -8,7 +8,8 @@ use quire_core::AppError;
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
-use super::parse::{parse_document, StyleSet};
+use super::numbering::NumberingSet;
+use super::parse::{parse_document_full, StyleSet};
 use super::DocxBlock;
 use crate::limits::OfficeLimits;
 use crate::zip_util::{open_zip, xml_reader};
@@ -391,8 +392,40 @@ pub fn validate_package(
     }
     // 3) 关系校验。
     validate_relationships(new_document_xml, &rels_bytes, limits)?;
+    // 3b) 列表校验：document.xml 中的每个 numPr/numId 都能在 numbering.xml 中找到，
+    //     且 numbering.xml 已在 [Content_Types].xml 与 rels 中登记。
+    let numbering_set = NumberingSet::parse(numbering_xml.as_deref());
+    let num_ids = collect_num_ids(new_document_xml, limits)?;
+    if !num_ids.is_empty() {
+        if numbering_xml.is_none() {
+            return Err(fail_msg("文档引用了列表编号但缺少 word/numbering.xml"));
+        }
+        for id in &num_ids {
+            if !numbering_set.nums.contains_key(id) {
+                return Err(fail_msg(format!(
+                    "numPr 引用的 numId {id} 不在 numbering.xml 中"
+                )));
+            }
+        }
+        let ct_text = String::from_utf8_lossy(ct_xml.as_deref().unwrap_or_default()).to_lowercase();
+        if !ct_text.contains("/word/numbering.xml") {
+            return Err(fail_msg("word/numbering.xml 未在 [Content_Types].xml 登记"));
+        }
+        if !String::from_utf8_lossy(&rels_bytes).contains("relationships/numbering") {
+            return Err(fail_msg("word/numbering.xml 未在 document.xml.rels 登记"));
+        }
+    }
+    // 3c) 超链接锚点：w:anchor 必须指向文档中存在的书签。
+    validate_hyperlink_anchors(new_document_xml, limits)?;
     // 4) 回读：全部段落 == 会话预期；未改段落 == 原文。
-    let parsed = parse_document(new_document_xml, styles, limits, false)?;
+    let parsed = parse_document_full(
+        new_document_xml,
+        styles,
+        numbering_xml.as_deref(),
+        Some(&rels_bytes),
+        limits,
+        false,
+    )?;
     if parsed.blocks.len() != expected_blocks.len() {
         return Err(fail_msg("回读段落数量与会话不一致"));
     }
@@ -402,6 +435,7 @@ pub fn validate_package(
             || got.style_id != exp.style_id
             || got.runs != exp.runs
             || got.paragraph_format != exp.paragraph_format
+            || got.list != exp.list
         {
             return Err(fail_msg(format!(
                 "回读段落 {} 内容或属性与预期不一致",
@@ -424,6 +458,143 @@ pub fn validate_package(
                     b.paragraph_index
                 )));
             }
+        }
+    }
+    Ok(())
+}
+/// 收集 document.xml 中所有 `w:numPr/w:numId` 的非零值。
+fn collect_num_ids(xml: &[u8], limits: &OfficeLimits) -> Result<BTreeSet<String>, AppError> {
+    let mut reader = xml_reader(xml);
+    let mut buf = Vec::new();
+    let mut depth = 0usize;
+    let mut num_pr_depth: Option<usize> = None;
+    let mut out = BTreeSet::new();
+    loop {
+        buf.clear();
+        let ev = reader.read_event_into(&mut buf).map_err(|e| {
+            AppError::docx_validation_failed(format!("document.xml XML 解析失败：{e}"))
+        })?;
+        match ev {
+            Event::Start(e) => {
+                depth += 1;
+                if depth > limits.max_xml_depth {
+                    return Err(AppError::docx_validation_failed("XML 嵌套过深"));
+                }
+                let local = e.name().local_name();
+                match local.as_ref() {
+                    b"numPr" => num_pr_depth = Some(depth),
+                    b"numId" if num_pr_depth.is_some() => {
+                        for a in e.attributes().flatten() {
+                            if a.key.local_name().as_ref() == b"val" {
+                                if let Ok(v) = a.unescape_value() {
+                                    if v.as_ref() != "0" {
+                                        out.insert(v.into_owned());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Event::Empty(e) => {
+                if num_pr_depth.is_some() && e.name().local_name().as_ref() == b"numId" {
+                    for a in e.attributes().flatten() {
+                        if a.key.local_name().as_ref() == b"val" {
+                            if let Ok(v) = a.unescape_value() {
+                                if v.as_ref() != "0" {
+                                    out.insert(v.into_owned());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Event::End(_) => {
+                if num_pr_depth == Some(depth) {
+                    num_pr_depth = None;
+                }
+                depth = depth.saturating_sub(1);
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+/// 校验 document.xml 中所有 `w:hyperlink w:anchor` 指向存在的书签。
+fn validate_hyperlink_anchors(xml: &[u8], limits: &OfficeLimits) -> Result<(), AppError> {
+    let mut reader = xml_reader(xml);
+    let mut buf = Vec::new();
+    let mut depth = 0usize;
+    let mut bookmarks: BTreeSet<String> = BTreeSet::new();
+    let mut anchors: Vec<String> = Vec::new();
+    loop {
+        buf.clear();
+        let ev = reader.read_event_into(&mut buf).map_err(|e| {
+            AppError::docx_validation_failed(format!("document.xml XML 解析失败：{e}"))
+        })?;
+        match ev {
+            Event::Start(e) => {
+                depth += 1;
+                if depth > limits.max_xml_depth {
+                    return Err(AppError::docx_validation_failed("XML 嵌套过深"));
+                }
+                let local = e.name().local_name();
+                match local.as_ref() {
+                    b"bookmarkStart" => {
+                        for a in e.attributes().flatten() {
+                            if a.key.local_name().as_ref() == b"name" {
+                                if let Ok(v) = a.unescape_value() {
+                                    bookmarks.insert(v.into_owned());
+                                }
+                            }
+                        }
+                    }
+                    b"hyperlink" => {
+                        for a in e.attributes().flatten() {
+                            if a.key.local_name().as_ref() == b"anchor" {
+                                if let Ok(v) = a.unescape_value() {
+                                    anchors.push(v.into_owned());
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Event::Empty(e) => {
+                let local = e.name().local_name();
+                match local.as_ref() {
+                    b"bookmarkStart" => {
+                        for a in e.attributes().flatten() {
+                            if a.key.local_name().as_ref() == b"name" {
+                                if let Ok(v) = a.unescape_value() {
+                                    bookmarks.insert(v.into_owned());
+                                }
+                            }
+                        }
+                    }
+                    b"hyperlink" => {
+                        for a in e.attributes().flatten() {
+                            if a.key.local_name().as_ref() == b"anchor" {
+                                if let Ok(v) = a.unescape_value() {
+                                    anchors.push(v.into_owned());
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Event::End(_) => depth = depth.saturating_sub(1),
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    for a in anchors {
+        if !bookmarks.contains(&a) {
+            return Err(fail_msg(format!("超链接锚点指向不存在的书签：{a}")));
         }
     }
     Ok(())

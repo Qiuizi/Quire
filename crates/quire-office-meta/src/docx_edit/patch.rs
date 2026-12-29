@@ -4,7 +4,7 @@ use quick_xml::events::Event;
 use quire_core::AppError;
 
 use super::parse::{
-    parse_document, parse_rpr_style, ParagraphDetail, ParsedDocument, StyleSet,
+    parse_rpr_style, ParagraphDetail, StyleSet,
 };
 use super::DocxPatch;
 use crate::limits::OfficeLimits;
@@ -474,6 +474,8 @@ struct PPrOps {
     first_line_indent_pt: Option<Option<f64>>,
     left_indent_pt: Option<Option<f64>>,
     right_indent_pt: Option<Option<f64>>,
+    /// Some(None) 删除 numPr；Some(Some((numId, ilvl))) 写入 numPr。
+    num_pr: Option<Option<(String, u8)>>,
 }
 
 fn rebuild_ppr(orig: Option<&[u8]>, ops: &PPrOps) -> Result<Option<Vec<u8>>, AppError> {
@@ -620,6 +622,31 @@ fn rebuild_ppr(orig: Option<&[u8]>, ops: &PPrOps) -> Result<Option<Vec<u8>>, App
                 }
             }
             _ => out_children.push((name, raw)),
+        }
+    }
+    if ops.num_pr.is_some() {
+        // 先移除已有 numPr（若上方未单独处理；此处按名字过滤）。
+        out_children.retain(|(n, _)| n != "numPr");
+        if let Some(Some((num_id, lvl))) = &ops.num_pr {
+            let lvl = (*lvl).min(8);
+            let tag = format!(
+                "<w:numPr><w:ilvl w:val=\"{lvl}\"/><w:numId w:val=\"{}\"/></w:numPr>",
+                escape_attr(num_id)
+            )
+            .into_bytes();
+            // numPr 位于 pStyle 之后、spacing/ind/jc 之前。
+            let pos = out_children
+                .iter()
+                .position(|(n, _)| matches!(n.as_str(), "spacing" | "ind" | "jc"))
+                .unwrap_or(out_children.len());
+            // 保持在 pStyle / keepNext 等早期元素之后：若首位是 pStyle 则后移一位。
+            let pos = if pos == 1 && out_children.first().map(|(n, _)| n == "pStyle").unwrap_or(false) {
+                // pStyle 之后已经是最合适的位置。
+                1
+            } else {
+                pos
+            };
+            out_children.insert(pos.min(out_children.len()), ("numPr".into(), tag));
         }
     }
     let _ = changed_existing;
@@ -785,28 +812,279 @@ fn patch_one(
                 first_line_indent_pt: *first_line_indent_pt,
                 left_indent_pt: *left_indent_pt,
                 right_indent_pt: *right_indent_pt,
+                num_pr: None,
             };
             Ok((apply_ppr(para, detail, &ops)?, Vec::new()))
         }
+        _ => Err(AppError::invalid_argument("补丁类型暂未实现")),
     }
 }
 
-/// 对内存 document.xml 应用单个补丁；返回新 document.xml、被改段落与告警（不做整批回滚）。
-pub fn apply_patch_to_xml(
-    xml: &[u8],
+/// DOCX 会话内的部件状态：document.xml + 可能被补丁改动的三个辅助部件。
+#[derive(Debug, Clone, Default)]
+pub struct DocxState {
+    pub xml: Vec<u8>,
+    pub rels: Option<Vec<u8>>,
+    pub numbering: Option<Vec<u8>>,
+    pub content_types: Option<Vec<u8>>,
+}
+
+fn parse_for_state(
+    state: &DocxState,
+    styles: &StyleSet,
+    limits: &OfficeLimits,
+    track_revisions: bool,
+) -> Result<super::parse::ParsedDocument, AppError> {
+    super::parse::parse_document_full(
+        &state.xml,
+        styles,
+        state.numbering.as_deref(),
+        state.rels.as_deref(),
+        limits,
+        track_revisions,
+    )
+}
+
+fn apply_multi_list_patch(
+    state: &DocxState,
     styles: &StyleSet,
     limits: &OfficeLimits,
     track_revisions: bool,
     patch: &DocxPatch,
-) -> Result<(Vec<u8>, super::DocxBlock, Vec<String>), AppError> {
-    let parsed: ParsedDocument = parse_document(xml, styles, limits, track_revisions)?;
+) -> Result<(DocxState, Vec<u32>, Vec<String>), AppError> {
+    let parsed = parse_for_state(state, styles, limits, track_revisions)?;
+    let mut warnings: Vec<String> = Vec::new();
+    let mut next = state.clone();
+    let mut new_para_edits: Vec<(usize, usize, Vec<u8>)> = Vec::new();
+    let mut changed: Vec<u32> = Vec::new();
+    match patch {
+        DocxPatch::SetList {
+            paragraph_indexes,
+            base_text_hashes,
+            list_kind,
+            numbering_mode,
+        } => {
+            if paragraph_indexes.len() != base_text_hashes.len() {
+                return Err(AppError::invalid_argument(
+                    "paragraphIndexes 与 baseTextHashes 长度不一致",
+                ));
+            }
+            if !matches!(list_kind.as_str(), "bullet" | "numbered" | "none") {
+                return Err(AppError::invalid_argument(
+                    "listKind 只能是 bullet/numbered/none",
+                ));
+            }
+            let mode = numbering_mode.as_deref().unwrap_or("continue");
+            if !matches!(mode, "continue" | "restart") {
+                return Err(AppError::invalid_argument(
+                    "numberingMode 只能是 continue/restart",
+                ));
+            }
+            // 先整批校验（越界 / 只读 / hash 冲突），任何一项失败整批不写。
+            for (idx, hash) in paragraph_indexes.iter().zip(base_text_hashes.iter()) {
+                let block = parsed
+                    .blocks
+                    .iter()
+                    .find(|b| b.paragraph_index == *idx)
+                    .ok_or_else(|| AppError::invalid_argument(format!("段落序号越界：{idx}")))?;
+                if block.list.is_none() && would_be_read_only(block, patch) {
+                    return Err(AppError::docx_read_only_node(
+                        format!("段落 {idx} 含只读复杂节点"),
+                        block.read_only_reasons.clone(),
+                    ));
+                }
+                if !would_be_editable(block, patch) {
+                    return Err(AppError::docx_read_only_node(
+                        format!("段落 {idx} 含只读复杂节点"),
+                        block.read_only_reasons.clone(),
+                    ));
+                }
+                if block.text_hash != *hash {
+                    return Err(AppError::conflict(block.text_hash.clone()));
+                }
+            }
+            let mut num_id: Option<String> = None;
+            if list_kind != "none" {
+                let mut numbering = next.numbering.clone().unwrap_or_default();
+                let id = super::numbering::ensure_num(&mut numbering, list_kind, mode == "restart")?;
+                let was_missing = next.numbering.is_none();
+                next.numbering = Some(numbering);
+                if was_missing || is_numbering_not_registered(&next) {
+                    super::numbering::ensure_numbering_registered(
+                        &mut next.rels,
+                        &mut next.content_types,
+                    )?;
+                }
+                num_id = Some(id);
+            }
+            for (idx, _) in paragraph_indexes.iter().zip(base_text_hashes.iter()) {
+                let block = parsed
+                    .blocks
+                    .iter()
+                    .find(|b| b.paragraph_index == *idx)
+                    .unwrap();
+                let span = parsed
+                    .spans
+                    .iter()
+                    .find(|s| s.paragraph_index == *idx)
+                    .ok_or_else(|| AppError::invalid_argument(format!("段落区间缺失：{idx}")))?;
+                let para = &state.xml[span.start..span.end];
+                let detail = super::parse::inspect_paragraph(para)?;
+                let ops = if let Some(nid) = &num_id {
+                    let level = block.list.as_ref().map(|l| l.level).unwrap_or(0).min(8);
+                    PPrOps {
+                        num_pr: Some(Some((nid.clone(), level))),
+                        ..Default::default()
+                    }
+                } else {
+                    PPrOps {
+                        num_pr: Some(None),
+                        ..Default::default()
+                    }
+                };
+                let new_para = apply_ppr(para, &detail, &ops)?;
+                new_para_edits.push((span.start, span.end, new_para));
+                if !changed.contains(idx) {
+                    changed.push(*idx);
+                }
+            }
+        }
+        DocxPatch::ChangeListLevel {
+            paragraph_indexes,
+            base_text_hashes,
+            delta,
+        } => {
+            if paragraph_indexes.len() != base_text_hashes.len() {
+                return Err(AppError::invalid_argument(
+                    "paragraphIndexes 与 baseTextHashes 长度不一致",
+                ));
+            }
+            if !matches!(*delta, -1 | 1) {
+                return Err(AppError::invalid_argument("delta 只能是 -1 或 1"));
+            }
+            let mut targets: Vec<(u32, Option<(String, u8)>)> = Vec::new();
+            for (idx, hash) in paragraph_indexes.iter().zip(base_text_hashes.iter()) {
+                let block = parsed
+                    .blocks
+                    .iter()
+                    .find(|b| b.paragraph_index == *idx)
+                    .ok_or_else(|| AppError::invalid_argument(format!("段落序号越界：{idx}")))?;
+                if !would_be_editable(block, patch) {
+                    return Err(AppError::docx_read_only_node(
+                        format!("段落 {idx} 含只读复杂节点"),
+                        block.read_only_reasons.clone(),
+                    ));
+                }
+                if block.text_hash != *hash {
+                    return Err(AppError::conflict(block.text_hash.clone()));
+                }
+                let Some(lst) = block.list.as_ref() else {
+                    return Err(AppError::invalid_argument_reason(
+                        format!("段落 {idx} 不是列表段落"),
+                        "notListParagraph",
+                    ));
+                };
+                let new_level = lst.level as i32 + *delta;
+                if !(0..=8).contains(&new_level) {
+                    if !warnings.iter().any(|w| w == "listLevelLimit") {
+                        warnings.push("listLevelLimit".into());
+                    }
+                    targets.push((*idx, None));
+                } else {
+                    targets.push((*idx, Some((lst.num_id.clone(), new_level as u8))));
+                }
+            }
+            for (idx, target) in targets {
+                let Some((nid, lvl)) = target else { continue };
+                let span = parsed
+                    .spans
+                    .iter()
+                    .find(|s| s.paragraph_index == idx)
+                    .ok_or_else(|| AppError::invalid_argument(format!("段落区间缺失：{idx}")))?;
+                let para = &state.xml[span.start..span.end];
+                let detail = super::parse::inspect_paragraph(para)?;
+                let ops = PPrOps {
+                    num_pr: Some(Some((nid, lvl))),
+                    ..Default::default()
+                };
+                let new_para = apply_ppr(para, &detail, &ops)?;
+                new_para_edits.push((span.start, span.end, new_para));
+                if !changed.contains(&idx) {
+                    changed.push(idx);
+                }
+            }
+        }
+        _ => unreachable!(),
+    }
+    if !new_para_edits.is_empty() {
+        next.xml = apply_edits(&state.xml, new_para_edits);
+        let reparsed = parse_for_state(&next, styles, limits, track_revisions)?;
+        if reparsed.blocks.len() != parsed.blocks.len() {
+            return Err(AppError::docx_validation_failed("补丁后段落数量发生变化"));
+        }
+    }
+    Ok((next, changed, warnings))
+}
+
+fn would_be_editable(block: &super::DocxBlock, patch: &DocxPatch) -> bool {
+    if block.editable {
+        return true;
+    }
+    // B6：只读原因只有 hyperlink 的段落允许文字/样式/链接补丁；含书签等其他原因仍只读。
+    if is_hyperlink_only(block) {
+        return matches!(
+            patch,
+            DocxPatch::ReplaceText { .. }
+                | DocxPatch::SetRunStyle { .. }
+                | DocxPatch::SetRunFormat { .. }
+                | DocxPatch::SetHyperlink { .. }
+                | DocxPatch::RemoveHyperlink { .. }
+        );
+    }
+    false
+}
+
+fn would_be_read_only(block: &super::DocxBlock, _patch: &DocxPatch) -> bool {
+    !would_be_editable(block, _patch)
+}
+
+pub(crate) fn is_hyperlink_only(block: &super::DocxBlock) -> bool {
+    !block.read_only_reasons.is_empty()
+        && block
+            .read_only_reasons
+            .iter()
+            .all(|r| r == "hyperlink")
+        && !block.editable
+}
+
+fn is_numbering_not_registered(_state: &DocxState) -> bool {
+    // 新建 numbering 部件后总是重新走登记检查（幂等）。
+    true
+}
+
+/// 对会话部件状态应用单个补丁；返回新状态、被改段落序号与告警（不做整批回滚）。
+pub fn apply_patch_to_state(
+    state: &DocxState,
+    styles: &StyleSet,
+    limits: &OfficeLimits,
+    track_revisions: bool,
+    patch: &DocxPatch,
+) -> Result<(DocxState, Vec<u32>, Vec<String>), AppError> {
+    if patch.is_multi() {
+        return apply_multi_list_patch(state, styles, limits, track_revisions, patch);
+    }
+    if patch_is_hyperlink(patch) {
+        return apply_hyperlink_patch(state, styles, limits, track_revisions, patch);
+    }
+    let xml = &state.xml;
+    let parsed: super::parse::ParsedDocument = parse_for_state(state, styles, limits, track_revisions)?;
     let idx = patch.paragraph_index();
     let block = parsed
         .blocks
         .iter()
         .find(|b| b.paragraph_index == idx)
         .ok_or_else(|| AppError::invalid_argument(format!("段落序号越界：{idx}")))?;
-    if !block.editable {
+    if !would_be_editable(block, patch) {
         return Err(AppError::docx_read_only_node(
             format!("段落 {idx} 含只读复杂节点"),
             block.read_only_reasons.clone(),
@@ -823,18 +1101,386 @@ pub fn apply_patch_to_xml(
     let para = &xml[span.start..span.end];
     let detail = super::parse::inspect_paragraph(para)?;
     let (new_para, warnings) = patch_one(para, &detail, patch, styles)?;
-    let mut out = xml.to_vec();
+    let mut out = xml.clone();
     splice_bytes(&mut out, span.start, span.end, &new_para);
-    // 立即重解析，确保字节修改保持良构且段落序号稳定。
-    let reparsed = parse_document(&out, styles, limits, track_revisions)?;
-    let changed = reparsed
+    let mut next = state.clone();
+    next.xml = out;
+    let reparsed = parse_for_state(&next, styles, limits, track_revisions)?;
+    let _changed = reparsed
+        .blocks
+        .iter()
+        .find(|b| b.paragraph_index == idx)
+        .ok_or_else(|| AppError::docx_validation_failed("补丁后段落丢失"))?;
+    if reparsed.blocks.len() != parsed.blocks.len() {
+        return Err(AppError::docx_validation_failed("补丁后段落数量发生变化"));
+    }
+    Ok((next, vec![idx], warnings))
+}
+
+fn patch_is_hyperlink(patch: &DocxPatch) -> bool {
+    matches!(
+        patch,
+        DocxPatch::SetHyperlink { .. } | DocxPatch::RemoveHyperlink { .. }
+    )
+}
+
+/// 对内存 document.xml 应用单个补丁；返回新 document.xml、被改段落与告警（不做整批回滚）。
+pub fn apply_patch_to_xml(
+    xml: &[u8],
+    styles: &StyleSet,
+    limits: &OfficeLimits,
+    track_revisions: bool,
+    patch: &DocxPatch,
+) -> Result<(Vec<u8>, super::DocxBlock, Vec<String>), AppError> {
+    let state = DocxState {
+        xml: xml.to_vec(),
+        ..Default::default()
+    };
+    let (next, changed, warnings) = apply_patch_to_state(&state, styles, limits, track_revisions, patch)?;
+    let parsed = parse_for_state(&next, styles, limits, track_revisions)?;
+    let idx = changed.first().copied().unwrap_or_else(|| patch.paragraph_index());
+    let block = parsed
         .blocks
         .iter()
         .find(|b| b.paragraph_index == idx)
         .cloned()
         .ok_or_else(|| AppError::docx_validation_failed("补丁后段落丢失"))?;
+    Ok((next.xml, block, warnings))
+}
+// ===================== B6：DOCX 超链接 =====================
+
+fn valid_external_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    ["http://", "https://", "mailto:"]
+        .iter()
+        .any(|scheme| lower.starts_with(scheme) && url.len() > scheme.len())
+}
+
+fn xml_attr_of_tag(tag: &str, name: &str) -> Option<String> {
+    let pat_d = format!("{name}=\"");
+    let pat_s = format!("{name}='");
+    if let Some(pos) = tag.find(&pat_d) {
+        let rest = &tag[pos + pat_d.len()..];
+        return rest.find('"').map(|e| rest[..e].to_string());
+    }
+    if let Some(pos) = tag.find(&pat_s) {
+        let rest = &tag[pos + pat_s.len()..];
+        return rest.find('\'').map(|e| rest[..e].to_string());
+    }
+    None
+}
+
+fn rel_elements(rels: &str) -> Vec<(usize, usize, String)> {
+    let bytes = rels.as_bytes();
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    while let Some(rel) = rels[pos..].find("<Relationship") {
+        let start = pos + rel;
+        let Some(end_rel) = rels[start..].find("/>") else { break };
+        let end = start + end_rel + 2;
+        if end > bytes.len() {
+            break;
+        }
+        let tag = &rels[start..end];
+        let id = xml_attr_of_tag(tag, "Id").unwrap_or_default();
+        out.push((start, end, id));
+        pos = end;
+    }
+    out
+}
+
+fn ensure_hyperlink_rel(rels: &mut Option<Vec<u8>>, url: &str) -> Result<String, AppError> {
+    let Some(existing) = rels.as_ref() else {
+        return Err(AppError::parse_failed("DOCX 缺少 word/_rels/document.xml.rels"));
+    };
+    let text = String::from_utf8_lossy(existing).into_owned();
+    let mut max_num: u32 = 0;
+    for (_, _, id) in rel_elements(&text) {
+        if let Some(rest) = id.strip_prefix("rId") {
+            if let Ok(n) = rest.parse::<u32>() {
+                max_num = max_num.max(n);
+            }
+        }
+    }
+    for (s, e, id) in rel_elements(&text) {
+        let tag = &text[s..e];
+        if tag.contains("/hyperlink")
+            && xml_attr_of_tag(tag, "Target").as_deref() == Some(url)
+            && xml_attr_of_tag(tag, "TargetMode").as_deref() == Some("External")
+        {
+            return Ok(id);
+        }
+    }
+    let new_id = format!("rId{}", max_num + 1);
+    let rel = format!(
+        "<Relationship Id=\"{new_id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"{}\" TargetMode=\"External\"/>",
+        escape_attr(url)
+    );
+    let Some(pos) = text.rfind("</Relationships>") else {
+        return Err(AppError::parse_failed("document.xml.rels 结构异常"));
+    };
+    let mut out = text;
+    out.insert_str(pos, &rel);
+    *rels = Some(out.into_bytes());
+    Ok(new_id)
+}
+
+fn remove_rel_by_id(rels: &mut Option<Vec<u8>>, id: &str) {
+    let Some(existing) = rels.as_ref() else { return };
+    let text = String::from_utf8_lossy(existing).into_owned();
+    let elems = rel_elements(&text);
+    for (s, e, rid) in elems.into_iter().rev() {
+        if rid == id {
+            let mut out = text.clone();
+            out.replace_range(s..e, "");
+            *rels = Some(out.into_bytes());
+            return;
+        }
+    }
+}
+
+fn strip_hyperlink_style(inner: &[u8]) -> Vec<u8> {
+    let s = String::from_utf8_lossy(inner).into_owned();
+    let mut out = s
+        .replace("<w:rStyle w:val=\"Hyperlink\"/>", "")
+        .replace("<w:rStyle w:val=\"Hyperlink\" />", "")
+        .replace("<w:rStyle w:val='Hyperlink'/>", "");
+    // 若 rPr 因此变空，保持空 rPr 也合法，无需处理。
+    out.shrink_to_fit();
+    out.into_bytes()
+}
+
+fn link_attr_str(target: &super::DocxHyperlinkTarget, rid: Option<&str>) -> String {
+    match target {
+        super::DocxHyperlinkTarget::External { url } => {
+            let id = rid
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "rId1".to_string());
+            let _ = url;
+            format!(" r:id=\"{}\"", escape_attr(&id))
+        }
+        super::DocxHyperlinkTarget::Anchor { bookmark } => {
+            format!(" w:anchor=\"{}\"", escape_attr(bookmark))
+        }
+    }
+}
+
+fn apply_hyperlink_patch(
+    state: &DocxState,
+    styles: &StyleSet,
+    limits: &OfficeLimits,
+    track_revisions: bool,
+    patch: &DocxPatch,
+) -> Result<(DocxState, Vec<u32>, Vec<String>), AppError> {
+    let parsed = parse_for_state(state, styles, limits, track_revisions)?;
+    let idx = patch.paragraph_index();
+    let block = parsed
+        .blocks
+        .iter()
+        .find(|b| b.paragraph_index == idx)
+        .ok_or_else(|| AppError::invalid_argument(format!("段落序号越界：{idx}")))?;
+    if !would_be_editable(block, patch) {
+        return Err(AppError::docx_read_only_node(
+            format!("段落 {idx} 含只读复杂节点"),
+            block.read_only_reasons.clone(),
+        ));
+    }
+    if block.text_hash != patch.base_text_hash() {
+        return Err(AppError::conflict(block.text_hash.clone()));
+    }
+    let span = parsed
+        .spans
+        .iter()
+        .find(|s| s.paragraph_index == idx)
+        .ok_or_else(|| AppError::invalid_argument(format!("段落区间缺失：{idx}")))?;
+    let para = &state.xml[span.start..span.end];
+    let detail = super::parse::inspect_paragraph(para)?;
+    let total_chars: usize = detail.runs.iter().map(|r| r.text.chars().count()).sum();
+    let mut next = state.clone();
+    let new_para = match patch {
+        DocxPatch::SetHyperlink {
+            char_start,
+            char_end,
+            target,
+            text,
+            ..
+        } => {
+            let start = *char_start as usize;
+            let end = *char_end as usize;
+            if start >= end || end > total_chars {
+                return Err(AppError::invalid_argument(format!(
+                    "字符范围越界：{char_start}..{char_end}（段长 {total_chars}）"
+                )));
+            }
+            // 协议与书签校验。
+            let mut new_rid: Option<String> = None;
+            match target {
+                super::DocxHyperlinkTarget::External { url } => {
+                    if !valid_external_url(url) {
+                        return Err(AppError::invalid_argument_reason(
+                            format!("不支持的链接协议：{url}"),
+                            "unsupportedLinkScheme",
+                        ));
+                    }
+                    let rid = ensure_hyperlink_rel(&mut next.rels, url)?;
+                    new_rid = Some(rid);
+                }
+                super::DocxHyperlinkTarget::Anchor { bookmark } => {
+                    if !parsed.bookmarks.iter().any(|b| &b.name == bookmark) {
+                        return Err(AppError::invalid_argument_reason(
+                            format!("书签不存在：{bookmark}"),
+                            "bookmarkNotFound",
+                        ));
+                    }
+                }
+            }
+            let open_tag = format!("<w:hyperlink{}>", link_attr_str(target, new_rid.as_deref()));
+            let existing = detail
+                .hyperlinks
+                .iter()
+                .find(|h| (h.char_start as usize) <= start && (h.char_end as usize) >= end)
+                .cloned();
+            if let Some(h) = existing {
+                let mut edits: Vec<(usize, usize, Vec<u8>)> = Vec::new();
+                edits.push((h.start, h.open_end, open_tag.into_bytes()));
+                if let Some(new_text) = text {
+                    let rpr = detail
+                        .runs
+                        .iter()
+                        .find(|r| r.start >= h.open_end && r.end <= h.close_start && !r.text.is_empty())
+                        .and_then(|r| r.rpr.map(|(s, e)| para[s..e].to_vec()))
+                        .unwrap_or_default();
+                    let run = build_run(b"<w:r>", &rpr, new_text);
+                    edits.push((h.open_end, h.close_start, run));
+                }
+                apply_edits(para, edits)
+            } else {
+                if detail
+                    .hyperlinks
+                    .iter()
+                    .any(|h| (h.char_start as usize) < end && (h.char_end as usize) > start)
+                {
+                    return Err(AppError::invalid_argument(
+                        "选区与已有链接部分重叠，请完整选中链接或取消链接后再试",
+                    ));
+                }
+                let overlaps: Vec<&super::parse::ParaRun> = detail
+                    .runs
+                    .iter()
+                    .filter(|r| {
+                        let len = r.text.chars().count();
+                        len > 0
+                    })
+                    .collect();
+                let mut offset = 0usize;
+                let mut first_start: Option<usize> = None;
+                let mut last_end: Option<usize> = None;
+                let mut before_bytes: Vec<u8> = Vec::new();
+                let mut mid_bytes: Vec<u8> = Vec::new();
+                let mut after_bytes: Vec<u8> = Vec::new();
+                let mut first_rpr: Option<Vec<u8>> = None;
+                for run in overlaps {
+                    let len = run.text.chars().count();
+                    let rs = offset;
+                    let re = offset + len;
+                    offset = re;
+                    if !(rs < end && re > start) {
+                        continue;
+                    }
+                    if first_start.is_none() {
+                        first_start = Some(run.start);
+                    }
+                    last_end = Some(run.end);
+                    let lo = start.max(rs) - rs;
+                    let hi = end.min(re) - rs;
+                    let (before, rest) = split_run_offset(&run.text, lo);
+                    let (mid, after) = split_run_offset(&rest, hi - lo);
+                    let (orig_open, orig_rpr) = run_open_and_rpr(run, para);
+                    if first_rpr.is_none() {
+                        first_rpr = Some(orig_rpr.clone());
+                    }
+                    if !before.is_empty() {
+                        before_bytes.extend_from_slice(&build_run(&orig_open, &orig_rpr, &before));
+                    }
+                    if let Some(new_text) = text {
+                        if mid_bytes.is_empty() {
+                            mid_bytes.extend_from_slice(&build_run(
+                                b"<w:r>",
+                                first_rpr.as_deref().unwrap_or(&[]),
+                                new_text,
+                            ));
+                        }
+                    } else if !mid.is_empty() {
+                        mid_bytes.extend_from_slice(&build_run(b"<w:r>", &orig_rpr, &mid));
+                    }
+                    if !after.is_empty() {
+                        after_bytes.extend_from_slice(&build_run(&orig_open, &orig_rpr, &after));
+                    }
+                }
+                let (Some(fs), Some(le)) = (first_start, last_end) else {
+                    return Err(AppError::invalid_argument("字符范围未命中任何文本 run"));
+                };
+                let mut replacement = Vec::new();
+                replacement.extend_from_slice(&before_bytes);
+                replacement.extend_from_slice(open_tag.as_bytes());
+                replacement.extend_from_slice(&mid_bytes);
+                replacement.extend_from_slice(b"</w:hyperlink>");
+                replacement.extend_from_slice(&after_bytes);
+                apply_edits(para, vec![(fs, le, replacement)])
+            }
+        }
+        DocxPatch::RemoveHyperlink {
+            char_start,
+            char_end,
+            ..
+        } => {
+            let start = *char_start as usize;
+            let end = *char_end as usize;
+            if start >= end || end > total_chars {
+                return Err(AppError::invalid_argument(format!(
+                    "字符范围越界：{char_start}..{char_end}（段长 {total_chars}）"
+                )));
+            }
+            let targets: Vec<_> = detail
+                .hyperlinks
+                .iter()
+                .filter(|h| (h.char_start as usize) < end && (h.char_end as usize) > start)
+                .cloned()
+                .collect();
+            if targets.is_empty() {
+                return Err(AppError::invalid_argument("选区不在任何超链接内"));
+            }
+            let mut edits: Vec<(usize, usize, Vec<u8>)> = Vec::new();
+            let mut removed_rids: Vec<String> = Vec::new();
+            for h in &targets {
+                if let Some(rid) = &h.rid {
+                    removed_rids.push(rid.clone());
+                }
+                let inner = strip_hyperlink_style(&para[h.open_end..h.close_start]);
+                edits.push((h.start, h.end, inner));
+            }
+            let out_para = apply_edits(para, edits);
+            // 若某个关系不再被引用则移除。
+            let mut out = state.xml.clone();
+            splice_bytes(&mut out, span.start, span.end, &out_para);
+            let xml_str = String::from_utf8_lossy(&out).into_owned();
+            for rid in removed_rids {
+                let still_ref = xml_str.contains(&format!("r:id=\"{rid}\""))
+                    || xml_str.contains(&format!("r:id='{rid}'"));
+                if !still_ref {
+                    remove_rel_by_id(&mut next.rels, &rid);
+                }
+            }
+            out_para
+        }
+        _ => unreachable!(),
+    };
+    let mut out_xml = state.xml.clone();
+    splice_bytes(&mut out_xml, span.start, span.end, &new_para);
+    next.xml = out_xml;
+    let reparsed = parse_for_state(&next, styles, limits, track_revisions)?;
     if reparsed.blocks.len() != parsed.blocks.len() {
         return Err(AppError::docx_validation_failed("补丁后段落数量发生变化"));
     }
-    Ok((out, changed, warnings))
+    Ok((next, vec![idx], Vec::new()))
 }

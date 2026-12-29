@@ -352,10 +352,11 @@ fn atomic_batch_and_conflict_and_readonly_nodes() {
         .apply_patches(&sid, &[replace(4, &blocks[4].text_hash, "x")], &limits)
         .unwrap_err();
     assert_eq!(code_of(&err), "DOCX_READ_ONLY_NODE");
-    let err = store
-        .apply_patches(&sid, &[replace(6, &blocks[6].text_hash, "x")], &limits)
-        .unwrap_err();
-    assert_eq!(code_of(&err), "DOCX_READ_ONLY_NODE");
+    // v0.4.0 B6：只读原因只有 hyperlink 的段落允许文字/样式/链接补丁。
+    let ok = store
+        .apply_patches(&sid, &[replace(6, &blocks[6].text_hash, "Link2")], &limits)
+        .unwrap();
+    assert_eq!(ok.changed[0].text, "Link2");
     let err = store
         .apply_patches(&sid, &[replace(99, &h0, "x")], &limits)
         .unwrap_err();
@@ -774,4 +775,430 @@ fn v040_b4_allowed_change_set_controls_passthrough_and_additions() {
     )
     .unwrap_err();
     assert_eq!(code_of(&err), "DOCX_VALIDATION_FAILED");
+}
+
+#[test]
+fn v040_b5_list_roundtrip_and_validation() {
+    use quire_office_meta::docx_edit::DocxPatch;
+    let limits = OfficeLimits::default();
+    let key = "0123456789abcdef0123456789abcdef";
+    let doc_xml = sample_document_xml();
+    // 原包不含 numbering.xml。
+    let entries: Vec<(String, Vec<u8>)> = base_entries(&doc_xml, false)
+        .into_iter()
+        .filter(|e| e.0 != "word/numbering.xml")
+        .collect();
+    let orig = build_zip(&entries, false);
+    let tmp = TempDir::new().unwrap();
+    let src = tmp.path().join("in.docx");
+    std::fs::write(&src, &orig).unwrap();
+    let store = DocxEditStore::default();
+    let info = store.open(key, &src, &orig, false, &limits).unwrap();
+    let sid = info.session_id.clone();
+    let blocks = get_blocks(&store, &sid, 100);
+    assert!(blocks.iter().all(|b| b.list.is_none()));
+    let h0 = blocks[0].text_hash.clone();
+    let h3 = blocks[3].text_hash.clone(); // tableCell "Cell A1"
+
+    // 长度不等 / 非列表段落 changeListLevel / hash 冲突整批不写。
+    let err = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::SetList {
+                paragraph_indexes: vec![0, 3],
+                base_text_hashes: vec![h0.clone()],
+                list_kind: "bullet".into(),
+                numbering_mode: None,
+            }],
+            &limits,
+        )
+        .unwrap_err();
+    assert_eq!(code_of(&err), "INVALID_ARGUMENT");
+    let err = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::ChangeListLevel {
+                paragraph_indexes: vec![0],
+                base_text_hashes: vec![h0.clone()],
+                delta: 1,
+            }],
+            &limits,
+        )
+        .unwrap_err();
+    assert_eq!(code_of(&err), "INVALID_ARGUMENT");
+    let msg = format!("{err:?}");
+    assert!(msg.contains("notListParagraph") || msg.contains("不是列表段落"), "{msg}");
+    let err = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::SetList {
+                paragraph_indexes: vec![0, 3],
+                base_text_hashes: vec![h0.clone(), "badhash".into()],
+                list_kind: "bullet".into(),
+                numbering_mode: None,
+            }],
+            &limits,
+        )
+        .unwrap_err();
+    assert_eq!(code_of(&err), "CONFLICT");
+    assert!(get_blocks(&store, &sid, 100).iter().all(|b| b.list.is_none()));
+
+    // 设置项目符号列表（正文 + 表格内段落），再对 idx0 升一级。
+    let res = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::SetList {
+                paragraph_indexes: vec![0, 3],
+                base_text_hashes: vec![h0.clone(), h3.clone()],
+                list_kind: "bullet".into(),
+                numbering_mode: Some("continue".into()),
+            }],
+            &limits,
+        )
+        .unwrap();
+    assert_eq!(res.applied, 1);
+    let b = get_blocks(&store, &sid, 100);
+    assert_eq!(b[0].list.as_ref().unwrap().list_kind, "bullet");
+    assert_eq!(b[0].list.as_ref().unwrap().level, 0);
+    assert_eq!(b[3].list.as_ref().unwrap().list_kind, "bullet");
+    assert!(b[1].list.is_none());
+    let res = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::ChangeListLevel {
+                paragraph_indexes: vec![0],
+                base_text_hashes: vec![h0.clone()],
+                delta: 1,
+            }],
+            &limits,
+        )
+        .unwrap();
+    assert!(res.warnings.is_empty());
+    let b = get_blocks(&store, &sid, 100);
+    assert_eq!(b[0].list.as_ref().unwrap().level, 1);
+    // 降两级：0 之后再降越界 → warning listLevelLimit 且保持 0。
+    store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::ChangeListLevel {
+                paragraph_indexes: vec![0],
+                base_text_hashes: vec![h0.clone()],
+                delta: -1,
+            }],
+            &limits,
+        )
+        .unwrap();
+    let res = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::ChangeListLevel {
+                paragraph_indexes: vec![0],
+                base_text_hashes: vec![h0.clone()],
+                delta: -1,
+            }],
+            &limits,
+        )
+        .unwrap();
+    assert!(res.warnings.iter().any(|w| w == "listLevelLimit"));
+    let b = get_blocks(&store, &sid, 100);
+    assert_eq!(b[0].list.as_ref().unwrap().level, 0);
+
+    // 另存：未允许条目压缩字节一致，numbering 追加在 zip 末尾，重新打开列表属性仍正确。
+    let target = tmp.path().join("out.docx");
+    let saved = store
+        .save_as(&sid, &target, false, &tmp.path().join("app"), &limits)
+        .unwrap();
+    assert!(saved.validated);
+    let out_bytes = std::fs::read(&target).unwrap();
+    let orig_raw: Vec<(String, Vec<u8>)> = {
+        let mut a = ZipArchive::new(Cursor::new(orig.clone())).unwrap();
+        (0..a.len())
+            .map(|i| {
+                let f = a.by_index_raw(i).unwrap();
+                (f.name().to_string(), Vec::new())
+            })
+            .collect()
+    };
+    let out_names: Vec<String> = {
+        let mut a = ZipArchive::new(Cursor::new(out_bytes.clone())).unwrap();
+        (0..a.len()).map(|i| a.by_index_raw(i).unwrap().name().to_string()).collect()
+    };
+    assert_eq!(&out_names[..orig_raw.len()], &orig_raw.iter().map(|e| e.0.clone()).collect::<Vec<_>>()[..]);
+    assert_eq!(out_names.last().map(|s| s.as_str()), Some("word/numbering.xml"));
+    let reopened = DocxEditStore::default();
+    let info2 = reopened.open(key, &target, &out_bytes, false, &limits).unwrap();
+    let b2 = get_blocks(&reopened, &info2.session_id, 100);
+    assert_eq!(b2[0].list.as_ref().unwrap().list_kind, "bullet");
+    assert_eq!(b2[3].list.as_ref().unwrap().list_kind, "bullet");
+    assert!(b2[1].list.is_none());
+
+    // numbered + restart：新建带 startOverride 的 num，且不复用已有编号。
+    let h1 = b2[1].text_hash.clone();
+    let res = reopened
+        .apply_patches(
+            &info2.session_id,
+            &[DocxPatch::SetList {
+                paragraph_indexes: vec![1, 5],
+                base_text_hashes: vec![h1, b2[5].text_hash.clone()],
+                list_kind: "numbered".into(),
+                numbering_mode: Some("restart".into()),
+            }],
+            &limits,
+        )
+        .unwrap();
+    assert_eq!(res.applied, 1);
+    let b3 = get_blocks(&reopened, &info2.session_id, 100);
+    let l1 = b3[1].list.as_ref().unwrap();
+    let l4 = b3[5].list.as_ref().unwrap();
+    assert_eq!(l1.list_kind, "numbered");
+    assert_eq!(l1.num_id, l4.num_id);
+    let out2 = tmp.path().join("out2.docx");
+    reopened
+        .save_as(&info2.session_id, &out2, false, &tmp.path().join("app"), &limits)
+        .unwrap();
+    let mut a = ZipArchive::new(Cursor::new(std::fs::read(&out2).unwrap())).unwrap();
+    let mut numbering = String::new();
+    a.by_name("word/numbering.xml").unwrap().read_to_string(&mut numbering).unwrap();
+    assert!(numbering.contains("startOverride"));
+    let mut ct = String::new();
+    a.by_name("[Content_Types].xml").unwrap().read_to_string(&mut ct).unwrap();
+    assert!(ct.contains("/word/numbering.xml"));
+    let mut rels = String::new();
+    a.by_name("word/_rels/document.xml.rels").unwrap().read_to_string(&mut rels).unwrap();
+    assert!(rels.contains("relationships/numbering"));
+
+    // 取消列表保留其他段落属性。
+    let h0b = b3[0].text_hash.clone();
+    reopened
+        .apply_patches(
+            &info2.session_id,
+            &[DocxPatch::SetList {
+                paragraph_indexes: vec![0],
+                base_text_hashes: vec![h0b],
+                list_kind: "none".into(),
+                numbering_mode: None,
+            }],
+            &limits,
+        )
+        .unwrap();
+    let b4 = get_blocks(&reopened, &info2.session_id, 100);
+    assert!(b4[0].list.is_none());
+}
+
+#[test]
+fn v040_b5_unknown_patch_draft_reads_as_none() {
+    let tmp = TempDir::new().unwrap();
+    let app = tmp.path().join("app");
+    let dir = app.join("drafts");
+    std::fs::create_dir_all(&dir).unwrap();
+    let key = "fedcba9876543210fedcba9876543210";
+    let draft = format!(
+        r#"{{"docKey":"{key}","baseFingerprint":"x","patches":[{{"type":"futurePatch","foo":1}}],"updatedAt":"2026-01-01T00:00:00Z","sourcePath":"C:/x.docx"}}"#
+    );
+    std::fs::write(dir.join(format!("{key}.docx-draft.json")), draft).unwrap();
+    let store = DocxEditStore::default();
+    let got = store.draft_get(key, &app).unwrap();
+    assert!(got.is_none());
+}
+
+#[test]
+fn v040_b6_hyperlink_patch_roundtrip_and_safety() {
+    use quire_office_meta::docx_edit::{DocxHyperlinkTarget, DocxPatch};
+    let limits = OfficeLimits::default();
+    let key = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let doc_xml = sample_document_xml().replace(
+        "<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>",
+        "<w:p><w:bookmarkStart w:id=\"9\" w:name=\"sec1\"/><w:bookmarkEnd w:id=\"9\"/><w:bookmarkStart w:id=\"8\" w:name=\"_GoBack\"/><w:bookmarkEnd w:id=\"8\"/><w:r><w:t>Anchor</w:t></w:r></w:p>\n<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>",
+    );
+    let orig = build_zip(&base_entries(&doc_xml, false), false);
+    let tmp = TempDir::new().unwrap();
+    let src = tmp.path().join("in.docx");
+    std::fs::write(&src, &orig).unwrap();
+    let store = DocxEditStore::default();
+    let info = store.open(key, &src, &orig, false, &limits).unwrap();
+    let sid = info.session_id.clone();
+    let blocks = get_blocks(&store, &sid, 100);
+    let h0 = blocks[0].text_hash.clone();
+    assert_eq!(blocks[0].text, "Hello world");
+    let bookmark_block = blocks.iter().find(|b| b.text == "Anchor").unwrap();
+    assert!(bookmark_block.read_only_reasons.contains(&"bookmark".to_string()));
+    let link_block = blocks.iter().find(|b| b.text == "Link").unwrap();
+    assert_eq!(link_block.read_only_reasons, vec!["hyperlink".to_string()]);
+    assert_eq!(link_block.hyperlinks.len(), 1);
+
+    // 书签列表过滤 _GoBack。
+    let bms = store.list_bookmarks(&sid).unwrap();
+    assert_eq!(bms.len(), 1);
+    assert_eq!(bms[0].name, "sec1");
+    assert_eq!(bms[0].paragraph_index, bookmark_block.paragraph_index);
+
+    // 不支持的协议。
+    let err = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::SetHyperlink {
+                paragraph_index: 0,
+                base_text_hash: h0.clone(),
+                char_start: 0,
+                char_end: 5,
+                target: DocxHyperlinkTarget::External { url: "javascript:alert(1)".into() },
+                text: None,
+            }],
+            &limits,
+        )
+        .unwrap_err();
+    assert_eq!(code_of(&err), "INVALID_ARGUMENT");
+    assert!(format!("{err:?}").contains("unsupportedLinkScheme"));
+    // 不存在的书签。
+    let err = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::SetHyperlink {
+                paragraph_index: 0,
+                base_text_hash: h0.clone(),
+                char_start: 0,
+                char_end: 5,
+                target: DocxHyperlinkTarget::Anchor { bookmark: "nope".into() },
+                text: None,
+            }],
+            &limits,
+        )
+        .unwrap_err();
+    assert_eq!(code_of(&err), "INVALID_ARGUMENT");
+    assert!(format!("{err:?}").contains("bookmarkNotFound"));
+    // 含书签段落仍只读。
+    let err = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::ReplaceText {
+                paragraph_index: bookmark_block.paragraph_index,
+                base_text_hash: bookmark_block.text_hash.clone(),
+                text: "x".into(),
+            }],
+            &limits,
+        )
+        .unwrap_err();
+    assert_eq!(code_of(&err), "DOCX_READ_ONLY_NODE");
+
+    // 外部链接：新建 rels 关系，选区成为 w:hyperlink。
+    let res = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::SetHyperlink {
+                paragraph_index: 0,
+                base_text_hash: h0.clone(),
+                char_start: 0,
+                char_end: 5,
+                target: DocxHyperlinkTarget::External { url: "https://example.com/a?b=1".into() },
+                text: None,
+            }],
+            &limits,
+        )
+        .unwrap();
+    let b0 = &res.changed[0];
+    assert_eq!(b0.text, "Hello world");
+    assert_eq!(b0.hyperlinks.len(), 1);
+    assert_eq!(b0.hyperlinks[0].char_start, 0);
+    assert_eq!(b0.hyperlinks[0].char_end, 5);
+    match &b0.hyperlinks[0].target {
+        DocxHyperlinkTarget::External { url } => assert_eq!(url, "https://example.com/a?b=1"),
+        _ => panic!("expect external"),
+    }
+    // 锚点链接：不加 rels 关系。
+    let res = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::SetHyperlink {
+                paragraph_index: 0,
+                base_text_hash: h0.clone(),
+                char_start: 6,
+                char_end: 11,
+                target: DocxHyperlinkTarget::Anchor { bookmark: "sec1".into() },
+                text: None,
+            }],
+            &limits,
+        )
+        .unwrap();
+    let b0 = &res.changed[0];
+    assert_eq!(b0.hyperlinks.len(), 2);
+    match &b0.hyperlinks[1].target {
+        DocxHyperlinkTarget::Anchor { bookmark } => assert_eq!(bookmark, "sec1"),
+        _ => panic!("expect anchor"),
+    }
+
+    // 修改已有链接目标（选区内完整包含链接）：视为修改该链接。
+    let hl_hash = link_block.text_hash.clone();
+    let res = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::SetHyperlink {
+                paragraph_index: link_block.paragraph_index,
+                base_text_hash: hl_hash.clone(),
+                char_start: 0,
+                char_end: 4,
+                target: DocxHyperlinkTarget::External { url: "https://new.example".into() },
+                text: Some("NewLink".into()),
+            }],
+            &limits,
+        )
+        .unwrap();
+    let bl = &res.changed[0];
+    assert_eq!(bl.text, "NewLink");
+    assert_eq!(bl.hyperlinks.len(), 1);
+    match &bl.hyperlinks[0].target {
+        DocxHyperlinkTarget::External { url } => assert_eq!(url, "https://new.example"),
+        _ => panic!("expect external"),
+    }
+    let new_hash = bl.text_hash.clone();
+
+    // 另存并校验包：rels 允许变动且新关系存在。
+    let target = tmp.path().join("out.docx");
+    store
+        .save_as(&sid, &target, false, &tmp.path().join("app"), &limits)
+        .unwrap();
+    let saved = std::fs::read(&target).unwrap();
+    let mut a = ZipArchive::new(Cursor::new(saved.clone())).unwrap();
+    let mut rels = String::new();
+    a.by_name("word/_rels/document.xml.rels").unwrap().read_to_string(&mut rels).unwrap();
+    assert!(rels.contains("https://example.com/a?b=1"));
+    assert!(rels.contains("https://new.example"));
+    assert!(rels.contains("TargetMode=\"External\""));
+
+    // 移除链接：外壳消失、文字与格式保留、不再被引用的关系被删除。
+    let res = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::RemoveHyperlink {
+                paragraph_index: link_block.paragraph_index,
+                base_text_hash: new_hash,
+                char_start: 0,
+                char_end: 7,
+            }],
+            &limits,
+        )
+        .unwrap();
+    let bl2 = &res.changed[0];
+    assert_eq!(bl2.text, "NewLink");
+    assert!(bl2.hyperlinks.is_empty());
+    assert!(bl2.editable || !bl2.read_only_reasons.contains(&"hyperlink".to_string()));
+    let target2 = tmp.path().join("out2.docx");
+    store
+        .save_as(&sid, &target2, false, &tmp.path().join("app"), &limits)
+        .unwrap();
+    let saved2 = std::fs::read(&target2).unwrap();
+    let mut a = ZipArchive::new(Cursor::new(saved2.clone())).unwrap();
+    let mut rels2 = String::new();
+    a.by_name("word/_rels/document.xml.rels").unwrap().read_to_string(&mut rels2).unwrap();
+    assert!(!rels2.contains("https://new.example"));
+    let mut doc2 = String::new();
+    a.by_name("word/document.xml").unwrap().read_to_string(&mut doc2).unwrap();
+    assert!(!doc2.contains("NewLink</w:t></w:r></w:hyperlink>"));
+    // 重新打开后链接状态保留。
+    let reopened = DocxEditStore::default();
+    let info2 = reopened.open(key, &target2, &saved2, false, &limits).unwrap();
+    let blocks2 = get_blocks(&reopened, &info2.session_id, 100);
+    let b0b = blocks2.iter().find(|b| b.paragraph_index == 0).unwrap();
+    assert_eq!(b0b.hyperlinks.len(), 2);
+    let blb = blocks2.iter().find(|b| b.text == "NewLink").unwrap();
+    assert!(blb.hyperlinks.is_empty());
 }

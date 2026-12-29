@@ -390,6 +390,7 @@ pub struct ParsedDocument {
     pub spans: Vec<ParaSpan>,
     pub has_alt_chunk: bool,
     pub track_revisions: bool,
+    pub bookmarks: Vec<super::DocxBookmark>,
 }
 
 #[derive(Debug, Clone)]
@@ -415,6 +416,26 @@ struct ParaDraft {
     r_run_start: Option<usize>,
     in_t: bool,
     t_start: usize,
+    hyperlinks: Vec<HyperlinkDraft>,
+    cur_link: Option<HyperlinkDraft>,
+}
+
+#[derive(Debug, Clone)]
+struct HyperlinkDraft {
+    char_start: u32,
+    char_end: u32,
+    rid: Option<String>,
+    anchor: Option<String>,
+}
+
+fn draft_chars(p: &ParaDraft) -> u32 {
+    let done: u32 = p.runs.iter().map(|r| r.text.chars().count() as u32).sum();
+    let cur = p
+        .current_run
+        .as_ref()
+        .map(|r| r.text.chars().count() as u32)
+        .unwrap_or(0);
+    done + cur
 }
 
 #[derive(Debug, Clone)]
@@ -432,6 +453,76 @@ pub fn parse_document(
     limits: &OfficeLimits,
     track_revisions: bool,
 ) -> Result<ParsedDocument, AppError> {
+    parse_document_with_numbering(xml, styles, None, limits, track_revisions)
+}
+
+pub fn parse_document_with_numbering(
+    xml: &[u8],
+    styles: &StyleSet,
+    numbering_xml: Option<&[u8]>,
+    limits: &OfficeLimits,
+    track_revisions: bool,
+) -> Result<ParsedDocument, AppError> {
+    parse_document_full(xml, styles, numbering_xml, None, limits, track_revisions)
+}
+
+/// 解析 document.xml 的全部段落，并携带 numbering.xml 与 rels 解析列表与超链接目标。
+pub fn parse_document_full(
+    xml: &[u8],
+    styles: &StyleSet,
+    numbering_xml: Option<&[u8]>,
+    rels_xml: Option<&[u8]>,
+    limits: &OfficeLimits,
+    track_revisions: bool,
+) -> Result<ParsedDocument, AppError> {
+    let numbering = super::numbering::NumberingSet::parse(numbering_xml);
+    let rels = rels_map(rels_xml);
+    parse_document_inner(xml, styles, &numbering, &rels, limits, track_revisions)
+}
+
+/// 从 document.xml.rels 解析 Id -> Target。
+pub fn rels_map(rels_xml: Option<&[u8]>) -> std::collections::HashMap<String, String> {
+    let mut map = std::collections::HashMap::new();
+    let Some(xml) = rels_xml else { return map };
+    let mut reader = xml_reader(xml);
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Empty(e)) | Ok(Event::Start(e)) => {
+                if e.name().local_name().as_ref() == b"Relationship" {
+                    let mut id = None;
+                    let mut target = None;
+                    for a in e.attributes().flatten() {
+                        let k = a.key.local_name();
+                        if let Ok(v) = a.unescape_value() {
+                            if k.as_ref() == b"Id" {
+                                id = Some(v.into_owned());
+                            } else if k.as_ref() == b"Target" {
+                                target = Some(v.into_owned());
+                            }
+                        }
+                    }
+                    if let (Some(i), Some(t)) = (id, target) {
+                        map.insert(i, t);
+                    }
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    map
+}
+
+fn parse_document_inner(
+    xml: &[u8],
+    styles: &StyleSet,
+    numbering: &super::numbering::NumberingSet,
+    rels: &std::collections::HashMap<String, String>,
+    limits: &OfficeLimits,
+    track_revisions: bool,
+) -> Result<ParsedDocument, AppError> {
     let mut reader = xml_reader(xml);
     let mut buf = Vec::new();
     let mut depth = 0usize;
@@ -442,6 +533,7 @@ pub fn parse_document(
     let mut next_table_index: u32 = 0;
     let mut active_reasons: BTreeMap<&'static str, usize> = BTreeMap::new();
     let mut has_alt_chunk = false;
+    let mut bookmarks: Vec<super::DocxBookmark> = Vec::new();
 
     loop {
         let prev = reader.buffer_position() as usize;
@@ -522,8 +614,33 @@ pub fn parse_document(
                             r_run_start: None,
                             in_t: false,
                             t_start: 0,
+                            hyperlinks: Vec::new(),
+                            cur_link: None,
                         });
                         next_index += 1;
+                    }
+                    b"hyperlink" => {
+                        if let Some(p) = stack.last_mut() {
+                            let m = attr_local_map(&e);
+                            let start = draft_chars(p);
+                            p.cur_link = Some(HyperlinkDraft {
+                                char_start: start,
+                                char_end: start,
+                                rid: m.get("id").cloned(),
+                                anchor: m.get("anchor").cloned(),
+                            });
+                        }
+                    }
+                    b"bookmarkStart" => {
+                        let m = attr_local_map(&e);
+                        if let Some(name) = m.get("name") {
+                            if !name.is_empty() {
+                                bookmarks.push(super::DocxBookmark {
+                                    name: name.clone(),
+                                    paragraph_index: stack.last().map(|p| p.index).unwrap_or(next_index),
+                                });
+                            }
+                        }
                     }
                     b"pPr" => {
                         if let Some(p) = stack.last_mut() {
@@ -582,6 +699,17 @@ pub fn parse_document(
                     }
                 }
                 match local {
+                    b"bookmarkStart" => {
+                        let m = attr_local_map(&e);
+                        if let Some(name) = m.get("name") {
+                            if !name.is_empty() {
+                                bookmarks.push(super::DocxBookmark {
+                                    name: name.clone(),
+                                    paragraph_index: stack.last().map(|p| p.index).unwrap_or(next_index),
+                                });
+                            }
+                        }
+                    }
                     b"p" => {
                         if next_index as usize >= limits.max_paragraphs {
                             return Err(AppError::budget_exceeded(
@@ -648,6 +776,17 @@ pub fn parse_document(
                             p.in_t = false;
                         }
                     }
+                    b"hyperlink" => {
+                        if let Some(n) = active_reasons.get_mut("hyperlink") {
+                            *n = n.saturating_sub(1);
+                        }
+                        if let Some(p) = stack.last_mut() {
+                            if let Some(mut link) = p.cur_link.take() {
+                                link.char_end = draft_chars(p);
+                                p.hyperlinks.push(link);
+                            }
+                        }
+                    }
                     b"pPr" => {
                         if let Some(p) = stack.last_mut() {
                             if let Some(start) = p.ppr_start.take() {
@@ -692,6 +831,43 @@ pub fn parse_document(
                             } else {
                                 "paragraph"
                             };
+                            let hyperlinks: Vec<super::DocxHyperlink> = p
+                                .hyperlinks
+                                .iter()
+                                .map(|h| {
+                                    let target = if let Some(rid) = &h.rid {
+                                        super::DocxHyperlinkTarget::External {
+                                            url: rels.get(rid).cloned().unwrap_or_default(),
+                                        }
+                                    } else if let Some(anchor) = &h.anchor {
+                                        super::DocxHyperlinkTarget::Anchor {
+                                            bookmark: anchor.clone(),
+                                        }
+                                    } else {
+                                        super::DocxHyperlinkTarget::External {
+                                            url: String::new(),
+                                        }
+                                    };
+                                    super::DocxHyperlink {
+                                        char_start: h.char_start,
+                                        char_end: h.char_end,
+                                        target,
+                                    }
+                                })
+                                .collect();
+                            let list = p_pr
+                                .and_then(|(s, e)| {
+                                    if s < e && e <= xml.len() {
+                                        super::numbering::parse_num_pr(&xml[s..e])
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .map(|(nid, lvl)| super::DocxListInfo {
+                                    list_kind: numbering.list_kind(&nid, lvl),
+                                    num_id: nid,
+                                    level: lvl,
+                                });
                             let block = DocxBlock {
                                 paragraph_index: p.index,
                                 kind: kind.into(),
@@ -704,6 +880,8 @@ pub fn parse_document(
                                 read_only_reasons: reasons,
                                 runs,
                                 paragraph_format,
+                                list,
+                                hyperlinks,
                             };
                             completed.push((
                                 block,
@@ -765,6 +943,7 @@ pub fn parse_document(
         spans,
         has_alt_chunk,
         track_revisions,
+        bookmarks,
     })
 }
 
@@ -781,6 +960,8 @@ fn build_plain_block(index: u32, reasons: Vec<String>) -> DocxBlock {
         read_only_reasons: reasons,
         runs: Vec::new(),
         paragraph_format: None,
+        list: None,
+        hyperlinks: Vec::new(),
     }
 }
 
@@ -814,6 +995,28 @@ pub struct ParagraphDetail {
     pub p_pr: Option<(usize, usize)>,
     pub open_end: usize,
     pub close_start: usize,
+    pub hyperlinks: Vec<ParaHyperlink>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ParaHyperlink {
+    pub start: usize,
+    pub end: usize,
+    pub open_end: usize,
+    pub close_start: usize,
+    pub char_start: u32,
+    pub char_end: u32,
+    pub rid: Option<String>,
+    pub anchor: Option<String>,
+}
+
+fn detail_chars(runs: &[ParaRun], current: &Option<ParaRun>) -> u32 {
+    let done: u32 = runs.iter().map(|r| r.text.chars().count() as u32).sum();
+    let cur = current
+        .as_ref()
+        .map(|r| r.text.chars().count() as u32)
+        .unwrap_or(0);
+    done + cur
 }
 
 /// 对单个 `<w:p>...</w:p>` 字节切片建立 run / 文本节点 / pPr 的精确字节区间。
@@ -829,6 +1032,7 @@ pub fn inspect_paragraph(para: &[u8]) -> Result<ParagraphDetail, AppError> {
     let mut t_tag_start = 0usize;
     let mut t_content_start = 0usize;
     let mut cur_tidx: Option<usize> = None;
+    let mut cur_hlink: Option<ParaHyperlink> = None;
     loop {
         let prev = reader.buffer_position() as usize;
         buf.clear();
@@ -840,6 +1044,19 @@ pub fn inspect_paragraph(para: &[u8]) -> Result<ParagraphDetail, AppError> {
                 match local.as_ref() {
                     b"p" => detail.open_end = after,
                     b"pPr" if current.is_none() => ppr_start = Some(prev),
+                    b"hyperlink" => {
+                        let m = attr_local_map(&e);
+                        cur_hlink = Some(ParaHyperlink {
+                            start: prev,
+                            end: after,
+                            open_end: after,
+                            close_start: after,
+                            char_start: detail_chars(&runs, &current),
+                            char_end: detail_chars(&runs, &current),
+                            rid: m.get("id").cloned(),
+                            anchor: m.get("anchor").cloned(),
+                        });
+                    }
                     b"r" => {
                         current = Some(ParaRun {
                             start: prev,
@@ -892,6 +1109,14 @@ pub fn inspect_paragraph(para: &[u8]) -> Result<ParagraphDetail, AppError> {
                 let local = e.name().local_name();
                 match local.as_ref() {
                     b"p" => detail.close_start = prev,
+                    b"hyperlink" => {
+                        if let Some(mut h) = cur_hlink.take() {
+                            h.close_start = prev;
+                            h.end = after;
+                            h.char_end = detail_chars(&runs, &current);
+                            detail.hyperlinks.push(h);
+                        }
+                    }
                     b"pPr" if current.is_none() => {
                         if let Some(s) = ppr_start.take() {
                             detail.p_pr = Some((s, after));
