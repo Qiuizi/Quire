@@ -4,32 +4,64 @@
 
 **把散落的纸页，收成一册。**
 
-Windows 上的文档查看器：PDF、Word、PPT、Excel、Markdown、纯文本……一个窗口读完。
+Windows 上的本地文档阅读与轻量编辑工具：PDF、Word、PPT、Excel、Markdown、纯文本、EPUB、CSV/TSV、代码文件……一个窗口打开。
 
 ![Quire 0.2.0 首页（真实 Windows 构建）](design/preview-0.2.0-home.png)
 
 </div>
 
-> **状态：0.2.0。** 在 0.1.0 基础上完成前端重写与核心可靠性修复：无边框标题栏 + 文档标签页、首页打开条与最近记录、阅读区工具栏与可收起侧栏、PDF 导航/缩放/进度恢复、同路径重开新快照、单实例多文件队列、错误恢复卡、编码识别与离线资源拦截。PDF 文本层选择/复制/搜索尚未实现（见「里程碑」）。
+> **状态：0.3.0。** 这是 Quire 在 GitHub 上的第一个发布版本，包含此前未单独发布的 0.2.0 以及 M1、M2、M3 三个阶段的全部变化：Liquid Glass 界面与日夜主题、PDF 文本层与批注、本地批注/书签/进度库、中文全文搜索、Markdown/TXT/DOCX/XLSX/CSV/代码文件的轻量编辑、PDF 页面管理、分屏与伴读笔记、EPUB 阅读、书库收藏与标签、PPTX 放映和打印。下载见下方「下载与安装」，已知限制见「支持的格式」。
+
+## 下载与安装
+
+- 前往 [Releases](https://github.com/Qiuizi/Quire/releases) 下载最新版本的 `Quire_<版本>_x64-setup.exe`。
+- 双击安装。安装包按当前用户安装，不需要管理员权限。
+- 安装包没有代码签名。首次运行时 Windows 可能显示「Windows 已保护你的电脑」，点击「更多信息」，再点击「仍要运行」。请先用 Release 页面上的 SHA-256 核对下载的文件：
+
+```powershell
+Get-FileHash .\Quire_0.3.0_x64-setup.exe -Algorithm SHA256
+```
+
+- 系统要求：Windows 10 / 11 x64，以及 Microsoft Edge WebView2 Runtime（Windows 11 自带；缺少时安装程序会下载安装）。
+
+## 支持的格式
+
+| 格式 | 阅读 | 编辑 | 说明 |
+| --- | --- | --- | --- |
+| PDF | ✅ 纯 Rust `hayro` 渲染，文本层选择 / 复制 / 查找，导航、缩放、进度恢复 | 页面管理：旋转、删除、合并、拆分导出（写入新文件） | 划词高亮、删除线、批注；可导出带标准批注的新 PDF，不覆盖原件 |
+| DOCX | ✅ | ✅ 轻量编辑：段落文字、正文与标题 1–3、加粗 / 斜体 / 下划线 / 删除线、对齐、字体字号颜色、行距与段距、缩进 | 默认另存为。列表、超链接、页边距、插图、页眉页脚、修订所在区域只读，导出时完整保留 |
+| PPTX | ✅ 含全屏放映 | ❌ | 只能阅读和放映 |
+| XLSX | ✅ 工作表标签与缩放 | ✅ 轻量单元格编辑，`Ctrl+S` 另存为新工作簿 | 含透视表等复杂对象的工作簿，另存后可能丢失部分部件，建议另存副本后自行检查 |
+| Markdown | ✅ GFM，大纲侧栏，查找 | ✅ 所见 / 双栏 / 源码，双栏同步滚动，本地草稿，`Ctrl+S` 原子保存 | |
+| 纯文本 | ✅ 自动识别 UTF-8 / UTF-16 / GBK | ✅ 与 Markdown 相同的编辑与草稿保护 | |
+| EPUB | ✅ 无 DRM 的 EPUB 2 / 3 | ❌ 正文不可编辑，可划词高亮与批注 | 受 DRM 保护的 EPUB 无法打开 |
+| CSV / TSV | ✅ | ✅ 轻量编辑，默认另存为新文件 | |
+| 代码文件 | ✅ 行号与语法高亮 | ✅ 轻量编辑；编辑状态是纯文本框，没有行号和语法高亮 | 超过 5 MiB 或 10 万行时只读 |
+| `.html` | 按代码文件打开 | 同代码文件 | 不作为网页渲染（计划在 v0.3.1 修复） |
+| `.doc` / `.ppt` / `.xls` | ❌ | ❌ | 暂不支持，会给出说明与恢复卡 |
+
+## 已知限制
+
+- DOCX 暂不支持编辑列表、超链接、页边距、插图、页眉页脚和修订；这些区域只读，导出时完整保留。
+- PPTX 只能阅读和放映，不能编辑。
+- 代码文件在编辑状态下是纯文本框，没有行号和语法高亮（阅读状态有）。
+- EPUB 只能阅读和批注，不能编辑正文。
+- PDF 批注导出和 DOCX 写回有自动化测试，但还没有在 Acrobat、WPS、Word、macOS 预览中人工核对。
+- 应用内「设为默认应用」引导只登记原来的 7 个扩展名（`.pdf`、`.docx`、`.pptx`、`.xlsx`、`.md`、`.markdown`、`.txt`）；EPUB、CSV/TSV 和代码文件的关联由安装包登记。计划在 v0.3.1 修复。
+- `.html` 文件按代码文件打开，不当网页渲染。计划在 v0.3.1 修复。
 
 ## 现在能做什么
 
-| 格式 | 渲染方式 | 0.2.0 |
-| --- | --- | --- |
-| PDF | Rust `hayro` 0.10 光栅化 → 按页懒加载位图，连续滚动 + 适宽 / 整页 / 100% / 缩放锚点 / 页码跳转与 Ctrl+G | ✅ 只读（文本层 / 搜索尚未实现） |
-| DOCX / PPTX | `@silurus/ooxml`（Rust→WASM 解析 + Canvas 2D 绘制），连续滚动 | ✅ |
-| XLSX | `@silurus/ooxml`，带工作表标签与缩放条 | ✅ |
-| Markdown | `comrak`（GFM 表格 / 任务列表 / 删除线 / 脚注）→ 安全 HTML + 大纲侧栏 + 查找 + 稳定锚点 | ✅ |
-| 纯文本 | 等宽直出，自动识别 UTF-8 / UTF-16 / GBK，可手动切换编码 | ✅ |
-| HTML / EPUB / `.doc` `.ppt` `.xls` | — | 暂不支持（给出明确说明与恢复卡） |
-
-- **首次启动四步引导**：欢迎 → 选文件类型（标出每个类型当前的默认应用）→ 设为默认 → 完成；隐藏步骤只挂载当前一步，Tab 顺序从正文标题开始。
-- **墨线界面**：无边框自绘标题栏 + 多文档标签页；首页突出打开文件与最近记录（显示父目录、上次位置、可移除单条 / 两步清空）；阅读区一条稳定工具栏 + 可收起侧栏；默认深色。
-- **恢复与安全**：损坏文件、无效 PDF、已移动文件、不支持格式显示恢复卡（重试 / 另选 / 返回 / 可展开诊断）；最近记录只在文档真正呈现后写入；远程图片与外部链接默认拦截，外链经确认后才交给系统浏览器。
-- **内置进 Windows**：安装包按用户（免管理员）注册 7 个扩展名（`.pdf/.docx/.pptx/.xlsx/.md/.markdown/.txt`）；引导第 3 步只在 `HKCU` 登记 `Quire.Document` 能力清单与 `OpenWithProgids`（不覆盖其他程序的默认关联），再拉起系统设置的 `ms-settings:defaultapps?registeredAppUser=Quire` 专属页，由用户亲手点「设为默认值」，Quire 轮询 `UserChoice\ProgId` 并核对打开命令是否指向 `quire.exe` 来判断归属。
-- **只读查看**：不改动你的任何文件；不登录、不联网、无遥测。
-- **单实例**：已开着窗口时双击另一份文件（含相对路径），路径按调用方当前目录解析后转给现有窗口打开。
-- **浏览器预览模式**：`npm run dev` 不依赖 Rust，可打开 `.md` / `.txt` / `.docx` / `.xlsx`；PDF 明确提示需桌面版；引导里的默认应用状态全程标为「模拟」（其他应用 / 未设置 / 已登记待设为默认 / 已设为默认），不会写注册表。
+- **界面**：Liquid Glass 风格；浅色「冷雾纸白」与深色「深墨专注」两套主题，可跟随系统；4 档阅读纸张底色（纯白、暖米纸、杏仁、豆绿）。
+- **批注、书签与进度**：保存在本地 SQLite 中，批注与摘录可导出为 Markdown。
+- **搜索与命令**：基于 SQLite FTS5 的中文全文搜索；`Ctrl+K` 命令面板可搜索文档、全文和命令。
+- **分屏与伴读**：同一窗口左右双栏分屏对照，可同步滚动；伴读 Markdown 笔记可接收选中文字的引用，引用能跳回原文。
+- **书库**：星标收藏、一级标签、拖拽导入，并为新增格式提供封面。
+- **防止误关**：关闭窗口时如有未保存的修改，会先询问。
+- **打印**：通过系统打印对话框打印（`Ctrl+P`）。
+- **Windows 集成**：安装包登记 PDF、DOCX、PPTX、XLSX、Markdown、TXT、EPUB、CSV、TSV 和常见代码文件的关联；双击打开，已有窗口时交给现有窗口（单实例）。应用内的默认应用引导仍只登记 `.pdf/.docx/.pptx/.xlsx/.md/.markdown/.txt`，并且只写当前用户的 `HKCU`，不会覆盖其他程序的默认关联。
+- **恢复与安全**：损坏文件、已移动文件、不支持的格式会显示恢复卡；远程图片与外部链接默认拦截，外链经确认后才交给系统浏览器。
+- **浏览器预览模式**：`npm run dev` 不依赖 Rust，只用于界面预览，不写注册表。
 
 ## 怎么跑起来
 
@@ -40,14 +72,13 @@ npm install
 npm run tauri dev      # 桌面端开发：Vite(127.0.0.1:1420) + Tauri 窗口
 npm run dev            # 只跑浏览器预览（不需要 Rust）
 npm run tauri build    # 产出 NSIS 安装包与 release 可执行文件
+npm test               # 前端 Vitest
+cargo test --workspace # Rust 测试
 ```
 
 Rust 侧也可以单独用、单独测：
 
 ```powershell
-cargo test -p quire-core -p quire-md -p quire-pdf -p quire-automation
-
-# quire-cli：同一套内核的自动化入口
 cargo run -p quire-automation --bin quire-cli -- info  报告.pdf      # JSON 元信息
 cargo run -p quire-automation --bin quire-cli -- outline 笔记.md     # 大纲
 cargo run -p quire-automation --bin quire-cli -- html  笔记.md       # 渲染后的 HTML 片段
@@ -60,28 +91,14 @@ cargo run -p quire-automation --bin quire-cli -- pdf   报告.pdf --page 1 --sca
 | --- | --- |
 | `crates/quire-core` | 文档模型：`DocumentKind` / `DocumentInfo` / `OutlineNode` / `ExtensionStatus`，不依赖 UI |
 | `crates/quire-md` | Markdown → 安全 HTML + 大纲；纯文本转义（comrak 1.4） |
-| `crates/quire-pdf` | PDF 页数 / 页面尺寸 / 第 N 页渲染为 PNG（hayro 0.10） |
+| `crates/quire-pdf` | PDF 渲染（hayro 0.10）、页面操作与批注导出（lopdf 0.48） |
+| `crates/quire-docs` | 文档快照存储 |
+| `crates/quire-office-meta` | Office 元数据与大纲；DOCX 局部改写；EPUB 解析；XLSX 读取与写回 |
+| `crates/quire-store` | 本地 SQLite 库：批注、书签、进度、文档身份、书库标签，以及 FTS5 索引 |
 | `crates/quire-automation` | `quire-cli`：`info` / `outline` / `html` / `pdf` |
 | `src-tauri/` | Tauri 2 外壳：IPC 命令、单实例、文件参数、Windows 关联（`winreg`，只写 `HKCU`） |
-| `src/` | React 19 + TypeScript 前端：`components/`（标题栏 / 图标 / 类型徽标）、`onboarding/` 四步引导、`reader/`（PdfView / OfficeView / Home / Reader / RecoveryCard）、`pdf/` 渲染队列与缓存、`lib/` 最近记录 / 进度 / PDF 数学、`platform.ts` 平台适配 |
-| `design/proposals/` | 下一阶段三套视觉方向样稿（A 紧凑阅读器 / B 纸张中心 / C 多文档工作区，各含首页与阅读页，`index.html` 为对比页） |
+| `src/` | React 19 + TypeScript 前端：`workbench/` 工作台、`viewers/` 各格式阅读与编辑、`library/` 书库、`stores/` 状态 |
 | `docs/adr/0001-底座选型.md` | ADR-0001：外壳、内核、各格式引擎与 Windows 集成的选型决策 |
-| `verification/next-stage/` | Q01–Q10 修前/修后测试记录、真实 exe 回归脚本与截图、交付报告 |
-
-前端颜色与字体变量集中在 `src/styles.css` 顶部（深色底 `#14151a` / `#191b21`、正文 `#eceef2`、强调蓝 `#6aa5ff`、成功绿 `#5cc98f`）。
-
-## 首次启动引导
-
-1. **欢迎** —— 品牌标语与「开始设置 / 先逛逛」；只有点「开始设置」才进入下一步
-2. **选择文件类型** —— 6 张格式卡片（PDF / DOCX / PPTX / XLSX / MD / TXT），各自标出当前的默认应用与未设置状态，可逐项开关
-3. **设为默认** —— 先显式点「登记到 Windows」（只写当前用户的 `HKCU`），再「打开 Windows 设置」；真实客户端拉起 `ms-settings:defaultapps?registeredAppUser=Quire`，后台每 1.5 秒只读轮询 `HKCU\…\FileExts\<ext>\UserChoice\ProgId`，并核对打开命令是否指向 `quire.exe`，确认后自动标记为 Quire；进度区分未设置 / 部分成功 / 已完成 / 查询失败
-4. **完成** —— 对勾、已接管格式清单与「完成，开始使用 / 返回上一步」
-
-隐藏步骤不挂载到 DOM，切步后焦点落到当前步骤可见标题；Tab、Shift+Tab、Enter、Esc 可完成或退出。
-
-![Quire 设为默认](design/preview-default.png)
-
-![Quire 阅读视图](design/preview-reader.png)
 
 ## 为什么叫 Quire
 
@@ -91,16 +108,16 @@ Quire 是书籍装订里的词：一叠对折好、等待装订的散页（"一�
 
 ## 设计原则
 
-- **只读**：不改用户文件，不实现保存回写。
-- **纯 Rust 内核 + Tauri 2 外壳**：`quire-core`、`quire-md`、`quire-pdf` 不依赖 tauri、不引用窗口类型，可单测、可被 CLI 复用；界面用 React + TypeScript（系统 WebView2）。
-- **macOS/Linux 可编译**：关联模块在非 Windows 平台退化为空实现。
-- **许可干净**：项目自身采用 MIT OR Apache-2.0；直接依赖均为宽松许可（Tauri 2 / `@silurus/ooxml` / React / TypeScript / Vite：MIT 或 Apache-2.0，`comrak`：BSD-2-Clause，`hayro`：Apache-2.0 OR MIT，`winreg`：MIT）。**注意**：当前完整依赖树并非只含最窄白名单，详见下方「第三方依赖许可」——没有 GPL / AGPL 强制传染项。
+- **本地优先**：文档和批注都留在本机；远程图片与外部链接默认拦截。
+- **原件优先**：编辑默认另存为新文件；覆盖原文件需要明确确认，并先做备份。PDF 页面调整和批注导出都写入新文件。
+- **纯 Rust 内核 + Tauri 2 外壳**：内核各 crate 不依赖 tauri、不引用窗口类型，可单测、可被 CLI 复用；界面用 React + TypeScript（系统 WebView2）。PDF 不依赖 PDFium，也不需要 LibreOffice。
+- **许可干净**：项目自身采用 MIT OR Apache-2.0。第三方依赖许可见下方盘点。
 
 细节都在 [ADR-0001](docs/adr/0001-底座选型.md)。
 
 ## 第三方依赖许可
 
-> 以下基于 0.2.0 冻结时的 `cargo metadata` 与 `node_modules` 实测整理，仅作合规盘点，不构成法律意见，也未放宽白名单。
+> 以下基于 0.2.0 冻结时的 `cargo metadata` 与 `node_modules` 实测整理，仅作合规盘点，不构成法律意见，也未放宽白名单。0.3.0 新增了 `rusqlite`、`lopdf`、`umya-spreadsheet` 等依赖，本节尚未按 0.3.0 重新盘点。
 
 **Rust 依赖树**（workspace 全部依赖，含构建期 proc-macro）：
 
@@ -112,12 +129,14 @@ Quire 是书籍装订里的词：一叠对折好、等待装订的散页（"一�
 
 **前端依赖树**（`node_modules` 30 个包）：MIT（19）、`Apache-2.0 OR MIT`（3）、Apache-2.0（3）、MPL-2.0（2：`lightningcss`、`lightningcss-win32-x64-msvc`，经由 Vite 的 CSS 处理链）、`MIT OR Apache-2.0`（1）、ISC（1）、BSD-3-Clause（1）；`@silurus/ooxml` 为 MIT。`lightningcss` 同样是文件级 MPL-2.0、仅用于构建期，不影响打包产物中的自有代码许可，但应与 Rust 侧 MPL 依赖一并记录，若白名单收紧需评估替换。
 
-## 里程碑
+## 版本沿革
 
-- **M0** ✅ 选型：四项目尽调 → Tauri 2 + React 外壳；纯 Rust 分层内核；Office 走 `@silurus/ooxml`（路线 A）
-- **M1** ✅ 骨架：workspace、core、Markdown、PDF、Office、Tauri 壳、四步引导、NSIS 打包
-- **M2** ✅ 0.2.0：前端重写、Q01–Q10 可靠性修复（CLI 导出保护、`md/txt` 类型统一、同路径新快照、PDF 导航/缩放/进度恢复、单实例多文件队列、错误恢复卡、引导键盘与关联归属、编码/离线资源/锚点、关联脚本与许可盘点）
-- **M3** 后续：PDF 文本层选择 / 复制 / Ctrl+F 搜索（需先验证离线文本提取引擎与包体）、PDF 实际大纲/书签、`.doc/.ppt` 兜底、`SHOpenWithDialog` 兜底、按选定视觉方向落地正式界面
+- **0.1.0**：选型与骨架。Tauri 2 + React 外壳，纯 Rust 分层内核，Office 走 `@silurus/ooxml`，首次启动引导与 NSIS 打包。
+- **0.2.0**：日夜主题版。首页、阅读页、设置重做，可靠性修复与回归测试。
+- **M1**：Tauri 2 + React 19 + Rust workspace 重构；纯 Rust PDF 渲染；Liquid Glass 界面。
+- **M2**：本地批注、书签与进度库，中文全文搜索与命令面板，Office 大纲，Markdown/TXT 编辑，PDF 页面管理，XLSX 轻量编辑。
+- **M3**：PDF 划词批注与带批注 PDF 导出，分屏与伴读笔记，DOCX 轻量编辑，EPUB、CSV/TSV 与代码文件，书库收藏与标签，PPTX 放映，文件关联与打印。
+- **0.3.0**：以上内容的首次 GitHub 发布。
 
 ## 参考
 
