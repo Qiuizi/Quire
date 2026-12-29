@@ -6,7 +6,7 @@ use std::sync::Arc;
 use quire_core::AppError;
 use quire_office_meta::docx_edit::{
     DocxBlock, DocxBookmark, DocxDraft, DocxEditStore, DocxPatch, DocxPatchResult, DocxSaveResult,
-    DocxSessionInfo,
+    DocxSectionSetup, DocxSessionInfo,
 };
 use quire_office_meta::OfficeLimits;
 use tauri::State;
@@ -85,6 +85,12 @@ pub async fn docx_read_blocks_impl(
     .await
 }
 
+pub async fn docx_get_page_setup_impl(
+    store: Arc<DocxEditStore>,
+    session_id: String,
+) -> Result<Vec<DocxSectionSetup>, AppError> {
+    blocking(move || store.page_setup(&session_id)).await
+}
 pub async fn docx_list_bookmarks_impl(
     store: Arc<DocxEditStore>,
     session_id: String,
@@ -203,6 +209,20 @@ pub async fn docx_read_blocks(
     Ok(DocxReadBlocksResponse { start, blocks })
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocxPageSetupResponse {
+    pub sections: Vec<DocxSectionSetup>,
+}
+
+#[tauri::command]
+pub async fn docx_get_page_setup(
+    docx: State<'_, DocxEditState>,
+    session_id: String,
+) -> Result<DocxPageSetupResponse, AppError> {
+    let sections = docx_get_page_setup_impl(docx.store(), session_id).await?;
+    Ok(DocxPageSetupResponse { sections })
+}
 #[tauri::command]
 pub async fn docx_list_bookmarks(
     docx: State<'_, DocxEditState>,

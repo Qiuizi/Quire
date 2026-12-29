@@ -5,12 +5,14 @@ pub mod numbering;
 pub mod package;
 pub mod parse;
 pub mod patch;
+pub mod sections;
 pub mod session;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
 pub use parse::{parse_blocks, parse_styles, StyleSet};
 pub use patch::apply_patch_to_xml;
+pub use sections::DocxSectionSetup;
 pub use session::{DocxEditStore, DocxDraft, DocxSaveResult, DocxSessionInfo};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

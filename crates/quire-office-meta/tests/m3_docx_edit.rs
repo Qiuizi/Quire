@@ -1202,3 +1202,144 @@ fn v040_b6_hyperlink_patch_roundtrip_and_safety() {
     let blb = blocks2.iter().find(|b| b.text == "NewLink").unwrap();
     assert!(blb.hyperlinks.is_empty());
 }
+
+#[test]
+fn v040_b7_section_page_margins_roundtrip() {
+    use quire_office_meta::docx_edit::DocxPatch;
+    let limits = OfficeLimits::default();
+    let key = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    let sect = r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800" w:header="851" w:footer="992" w:gutter="0"/></w:sectPr>"#;
+    let doc_xml = sample_document_xml().replace("</w:body>", &format!("{sect}</w:body>"));
+    let orig = build_zip(&base_entries(&doc_xml, false), false);
+    let tmp = TempDir::new().unwrap();
+    let src = tmp.path().join("in.docx");
+    std::fs::write(&src, &orig).unwrap();
+    let store = DocxEditStore::default();
+    let info = store.open(key, &src, &orig, false, &limits).unwrap();
+    let sid = info.session_id.clone();
+    let sections = store.page_setup(&sid).unwrap();
+    assert_eq!(sections.len(), 1);
+    assert_eq!(sections[0].index, 0);
+    assert!((sections[0].page_width_cm - 21.0).abs() < 0.02);
+    assert!((sections[0].page_height_cm - 29.7).abs() < 0.02);
+    assert!((sections[0].margin_top_cm - 2.54).abs() < 0.01);
+    assert!((sections[0].margin_left_cm - 3.18).abs() < 0.02);
+    assert_eq!(sections[0].orientation, "portrait");
+
+    // 校验失败：负值、左右之和≥页宽、缺 sectionIndex。
+    let err = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::SetSectionPageMargins {
+                apply_to: "document".into(),
+                section_index: None,
+                margin_top_cm: -1.0,
+                margin_bottom_cm: 2.0,
+                margin_left_cm: 2.0,
+                margin_right_cm: 2.0,
+            }],
+            &limits,
+        )
+        .unwrap_err();
+    assert_eq!(code_of(&err), "INVALID_ARGUMENT");
+    assert!(format!("{err:?}").contains("marginTooLarge"));
+    let err = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::SetSectionPageMargins {
+                apply_to: "document".into(),
+                section_index: None,
+                margin_top_cm: 2.0,
+                margin_bottom_cm: 2.0,
+                margin_left_cm: 11.0,
+                margin_right_cm: 11.0,
+            }],
+            &limits,
+        )
+        .unwrap_err();
+    assert!(format!("{err:?}").contains("marginTooLarge"));
+    let err = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::SetSectionPageMargins {
+                apply_to: "section".into(),
+                section_index: None,
+                margin_top_cm: 2.0,
+                margin_bottom_cm: 2.0,
+                margin_left_cm: 2.0,
+                margin_right_cm: 2.0,
+            }],
+            &limits,
+        )
+        .unwrap_err();
+    assert_eq!(code_of(&err), "INVALID_ARGUMENT");
+
+    // 修改页边距：只改 top/bottom/left/right，header/footer/gutter 保留。
+    store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::SetSectionPageMargins {
+                apply_to: "document".into(),
+                section_index: None,
+                margin_top_cm: 2.0,
+                margin_bottom_cm: 1.5,
+                margin_left_cm: 2.5,
+                margin_right_cm: 2.25,
+            }],
+            &limits,
+        )
+        .unwrap();
+    let sections = store.page_setup(&sid).unwrap();
+    assert!((sections[0].margin_top_cm - 2.0).abs() < 0.01);
+    assert!((sections[0].margin_bottom_cm - 1.5).abs() < 0.01);
+    assert!((sections[0].margin_left_cm - 2.5).abs() < 0.01);
+    assert!((sections[0].margin_right_cm - 2.25).abs() < 0.01);
+    let target = tmp.path().join("out.docx");
+    store
+        .save_as(&sid, &target, false, &tmp.path().join("app"), &limits)
+        .unwrap();
+    let saved = std::fs::read(&target).unwrap();
+    let saved_xml = String::from_utf8_lossy(&{
+        let mut a = ZipArchive::new(Cursor::new(saved.clone())).unwrap();
+        let mut v = Vec::new();
+        a.by_name("word/document.xml").unwrap().read_to_end(&mut v).unwrap();
+        v
+    })
+    .into_owned();
+    assert!(saved_xml.contains("w:header=\"851\""));
+    assert!(saved_xml.contains("w:footer=\"992\""));
+    let reopened = DocxEditStore::default();
+    let info2 = reopened.open(key, &target, &saved, false, &limits).unwrap();
+    let sec2 = reopened.page_setup(&info2.session_id).unwrap();
+    assert!((sec2[0].margin_top_cm - 2.0).abs() < 0.01);
+
+    // 两节文档：只改指定节。
+    let two = sample_document_xml().replace(
+        "<w:p><w:r><w:t>Hello world</w:t></w:r></w:p>",
+        "<w:p><w:pPr><w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1000\" w:right=\"1000\" w:bottom=\"1000\" w:left=\"1000\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr></w:pPr><w:r><w:t>Hello world</w:t></w:r></w:p>",
+    ).replace("</w:body>", &format!("{sect}</w:body>"));
+    let orig2 = build_zip(&base_entries(&two, false), false);
+    let src2 = tmp.path().join("in2.docx");
+    std::fs::write(&src2, &orig2).unwrap();
+    let store2 = DocxEditStore::default();
+    let info3 = store2.open(key, &src2, &orig2, false, &limits).unwrap();
+    let secs = store2.page_setup(&info3.session_id).unwrap();
+    assert_eq!(secs.len(), 2);
+    store2
+        .apply_patches(
+            &info3.session_id,
+            &[DocxPatch::SetSectionPageMargins {
+                apply_to: "section".into(),
+                section_index: Some(0),
+                margin_top_cm: 3.0,
+                margin_bottom_cm: 3.0,
+                margin_left_cm: 3.0,
+                margin_right_cm: 3.0,
+            }],
+            &limits,
+        )
+        .unwrap();
+    let secs = store2.page_setup(&info3.session_id).unwrap();
+    assert!((secs[0].margin_top_cm - 3.0).abs() < 0.01);
+    assert!((secs[1].margin_top_cm - 2.54).abs() < 0.01);
+}

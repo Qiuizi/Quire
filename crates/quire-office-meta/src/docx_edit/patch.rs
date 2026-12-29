@@ -1076,6 +1076,35 @@ pub fn apply_patch_to_state(
     if patch_is_hyperlink(patch) {
         return apply_hyperlink_patch(state, styles, limits, track_revisions, patch);
     }
+    if let DocxPatch::SetSectionPageMargins {
+        apply_to,
+        section_index,
+        margin_top_cm,
+        margin_bottom_cm,
+        margin_left_cm,
+        margin_right_cm,
+    } = patch
+    {
+        let parsed: super::parse::ParsedDocument =
+            parse_for_state(state, styles, limits, track_revisions)?;
+        let (new_xml, changed) = super::sections::apply_margins_patch(
+            &state.xml,
+            limits,
+            apply_to,
+            *section_index,
+            *margin_top_cm,
+            *margin_bottom_cm,
+            *margin_left_cm,
+            *margin_right_cm,
+        )?;
+        let mut next = state.clone();
+        next.xml = new_xml;
+        let reparsed = parse_for_state(&next, styles, limits, track_revisions)?;
+        if reparsed.blocks.len() != parsed.blocks.len() {
+            return Err(AppError::docx_validation_failed("补丁后段落数量发生变化"));
+        }
+        return Ok((next, changed, Vec::new()));
+    }
     let xml = &state.xml;
     let parsed: super::parse::ParsedDocument = parse_for_state(state, styles, limits, track_revisions)?;
     let idx = patch.paragraph_index();

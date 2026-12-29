@@ -391,6 +391,16 @@ impl DocxEditStore {
         Ok(info)
     }
 
+    pub fn page_setup(
+        &self,
+        session_id: &str,
+    ) -> Result<Vec<super::DocxSectionSetup>, AppError> {
+        let map = self.lock();
+        let s = map
+            .get(session_id)
+            .ok_or_else(|| AppError::not_found(format!("DOCX 编辑会话不存在：{session_id}")))?;
+        Ok(super::sections::page_setup(&s.xml, &OfficeLimits::default()))
+    }
     pub fn list_bookmarks(&self, session_id: &str) -> Result<Vec<super::DocxBookmark>, AppError> {
         let map = self.lock();
         let s = map
