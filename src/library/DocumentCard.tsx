@@ -9,7 +9,9 @@ import TagDotBadge from "./TagDotBadge";
 import type { LibraryItem } from "./model";
 import type { LibraryPreview } from "../services/contractM3";
 import { ipcM3 } from "../services/ipcM3";
+import { ipcV040 } from "../services/ipcV040";
 import { isTauri } from "../services/env";
+import { localImageBlobUrl, localImagePreview } from "./localImageCover";
 
 const M3_COVER_KINDS = new Set(["epub", "csv", "tsv", "code", "image"]);
 
@@ -17,13 +19,28 @@ function M3Cover({ item }: { item: LibraryItem }) {
   const [preview, setPreview] = useState<LibraryPreview | null>(null);
   useEffect(() => {
     let alive = true;
+    let objectUrl: string | null = null;
     setPreview(null);
-    if (!item.docKey || !isTauri) return;
+    if (!isTauri) return;
+    if (item.kind === "image" && !item.docKey) {
+      ipcV040.imagePathThumb(item.path, 256)
+        .then((bytes) => {
+          if (!alive) return;
+          objectUrl = localImageBlobUrl(bytes);
+          setPreview(localImagePreview(item.docKey, objectUrl));
+        })
+        .catch(() => undefined);
+      return () => {
+        alive = false;
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      };
+    }
+    if (!item.docKey) return;
     ipcM3.libraryPreview(item.docKey, item.kind === "code" ? 5 : 4)
       .then((p) => { if (alive) setPreview(p); })
       .catch(() => undefined);
     return () => { alive = false; };
-  }, [item.docKey, item.kind]);
+  }, [item.docKey, item.kind, item.path]);
   return <LibraryCardCover preview={preview} title={item.name} kind={item.kind} />;
 }
 

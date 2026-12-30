@@ -434,3 +434,28 @@ fn siblings_natural_sort_open_sibling_and_library_cover() {
     assert_eq!(denied.code(), ErrorCode::InvalidArgument);
     assert_eq!(denied.to_payload().details.unwrap()["reason"], "pathNotAllowed");
 }
+#[test]
+fn image_path_thumb_generates_library_thumbnail_without_doc_key() {
+    let dir = temp_dir("path-thumb");
+    let img = write_file(&dir, "sample.png", &png_bytes(320, 200));
+    let bytes = runtime()
+        .block_on(commands_v40_image::image_path_thumb_impl(img.clone(), Some(256)))
+        .expect("本地图片路径应能生成缩略图");
+    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+    let decoded = image::load_from_memory(&bytes).unwrap();
+    assert!(decoded.width() <= 256 && decoded.height() <= 256);
+
+    let text = write_file(&dir, "not-image.txt", b"hello");
+    let unsupported = runtime()
+        .block_on(commands_v40_image::image_path_thumb_impl(text, None))
+        .unwrap_err();
+    assert_eq!(unsupported.code(), ErrorCode::UnsupportedFormat);
+
+    let missing = runtime()
+        .block_on(commands_v40_image::image_path_thumb_impl(
+            dir.join("missing.png").display().to_string(),
+            None,
+        ))
+        .unwrap_err();
+    assert_eq!(missing.code(), ErrorCode::NotFound);
+}

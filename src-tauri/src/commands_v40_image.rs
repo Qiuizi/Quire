@@ -413,6 +413,29 @@ pub async fn image_open_sibling(
     image_open_sibling_impl(state.ctx(), m2.backend()?, path, tab_id).await
 }
 
+/// 书库图片卡片缩略图：按本地路径生成 256px PNG 字节（用于最近阅读等尚未登记 docKey 的图片项）。
+pub async fn image_path_thumb_impl(path: String, size: Option<u32>) -> Result<Vec<u8>, AppError> {
+    tokio::task::spawn_blocking(move || {
+        let p = Path::new(&path);
+        let format = ImageKind::from_path(p)
+            .ok_or_else(|| AppError::unsupported_format("不是支持的图片格式"))?;
+        let meta = std::fs::metadata(p).map_err(|_| AppError::not_found("图片文件不存在"))?;
+        if meta.len() > quire_image::MAX_IMAGE_BYTES {
+            return Err(AppError::file_too_large(meta.len(), quire_image::MAX_IMAGE_BYTES));
+        }
+        let bytes = std::fs::read(p).map_err(|e| AppError::io(format!("无法读取图片：{e}")))?;
+        let target = size.unwrap_or(256).clamp(16, 512);
+        quire_image::thumb_png(&bytes, Some(format.as_str()), target)
+    })
+    .await
+    .map_err(|e| AppError::parse_failed(format!("缩略图任务异常：{e}")))?
+}
+
+#[tauri::command]
+pub async fn image_path_thumb(path: String, size: Option<u32>) -> Result<Vec<u8>, AppError> {
+    image_path_thumb_impl(path, size).await
+}
+
 #[tauri::command]
 pub async fn image_sibling_thumb(
     state: State<'_, AppState>,

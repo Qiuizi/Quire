@@ -189,7 +189,7 @@ export function imageAssetUrl(route: string): string {
   if (nested) {
     try { return decodeURIComponent(nested[1]); } catch { /* fall through */ }
   }
-  if (/^(?:https?:|quire-asset:|asset:)/i.test(trimmed)) return trimmed;
+  if (/^(?:https?:|quire-asset:|asset:|blob:|data:)/i.test(trimmed)) return trimmed;
   // Defensive: recover a URL that was already prefixed once and percent-encoded as a path segment.
   if (/^https?%3A/i.test(trimmed)) {
     try { return decodeURIComponent(trimmed); } catch { /* fall through */ }

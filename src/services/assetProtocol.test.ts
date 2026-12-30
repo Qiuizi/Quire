@@ -24,4 +24,8 @@ describe("image asset URL resolution (P0 double-prefix regression)", () => {
     expect(imageAssetUrl("image/17/1/thumb?size=96")).toBe("http://quire-asset.localhost/image/17/1/thumb?size=96");
     expect(resolveImageSrc(null)).toBe("");
   });
+
+  it("passes local blob URLs through untouched for library image thumbnails", () => {
+    expect(resolveImageSrc("blob:http://tauri.localhost/abc")).toBe("blob:http://tauri.localhost/abc");
+  });
 });
