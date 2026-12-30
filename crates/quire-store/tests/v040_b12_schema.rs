@@ -138,6 +138,15 @@ fn library_preview_image_returns_thumb_cover_url() {
         assert_eq!(preview.kind, "image");
         let cover = preview.cover_url.unwrap();
         assert!(cover.contains("/image/key/imgkey123/thumb?size=256"), "cover={cover}");
+        // Stale DB kinds ("text"/"unknown") from older versions must still yield a real image thumbnail.
+        conn.execute(
+            "INSERT INTO documents(doc_key, canonical_path, blake3_hash, size_bytes, mtime_ns, kind, title, missing, first_seen_at, last_opened_at) VALUES ('imgstale456', ?1, 'h', 8, 1, 'text', '旧图片', 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+            [img_path.display().to_string()],
+        )
+        .unwrap();
+        let stale = m3_library::library_preview(conn, "imgstale456", None).unwrap();
+        assert_eq!(stale.kind, "image");
+        assert!(stale.cover_url.unwrap().contains("/image/key/imgstale456/thumb?size=256"));
         Ok(())
     })
     .unwrap();

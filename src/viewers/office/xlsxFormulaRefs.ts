@@ -161,3 +161,25 @@ export function moveRefAtCaret(body: string, caret: number, key: ArrowKey): { bo
     moved: true,
   };
 }
+
+/** Draft-level helpers: `draft` includes the leading "=" while ref-index helpers operate on the body. */
+export function insertReferenceInFormulaDraft(draft: string, caret: number, range: CellRange): { draft: string; caret: number } {
+  if (!draft.startsWith("=")) {
+    const safe = Math.max(0, Math.min(caret, draft.length));
+    const label = rangeLabel(range);
+    return { draft: draft.slice(0, safe) + label + draft.slice(safe), caret: safe + label.length };
+  }
+  const body = draft.slice(1);
+  const at = Math.max(0, Math.min(caret - 1, body.length));
+  const res = insertRefAtCaret(body, at, range);
+  return { draft: `=${res.body}`, caret: res.caret + 1 };
+}
+
+export function moveReferenceInFormulaDraft(draft: string, caret: number, key: ArrowKey): { draft: string; caret: number; moved: boolean } {
+  if (!draft.startsWith("=")) return { draft, caret, moved: false };
+  const body = draft.slice(1);
+  const at = Math.max(0, Math.min(caret - 1, body.length));
+  const res = moveRefAtCaret(body, at, key);
+  if (!res.moved) return { draft, caret, moved: false };
+  return { draft: `=${res.body}`, caret: res.caret + 1, moved: true };
+}

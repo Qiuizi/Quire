@@ -3,7 +3,7 @@ import { buildExportHtml, escapeHtml } from "./exportHtml";
 export interface ExportSheet {
   name: string;
   rows: string[][];
-  /** Number of leading rows kept in <thead> and repeated on every printed page (header + frozen rows). */
+  /** Number of leading rows kept in <thead> and repeated on every printed page (0 = no repeated header). */
   headerRows?: number;
 }
 
@@ -11,15 +11,15 @@ function renderSheetTable(sheet: ExportSheet): string {
   const rows = sheet.rows;
   if (!rows.length) return `<p class="sheet-empty">（空工作表）</p>`;
   const cols = Math.max(1, ...rows.map((r) => r.length));
-  const headerCount = Math.max(1, Math.min(rows.length, Math.floor(sheet.headerRows ?? 1)));
+  const headerCount = Math.max(0, Math.min(rows.length, Math.floor(sheet.headerRows ?? 1)));
   const cellRow = (r: string[], tag: "th" | "td", idx: number) => {
     const tds: string[] = [];
     for (let c = 0; c < cols; c += 1) tds.push(`<${tag}>${escapeHtml(r[c] ?? "")}</${tag}>`);
     return `<tr data-row="${idx}">${tds.join("")}</tr>`;
   };
-  const thead = rows.slice(0, headerCount).map((r, i) => cellRow(r, "th", i)).join("");
+  const thead = headerCount > 0 ? `<thead>${rows.slice(0, headerCount).map((r, i) => cellRow(r, "th", i)).join("")}</thead>` : "";
   const tbody = rows.slice(headerCount).map((r, i) => cellRow(r, "td", i + headerCount)).join("");
-  return `<table><thead>${thead}</thead><tbody>${tbody}</tbody></table>`;
+  return `<table>${thead}<tbody>${tbody}</tbody></table>`;
 }
 
 export function sheetsToHtml(title: string, sheets: ExportSheet[], selected?: number[] | null): string {

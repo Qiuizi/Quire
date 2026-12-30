@@ -56,6 +56,10 @@ describe("N print preview and export HTML", () => {
     expect(thead).toContain("<th>冻结</th>");
     expect(thead).not.toContain("<th>a</th>");
     expect(sheetHtml).toContain("<td>a</td>");
+    const noHeader = sheetsToHtml("T", [{ name: "Calc", headerRows: 0, rows: [["197.5", "x"], ["2", "y"]] }]);
+    expect(noHeader).not.toContain("<thead>");
+    expect(noHeader).not.toContain("<th>");
+    expect(noHeader).toContain("<td>197.5</td>");
   });
   it("maps export errors and marks PPTX unsupported", () => {
     expect(pdfExportErrorMessage({ code: "INVALID_ARGUMENT", details: { reason: "invalidPageRange" } })).toBe("页码范围无效或超出页数");

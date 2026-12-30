@@ -329,7 +329,9 @@ export default function XlsxCellSelection({
     }
     const arrowKeys: ArrowKey[] = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
     if ((arrowKeys as string[]).includes(e.key) && m.draft.startsWith("=")) {
-      if (xlsxMoveFormulaRef(tabId, e.key as ArrowKey)) {
+      const caret = e.currentTarget.selectionStart ?? m.draft.length;
+      xlsxSetFormulaCaret(tabId, caret);
+      if (xlsxMoveFormulaRef(tabId, e.key as ArrowKey, caret)) {
         e.preventDefault();
         return;
       }

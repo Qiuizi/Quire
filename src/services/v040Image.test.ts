@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IMAGE_TOOLBAR_MAX_CONTROLS, clampZoom, fitZoom, formatLabel, formatZoom, imageErrorText, nextRotation } from "./contractV040";
+import { IMAGE_TOOLBAR_MAX_CONTROLS, clampZoom, fitZoom, fitZoomForBox, formatLabel, formatZoom, imageErrorText, nextRotation } from "./contractV040";
 import { imageToolbarKey } from "../workbench/toolbars/imageToolbarState";
 
 describe("O image viewer helpers", () => {
@@ -22,6 +22,17 @@ describe("O image viewer helpers", () => {
     expect(nextRotation(0, -1)).toBe(3);
     expect(nextRotation(3, 1)).toBe(0);
     expect(imageToolbarKey("C:/Docs/A.PNG")).toBe("c:\\docs\\a.png");
+  });
+  it("fits a 640x400 image using the measured box and reports the same zoom as the toolbar", () => {
+    expect(fitZoomForBox(640, 400, { w: 0, h: 0 }, true)).toBeNull();
+    const full = fitZoomForBox(640, 400, { w: 900, h: 600 }, false);
+    expect(full).toBe(1);
+    expect(formatZoom(full!)).toBe("100%");
+    const small = fitZoomForBox(640, 400, { w: 344, h: 224 }, false);
+    expect(small).toBeCloseTo(0.5, 5);
+    expect(formatZoom(small!)).toBe("50%");
+    expect(Math.round(640 * small!)).toBe(320);
+    expect(Math.round(400 * small!)).toBe(200);
   });
 });
 

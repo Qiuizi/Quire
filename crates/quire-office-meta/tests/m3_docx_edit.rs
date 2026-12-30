@@ -1352,3 +1352,61 @@ fn v040_b7_section_page_margins_roundtrip() {
     assert!((secs[0].margin_top_cm - 3.0).abs() < 0.01);
     assert!((secs[1].margin_top_cm - 2.54).abs() < 0.01);
 }
+
+#[test]
+fn v040_third_round_hyperlink_replace_text_preserves_link_runs() {
+    use quire_office_meta::docx_edit::DocxPatch;
+    let limits = OfficeLimits::default();
+    let doc_xml = sample_document_xml().replace(
+        r#"<w:p><w:hyperlink r:id="rId1"><w:r><w:t>Link</w:t></w:r></w:hyperlink></w:p>"#,
+        r#"<w:p><w:r><w:t>Visit </w:t></w:r><w:hyperlink r:id="rId1"><w:r><w:t>Link</w:t></w:r></w:hyperlink><w:r><w:t> now</w:t></w:r></w:p>"#,
+    );
+    let bytes = make_docx(&doc_xml, false);
+    let tmp = TempDir::new().unwrap();
+    let src = tmp.path().join("link-mixed.docx");
+    std::fs::write(&src, &bytes).unwrap();
+    let store = DocxEditStore::default();
+    let info = store.open("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", &src, &bytes, false, &limits).unwrap();
+    let sid = info.session_id.clone();
+    let blocks = get_blocks(&store, &sid, 100);
+    let block = blocks.iter().find(|b| b.text == "Visit Link now").unwrap();
+    assert_eq!(block.read_only_reasons, vec!["hyperlink".to_string()]);
+    let res = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::ReplaceText {
+                paragraph_index: block.paragraph_index,
+                base_text_hash: block.text_hash.clone(),
+                text: "Please visit Link later".into(),
+            }],
+            &limits,
+        )
+        .unwrap();
+    assert_eq!(res.changed[0].text, "Please visit Link later");
+    assert_eq!(res.changed[0].hyperlinks.len(), 1);
+    assert_eq!(res.changed[0].hyperlinks[0].char_start, 13);
+    assert_eq!(res.changed[0].hyperlinks[0].char_end, 17);
+    let out_path = tmp.path().join("out.docx");
+    store.save_as(&sid, &out_path, false, &tmp.path().join("app"), &limits).unwrap();
+    let out_bytes = std::fs::read(&out_path).unwrap();
+    let xml = String::from_utf8(doc_xml_of(&out_bytes)).unwrap();
+    assert!(xml.contains("<w:hyperlink"), "hyperlink wrapper must remain: {xml}");
+    assert!(xml.contains("Please visit "), "outside prefix updated: {xml}");
+    assert!(xml.contains(" later"), "outside suffix updated: {xml}");
+    assert!(xml.contains("<w:t>Link</w:t>") || xml.contains("<w:t xml:space=\"preserve\">Link</w:t>"), "link text untouched: {xml}");
+    let updated = get_blocks(&store, &sid, 100);
+    let updated = updated.iter().find(|b| b.paragraph_index == block.paragraph_index).unwrap();
+    let err = store
+        .apply_patches(
+            &sid,
+            &[DocxPatch::ReplaceText {
+                paragraph_index: block.paragraph_index,
+                base_text_hash: updated.text_hash.clone(),
+                text: "Please visit Lnk later".into(),
+            }],
+            &limits,
+        )
+        .unwrap_err();
+    assert_eq!(code_of(&err), "INVALID_ARGUMENT");
+    assert!(format!("{err:?}").contains("docxLinkLocked"));
+}

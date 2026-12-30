@@ -69,7 +69,7 @@ fn build_run(open: &[u8], rpr: &[u8], text: &str) -> Vec<u8> {
     out
 }
 
-fn replace_text(
+fn replace_text_plain(
     para: &[u8],
     detail: &ParagraphDetail,
     new_text: &str,
@@ -135,6 +135,138 @@ fn replace_text(
                 );
                 edits.push((detail.close_start, detail.close_start, ins.into_bytes()));
             }
+        }
+    }
+    Ok((apply_edits(para, edits), warnings))
+}
+
+fn replace_text(
+    para: &[u8],
+    detail: &ParagraphDetail,
+    new_text: &str,
+) -> Result<(Vec<u8>, Vec<String>), AppError> {
+    if detail.hyperlinks.is_empty() {
+        return replace_text_plain(para, detail, new_text);
+    }
+    let old_chars: Vec<char> = detail.runs.iter().flat_map(|r| r.text.chars()).collect();
+    let mut links: Vec<(usize, usize, String, usize)> = Vec::new();
+    for h in &detail.hyperlinks {
+        let start = h.char_start as usize;
+        let end = h.char_end as usize;
+        if start < end && end <= old_chars.len() {
+            links.push((start, end, old_chars[start..end].iter().collect(), h.start));
+        }
+    }
+    if links.is_empty() {
+        return replace_text_plain(para, detail, new_text);
+    }
+    links.sort_by_key(|(start, _, _, _)| *start);
+    // Determine which runs are inside hyperlinks (hyperlink XML stays untouched).
+    let mut run_ranges: Vec<(usize, usize)> = Vec::with_capacity(detail.runs.len());
+    let mut cursor = 0usize;
+    for r in &detail.runs {
+        let len = r.text.chars().count();
+        run_ranges.push((cursor, cursor + len));
+        cursor += len;
+    }
+    let overlaps_link = |rs: usize, re: usize| -> bool {
+        links.iter().any(|(ls, le, _, _)| {
+            if rs == re {
+                rs > *ls && rs < *le
+            } else {
+                rs < *le && re > *ls
+            }
+        })
+    };
+    let outside_text_runs: Vec<(&super::parse::ParaRun, usize, usize)> = detail
+        .runs
+        .iter()
+        .enumerate()
+        .filter(|(i, r)| {
+            let (rs, re) = run_ranges[*i];
+            !r.text.is_empty() && !r.t_nodes.is_empty() && !overlaps_link(rs, re)
+        })
+        .map(|(i, r)| {
+            let (rs, _) = run_ranges[i];
+            let region = links.iter().filter(|(_, le, _, _)| *le <= rs).count();
+            (r, region, rs)
+        })
+        .collect();
+    if outside_text_runs.is_empty() {
+        // Pure-hyperlink paragraph: keep the legacy behavior (text edits only the link runs).
+        return replace_text_plain(para, detail, new_text);
+    }
+    // New text must retain every link's visible text in order; surrounding/plain text is replaceable.
+    let new_chars: Vec<char> = new_text.chars().collect();
+    let mut segments: Vec<String> = Vec::with_capacity(links.len() + 1);
+    let mut new_pos = 0usize;
+    for (_, _, link_text, _) in &links {
+        let needle: Vec<char> = link_text.chars().collect();
+        let mut found = None;
+        if !needle.is_empty() && new_pos + needle.len() <= new_chars.len() {
+            for pos in new_pos..=(new_chars.len() - needle.len()) {
+                if new_chars[pos..pos + needle.len()] == needle[..] {
+                    found = Some(pos);
+                    break;
+                }
+            }
+        }
+        let Some(pos) = found else {
+            return Err(AppError::invalid_argument_reason(
+                "超链接文字不可修改，仅可编辑链接以外的文字",
+                "docxLinkLocked",
+            ));
+        };
+        segments.push(new_chars[new_pos..pos].iter().collect());
+        new_pos = pos + needle.len();
+    }
+    segments.push(new_chars[new_pos..].iter().collect());
+
+    let mut warnings = Vec::new();
+    if outside_text_runs.len() > 1 {
+        let mut sigs: Vec<(bool, bool, bool, bool, Option<String>, Option<String>)> = Vec::new();
+        for (r, _, _) in &outside_text_runs {
+            let st = parse_rpr_style(para, r.rpr);
+            let sig = (st.bold, st.italic, st.underline, st.strike, st.font_family, st.color);
+            if !sigs.contains(&sig) {
+                sigs.push(sig);
+            }
+        }
+        if sigs.len() > 1 {
+            warnings.push("mixedRunsCollapsed".to_string());
+        }
+    }
+    let mut edits: Vec<(usize, usize, Vec<u8>)> = Vec::new();
+    for (region, segment) in segments.iter().enumerate() {
+        let runs_in_region: Vec<&super::parse::ParaRun> = outside_text_runs
+            .iter()
+            .filter(|(_, reg, _)| *reg == region)
+            .map(|(r, _, _)| *r)
+            .collect();
+        if let Some(first) = runs_in_region.first() {
+            for (i, tn) in first.t_nodes.iter().enumerate() {
+                if i == 0 {
+                    edits.push((tn.tag_start, tn.tag_end, t_element(segment)));
+                } else {
+                    edits.push((tn.tag_start, tn.tag_end, t_element("")));
+                }
+            }
+            for run in runs_in_region.iter().skip(1) {
+                for tn in &run.t_nodes {
+                    edits.push((tn.tag_start, tn.tag_end, t_element("")));
+                }
+            }
+        } else if !segment.is_empty() {
+            let insert_at = if region < links.len() {
+                links[region].3
+            } else {
+                detail.close_start
+            };
+            let ins = format!(
+                "<w:r><w:t xml:space=\"preserve\">{}</w:t></w:r>",
+                escape_text(segment)
+            );
+            edits.push((insert_at, insert_at, ins.into_bytes()));
         }
     }
     Ok((apply_edits(para, edits), warnings))

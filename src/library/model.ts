@@ -182,6 +182,7 @@ export function categoryLabel(category: LibraryCategory): string {
     if (k === "epub") return "EPUB";
     if (k === "csv") return "CSV";
     if (k === "code") return "代码";
+    if (k === "image") return "图片";
     return k.toUpperCase();
   }
   return "文档";

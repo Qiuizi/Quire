@@ -5,7 +5,7 @@ import { ipcV040 } from "../../services/ipcV040";
 import { isTauri } from "../../services/env";
 import { openPath } from "../../stores/workspaceStore";
 import { getFocusedTabId } from "../../stores/splitStore";
-import { clampZoom, fitZoom, formatLabel, formatZoom, imageErrorText, nextRotation, type ImageInfo, type ImageSiblings } from "../../services/contractV040";
+import { clampZoom, fitZoomForBox, formatLabel, formatZoom, imageErrorText, nextRotation, type ImageInfo, type ImageSiblings } from "../../services/contractV040";
 import { imageToolbarKey, publishImageToolbarState, type ImageToolbarState } from "../../workbench/toolbars/imageToolbarState";
 import CanvasErrorView from "../../workbench/CanvasErrorView";
 import { toAppError } from "../../services/errors";
@@ -32,7 +32,7 @@ export default function ImageViewer() {
 
   useEffect(() => {
     let alive = true;
-    setError(null); setInfo(null); setRotation(0); setPan({ x: 0, y: 0 }); setFit(true); setPlaying(true); setOriginal(false);
+    setError(null); setInfo(null); setRotation(0); setPan({ x: 0, y: 0 }); setFit(true); setPlaying(true); setOriginal(false); setBox({ w: 0, h: 0 }); setZoom(1);
     if (!isTauri) {
       setInfo({ format: "png", width: 1200, height: 800, rawWidth: 1200, rawHeight: 800, exifOrientation: 1, animated: false, frameCount: 1, hasAlpha: true, sizeBytes: 0, needsDownsample: false, displayUrl: "", originalUrl: "", screenUrl: null, rawUrl: null, thumbUrl: "", svg: null, warnings: [] });
       return;
@@ -40,8 +40,6 @@ export default function ImageViewer() {
     void ipcV040.imageInfo(docId, rev).then((i) => {
       if (!alive) return;
       setInfo(i);
-      const w = i.width, h = i.height;
-      window.setTimeout(() => { if (alive) setZoom(fitZoom(w, h, box.w, box.h)); }, 0);
       return ipcV040.imageListSiblings(docId, rev, "natural");
     }).then((s) => { if (alive && s) setSiblings(s); }).catch((e) => { if (alive) { const err = toAppError(e); setError({ ...err, message: imageErrorText(err.code) }); } });
     return () => { alive = false; };
@@ -70,21 +68,26 @@ export default function ImageViewer() {
   useEffect(() => {
     const el = boxRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
+    const update = () => setBox((old) => {
+      const w = el.clientWidth, h = el.clientHeight;
+      return old.w === w && old.h === h ? old : { w, h };
+    });
+    const ro = new ResizeObserver(update);
     ro.observe(el);
-    setBox({ w: el.clientWidth, h: el.clientHeight });
+    update();
     return () => ro.disconnect();
-  }, []);
+  }, [info, error]);
 
   const computeFit = useCallback(() => {
     if (!info) return 1;
     const rotated = rotation % 2 === 1;
     const iw = rotated ? info.height : info.width;
     const ih = rotated ? info.width : info.height;
-    const maxH = Math.max(100, box.h - (stripOpen ? 96 : 24));
-    const z = fitZoom(iw, ih, Math.max(100, box.w - 24), maxH);
+    const z = fitZoomForBox(iw, ih, box, stripOpen);
+    if (z === null) return null;
     setFit(true); setPan({ x: 0, y: 0 }); setZoom(z);
-  }, [info, rotation, box.w, box.h, stripOpen]);
+    return z;
+  }, [info, rotation, box, stripOpen]);
 
   useEffect(() => { if (fit && info) computeFit(); }, [fit, info, rotation, box.w, box.h, stripOpen, computeFit]);
 

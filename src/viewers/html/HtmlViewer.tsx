@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useCurrentAdapter } from "../AdapterContext";
 import { invoke } from "@tauri-apps/api/core";
 import { ipcM2 } from "../../services/ipcM2";
@@ -32,6 +33,19 @@ export function injectBaseHref(html: string, baseUrl: string): string {
   return `${tag}${html}`;
 }
 
+export type HtmlFrameMode = "empty" | "loading" | "error" | "srcdoc" | "url";
+/** Tauri preview must render same-origin srcDoc only; a failed fetch shows an error instead of falling back to a cross-origin src. */
+export function htmlFrameRenderMode(previewUrl: string | null | undefined, docHtml: string | null, tauri: boolean, loadFailed: boolean): HtmlFrameMode {
+  if (!previewUrl) return "empty";
+  if (!tauri || previewUrl === "about:blank") return "url";
+  if (docHtml) return "srcdoc";
+  return loadFailed ? "error" : "loading";
+}
+export interface PendingLinkConfirm { kind: "external" | "local"; target: string; message: string }
+export function linkConfirmMessage(info: { kind: "anchor" | "external" | "local"; target: string }): string {
+  return info.kind === "local" ? `将打开本地文件：${info.target}？` : `将在系统浏览器中打开 ${info.target}？`;
+}
+
 export function classifyLink(href: string, basePath: string): { kind: "anchor" | "external" | "local"; target: string } {
   const h = href.trim();
   if (h.startsWith("#")) return { kind: "anchor", target: h };
@@ -62,20 +76,24 @@ export default function HtmlViewer() {
   const [pendingDraft, setPendingDraft] = useState(false);
   const [saving, setSaving] = useState(false);
   const [docHtml, setDocHtml] = useState<string | null>(null);
+  const [frameError, setFrameError] = useState<string | null>(null);
+  const [frameAttempt, setFrameAttempt] = useState(0);
+  const [confirmLink, setConfirmLink] = useState<PendingLinkConfirm | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const frameCleanupRef = useRef<(() => void) | null>(null);
 
   /* Load the sanitized preview HTML so the sandboxed iframe can stay same-origin (no scripts) and links can be intercepted. */
   useEffect(() => {
     let alive = true;
-    if (!preview?.url) { setDocHtml(null); return; }
-    if (!isTauri || preview.url === "about:blank") { setDocHtml(null); return; }
+    setDocHtml(null); setFrameError(null);
+    if (!preview?.url) return;
+    if (!isTauri || preview.url === "about:blank") return;
     void fetch(preview.url)
       .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
       .then((html) => { if (alive) setDocHtml(injectBaseHref(html, preview.url)); })
-      .catch(() => { if (alive) setDocHtml(null); });
+      .catch((e) => { if (alive) { setDocHtml(null); setFrameError(e instanceof Error && e.message ? e.message : "无法读取预览内容"); } });
     return () => { alive = false; };
-  }, [preview?.url]);
+  }, [preview?.url, frameAttempt]);
 
 
   const prepare = async () => {
@@ -165,7 +183,7 @@ export default function HtmlViewer() {
     let doc: Document | null = null;
     try { doc = iframeRef.current?.contentDocument ?? null; } catch { doc = null; }
     if (!doc) return;
-    const onClick = async (e: MouseEvent) => {
+    const onClick = (e: MouseEvent) => {
       const a = (e.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!a) return;
       e.preventDefault();
@@ -178,13 +196,7 @@ export default function HtmlViewer() {
         try { target?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { /* ignore */ }
         return;
       }
-      if (info.kind === "external") {
-        if (!window.confirm(`将在系统浏览器中打开 ${info.target}？`)) return;
-        await systemApi.openExternal(info.target).catch(() => toast("无法打开系统浏览器"));
-      } else {
-        if (!window.confirm(`将打开本地文件：${info.target}？`)) return;
-        window.dispatchEvent(new CustomEvent("quire:open-local-link", { detail: { path: info.target } }));
-      }
+      setConfirmLink({ kind: info.kind, target: info.target, message: linkConfirmMessage(info) });
     };
     const onSubmit = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
     doc.addEventListener("click", onClick, true);
@@ -194,12 +206,23 @@ export default function HtmlViewer() {
     };
   };
   useEffect(() => () => { frameCleanupRef.current?.(); }, []);
+  useEffect(() => { if (docHtml) bindFrameLinks(); }, [docHtml, path]);
 
   const openInBrowser = async () => {
     if (!preview) return;
-    if (!window.confirm(`将在系统浏览器中打开 ${preview.url}？`)) return;
-    await systemApi.openExternal(preview.url).catch(() => toast("无法打开系统浏览器"));
+    setConfirmLink({ kind: "external", target: preview.url, message: `将在系统浏览器中打开 ${preview.url}？` });
   };
+  const acceptPendingLink = async () => {
+    const pending = confirmLink;
+    setConfirmLink(null);
+    if (!pending) return;
+    if (pending.kind === "external") {
+      await systemApi.openExternal(pending.target).catch(() => toast("无法打开系统浏览器"));
+    } else {
+      window.dispatchEvent(new CustomEvent("quire:open-local-link", { detail: { path: pending.target } }));
+    }
+  };
+  const frameMode = htmlFrameRenderMode(preview?.url, docHtml, isTauri, frameError !== null);
 
   if (error) return <CanvasErrorView error={error} actions={{ retry: () => void prepare(), home: () => undefined, relocate: () => undefined, openTabs: () => { setError(null); setView("source"); }, reveal: () => undefined }} />;
   if (!preview && !file) return <div className="html-loading">正在准备安全预览…</div>;
@@ -208,7 +231,18 @@ export default function HtmlViewer() {
     <div className="html-viewer" data-view={view} data-editing={editing ? "true" : "false"} style={{ height: "100%", width: "100%", position: "relative", display: "flex", flexDirection: editing ? "row" : "column" }}>
       {pendingDraft ? <div className="m3-code-draft-banner">发现未保存草稿 · 恢复 / 丢弃<button onClick={() => { setView("source"); setPendingDraft(false); }}>恢复</button></div> : null}
       <div className="html-preview-wrap" style={{ flex: 1, minHeight: 0, position: "relative", display: view === "preview" || editing ? "block" : "none" }}>
-        {preview ? <iframe ref={iframeRef} className="html-frame" title={preview.title ?? "HTML 安全预览"} srcDoc={docHtml ?? undefined} src={docHtml ? undefined : preview.url} sandbox="allow-same-origin" referrerPolicy="no-referrer" onLoad={bindFrameLinks} style={{ width: "100%", height: "100%", border: 0, background: "#fff" }} /> : <div className="html-empty">尚无安全预览，保存源码后将刷新。</div>}
+        {preview ? (
+          frameMode === "srcdoc" ? (
+            <iframe ref={iframeRef} className="html-frame" title={preview.title ?? "HTML 安全预览"} srcDoc={docHtml ?? undefined} sandbox="allow-same-origin" referrerPolicy="no-referrer" onLoad={bindFrameLinks} style={{ width: "100%", height: "100%", border: 0, background: "#fff" }} />
+          ) : frameMode === "url" ? (
+            <iframe ref={iframeRef} className="html-frame" title={preview.title ?? "HTML 安全预览"} src={preview.url} sandbox="allow-same-origin" referrerPolicy="no-referrer" onLoad={bindFrameLinks} style={{ width: "100%", height: "100%", border: 0, background: "#fff" }} />
+          ) : frameMode === "error" ? (
+            <div className="html-empty" role="alert">
+              <div>预览加载失败：{frameError ?? "无法读取预览内容"}</div>
+              <button type="button" onClick={() => setFrameAttempt((n) => n + 1)}>重试</button>
+            </div>
+          ) : <div className="html-loading">正在加载安全预览…</div>
+        ) : <div className="html-empty">尚无安全预览，保存源码后将刷新。</div>}
         {pill ? (
           <button type="button" className="html-pill" aria-expanded={pillOpen} onClick={() => setPillOpen((v) => !v)} style={{ position: "absolute", right: 16, bottom: 16 }}>{pill}</button>
         ) : null}
@@ -228,6 +262,26 @@ export default function HtmlViewer() {
               onSave={(asCopy) => { if (editing) void save(asCopy); }} />
           </div>
         </div>
+      ) : null}
+      {confirmLink ? createPortal(
+        <div
+          className="html-link-confirm-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="打开链接确认"
+          style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(15, 23, 42, 0.38)", display: "flex", alignItems: "center", justifyContent: "center" }}
+          onPointerDown={(e) => { if (e.target === e.currentTarget) setConfirmLink(null); }}
+        >
+          <div className="html-link-confirm-card" style={{ width: 380, maxWidth: "calc(100vw - 32px)", background: "#ffffff", color: "#111827", borderRadius: 12, padding: 16, boxShadow: "0 20px 50px rgba(15, 23, 42, 0.28)", fontSize: 13 }}>
+            <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 8 }}>打开链接</div>
+            <div style={{ wordBreak: "break-all", lineHeight: 1.5, marginBottom: 14 }}>{confirmLink.message}</div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button type="button" onClick={() => setConfirmLink(null)}>取消</button>
+              <button type="button" className="m3-btn-primary" onClick={() => void acceptPendingLink()}>打开</button>
+            </div>
+          </div>
+        </div>,
+        document.body,
       ) : null}
     </div>
   );

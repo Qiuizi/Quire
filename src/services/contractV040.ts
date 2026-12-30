@@ -46,6 +46,14 @@ export function fitZoom(iw: number, ih: number, cw: number, ch: number): number 
   if (iw <= 0 || ih <= 0 || cw <= 0 || ch <= 0) return 1;
   return Math.min(1, Math.max(0.05, Math.min(cw / iw, ch / ih)));
 }
+/** Fit-to-window zoom using the real measured canvas box; returns null until the box is laid out. */
+export function fitZoomForBox(iw: number, ih: number, box: { w: number; h: number }, stripOpen: boolean): number | null {
+  if (iw <= 0 || ih <= 0 || box.w <= 0 || box.h <= 0) return null;
+  const cw = box.w - 24;
+  const ch = box.h - (stripOpen ? 96 : 24);
+  if (cw <= 0 || ch <= 0) return null;
+  return fitZoom(iw, ih, cw, ch);
+}
 export function clampZoom(z: number): number { return Math.min(8, Math.max(0.05, z)); }
 export function formatZoom(z: number): string { return `${Math.round(z * 100)}%`; }
 export function nextRotation(r: 0|1|2|3, delta: -1|1): 0|1|2|3 { return (((r + delta) % 4 + 4) % 4) as 0|1|2|3; }
@@ -53,7 +61,7 @@ export function formatLabel(f: ImageInfo["format"]): string { return f === "jpeg
 export function frameAtElapsed(elapsedMs: number, frameCount: number, avgFrameMs = 100): number { if (frameCount <= 1 || avgFrameMs <= 0) return 0; return Math.floor(elapsedMs / avgFrameMs) % frameCount; }
 
 
-export interface XlsxViewInfo { sheetIndex: number; frozen: { rows: number; cols: number }; autoFilter: boolean; autoFilterRef: string | null; }
+export interface XlsxViewInfo { sheetIndex: number; frozen: { rows: number; cols: number }; autoFilter: boolean; autoFilterRef: string | null; printTitleRows?: number; }
 export function parseRangeRef(ref: string | null): { r1: number; c1: number; r2: number; c2: number } | null {
   if (!ref) return null;
   const m = ref.replace(/\$/g, "").toUpperCase().match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);

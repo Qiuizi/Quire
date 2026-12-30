@@ -398,6 +398,58 @@ pub struct XlsxViewInfo {
     pub frozen: FrozenPane,
     pub auto_filter: bool,
     pub auto_filter_ref: Option<String>,
+    /// Number of repeating header rows from the workbook's `_xlnm.Print_Titles` defined name (0 = none).
+    pub print_title_rows: u32,
+}
+
+fn print_title_row_count(ref_text: &str) -> u32 {
+    let first_area = ref_text.split(',').next().unwrap_or("").trim();
+    let rhs = first_area.rsplit_once('!').map(|(_, r)| r).unwrap_or(first_area).trim();
+    let mut parts = rhs.split(':');
+    let first = parts.next().unwrap_or("");
+    let second = parts.next().unwrap_or(first);
+    let digits = |s: &str| -> Option<u32> {
+        let d: String = s.chars().filter(|c| c.is_ascii_digit()).collect();
+        if d.is_empty() { None } else { d.parse::<u32>().ok() }
+    };
+    match (digits(first), digits(second)) {
+        (Some(a), Some(b)) if a > 0 && b > 0 => b.saturating_sub(a) + 1,
+        _ => 0,
+    }
+}
+
+fn parse_print_title_rows(xml: &[u8], sheet_index: u32, _limits: &OfficeLimits) -> Result<u32, AppError> {
+    let mut reader = xml_reader(xml);
+    let mut buf = Vec::new();
+    let mut active = false;
+    let mut text = String::new();
+    loop {
+        buf.clear();
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) if e.name().local_name().as_ref() == b"definedName" => {
+                let name = attr_val_ci_ok(&e, b"name").unwrap_or_default();
+                let local = attr_val_ci_ok(&e, b"localSheetId").and_then(|v| v.trim().parse::<u32>().ok());
+                active = name == "_xlnm.Print_Titles" && local == Some(sheet_index);
+                text.clear();
+            }
+            Ok(Event::End(e)) if e.name().local_name().as_ref() == b"definedName" => {
+                if active {
+                    let rows = print_title_row_count(&text);
+                    active = false;
+                    if rows > 0 {
+                        return Ok(rows);
+                    }
+                }
+            }
+            Ok(Event::Text(e)) if active => {
+                text.push_str(&crate::zip_util::text_content(&e)?);
+            }
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(xml_err(e)),
+            _ => {}
+        }
+    }
+    Ok(0)
 }
 
 fn parse_auto_filter(xml: &[u8], _limits: &OfficeLimits) -> Result<Option<String>, AppError> {
@@ -445,6 +497,7 @@ pub fn xlsx_view_info(
         None => HashMap::new(),
     };
     let sheet = &wb_sheets[sheet_index as usize];
+    let print_title_rows = parse_print_title_rows(&wb_xml, sheet_index, limits)?;
     let mut frozen = FrozenPane::default();
     let mut auto_filter_ref = None;
     if let Some(rid) = &sheet.target {
@@ -460,5 +513,6 @@ pub fn xlsx_view_info(
         frozen,
         auto_filter: auto_filter_ref.is_some(),
         auto_filter_ref,
+        print_title_rows,
     })
 }

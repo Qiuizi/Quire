@@ -42,6 +42,7 @@ fn v040_b9_xlsx_view_info_frozen_autofilter_and_errors() {
     assert_eq!(plain.frozen.columns, 0);
     assert!(!plain.auto_filter);
     assert!(plain.auto_filter_ref.is_none());
+    assert_eq!(plain.print_title_rows, 0);
 
     let enriched = rewrite_entries(&base, |name, data| {
         if name != "xl/worksheets/sheet1.xml" {
@@ -74,6 +75,23 @@ fn v040_b9_xlsx_view_info_frozen_autofilter_and_errors() {
     assert_eq!(info.frozen.columns, 1);
     assert!(info.auto_filter);
     assert_eq!(info.auto_filter_ref.as_deref(), Some("A1:C5"));
+    assert_eq!(info.print_title_rows, 0);
+
+    // Only an explicit Print_Titles defined name repeats header rows on continuation pages.
+    let titled = rewrite_entries(&base, |name, data| {
+        if name != "xl/workbook.xml" {
+            return data;
+        }
+        let mut xml = String::from_utf8(data).unwrap();
+        if let Some(pos) = xml.find("</workbook>") {
+            xml.insert_str(pos, "<definedNames><definedName name=\"_xlnm.Print_Titles\" localSheetId=\"0\">Sheet1!$1:$2</definedName></definedNames>");
+        }
+        xml.into_bytes()
+    });
+    let titled_info = xlsx_view_info(&titled, 0, &OfficeLimits::default()).unwrap();
+    assert_eq!(titled_info.print_title_rows, 2);
+    let other_sheet = xlsx_view_info(&titled, 1, &OfficeLimits::default());
+    assert!(other_sheet.is_err() || other_sheet.unwrap().print_title_rows == 0);
 
     let err = xlsx_view_info(&base, 9, &OfficeLimits::default()).unwrap_err();
     assert!(matches!(err, quire_core::AppError::InvalidArgument { .. }));

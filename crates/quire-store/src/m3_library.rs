@@ -845,6 +845,22 @@ fn language_from_ext(path: &str) -> Option<String> {
         .map(|e| e.to_ascii_lowercase())
 }
 
+fn image_extension(path: &str) -> bool {
+    matches!(
+        language_from_ext(path).as_deref(),
+        Some("png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "svg" | "tif" | "tiff" | "ico" | "avif")
+    )
+}
+
+/// Resolve stale library kinds (old rows may store "text"/"unknown" for images) from the real path.
+pub fn effective_kind_for_path(kind: &str, path: &str) -> String {
+    if kind == "image" || image_extension(path) {
+        "image".to_string()
+    } else {
+        kind.to_string()
+    }
+}
+
 pub fn library_preview(
     conn: &Connection,
     doc_key: &str,
@@ -853,9 +869,10 @@ pub fn library_preview(
     let doc = identity::get_document(conn, doc_key)?;
     let limit = max_lines.unwrap_or(12).clamp(1, 100) as usize;
     let title = effective_title(&doc);
+    let kind = effective_kind_for_path(&doc.kind, &doc.canonical_path);
     let mut preview = LibraryPreview {
         doc_key: doc.doc_key.clone(),
-        kind: doc.kind.clone(),
+        kind: kind.clone(),
         cover_url: None,
         title,
         authors: Vec::new(),
@@ -863,7 +880,7 @@ pub fn library_preview(
         rows: Vec::new(),
         language: doc.language.clone(),
     };
-    match doc.kind.as_str() {
+    match kind.as_str() {
         "csv" => {
             preview.rows = crate::csv_doc::preview_rows(Path::new(&doc.canonical_path), limit).unwrap_or_default();
         }

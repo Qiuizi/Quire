@@ -22,7 +22,7 @@ import {
 } from "../../stores/editStore";
 import { normalizeCellAddress } from "../../lib/officePosition";
 import { adoptRecalcSession, noteRecalcSummary, subscribeRecalcResult } from "./xlsxRecalcStore";
-import { insertRefAtCaret, moveRefAtCaret, normalizeRange, type ArrowKey, type CellRange } from "./xlsxFormulaRefs";
+import { insertReferenceInFormulaDraft, moveReferenceInFormulaDraft, normalizeRange, type ArrowKey, type CellRange } from "./xlsxFormulaRefs";
 
 export interface XlsxUndoEntry {
   sheetIndex: number;
@@ -411,6 +411,7 @@ export async function setXlsxEditing(tabId: string, on: boolean, adapter: Adapte
     attachSessionRecalc(tabId, cur.session);
     syncViewerSelection(tabId);
     void fetchCell(tabId);
+    void refreshRecalcOverrideCells(tabId);
     syncExternal(tabId);
     return;
   }
@@ -445,6 +446,7 @@ export async function setXlsxEditing(tabId: string, on: boolean, adapter: Adapte
     syncViewerSelection(tabId);
     await restoreDraft(tabId);
     await fetchCell(tabId);
+    await refreshRecalcOverrideCells(tabId);
     syncExternal(tabId);
     if (ro.readOnly && ro.reason) toast(ro.reason);
   } catch (e) {
@@ -492,18 +494,18 @@ export function xlsxInsertFormulaReference(tabId: string, range: CellRange, care
   const s = getXlsxState(tabId);
   if (!s.editingCell || !s.draft.startsWith("=")) return false;
   const at = caret ?? s.formulaCaret;
-  const res = insertRefAtCaret(s.draft.slice(1), at, range);
-  set(tabId, { draft: `=${res.body}`, formulaCaret: res.caret + 1 });
+  const res = insertReferenceInFormulaDraft(s.draft, at, range);
+  set(tabId, { draft: res.draft, formulaCaret: res.caret });
   return true;
 }
 
 /** Move the reference token near the caret with an arrow key (returns true if consumed). */
-export function xlsxMoveFormulaRef(tabId: string, key: ArrowKey): boolean {
+export function xlsxMoveFormulaRef(tabId: string, key: ArrowKey, caretOverride?: number): boolean {
   const s = getXlsxState(tabId);
   if (!s.editingCell || !s.draft.startsWith("=")) return false;
-  const res = moveRefAtCaret(s.draft.slice(1), s.formulaCaret, key);
+  const res = moveReferenceInFormulaDraft(s.draft, caretOverride ?? s.formulaCaret, key);
   if (!res.moved) return false;
-  set(tabId, { draft: `=${res.body}`, formulaCaret: res.caret + 1 });
+  set(tabId, { draft: res.draft, formulaCaret: res.caret });
   return true;
 }
 
@@ -512,56 +514,55 @@ export function xlsxCancelEdit(tabId: string): void {
 }
 
 function attachSessionRecalc(tabId: string, session: XlsxEditSessionM2): void {
-  adoptRecalcSession(tabId, session.sessionId, session.formulaCount ?? 0);
+  adoptRecalcSession(tabId, session.sessionId, session.formulaCount ?? 0, session.sheets);
   const oldSub = recalcSubs.get(tabId);
   if (oldSub) oldSub();
   recalcSubs.set(tabId, subscribeRecalcResult(tabId, () => { void refreshRecalcOverrideCells(tabId); }));
 }
 
-/** Read the session window(s) and overlay all recalculated/formula/error cells so dependent cells refresh in the UI. */
+/** Read every worksheet's session window and overlay all recalculated/formula/error cells so cross-sheet dependents refresh in the UI. */
 export async function refreshRecalcOverrideCells(tabId: string): Promise<void> {
   const s = getXlsxState(tabId);
   const session = s.session;
   if (!session) return;
-  const sheetIndex = s.activeSheet;
-  const info = session.sheets[sheetIndex];
-  if (!info) return;
-  const maxRows = Math.min(Math.max(0, info.rowCount), 1200);
-  const maxCols = Math.min(Math.max(0, info.columnCount), 50);
-  if (maxRows <= 0 || maxCols <= 0) return;
-  const chunkCols = Math.min(maxCols, 25);
-  const rowsPerChunk = Math.max(1, Math.floor(20_000 / chunkCols));
   const updates: Record<string, XlsxCellM2> = {};
-  let activeCell: XlsxCellM2 | null = null;
-  for (let r = 0; r < maxRows; r += rowsPerChunk) {
-    const rc = Math.min(rowsPerChunk, maxRows - r);
-    for (let c = 0; c < maxCols; c += chunkCols) {
-      const cc = Math.min(chunkCols, maxCols - c);
-      let win;
-      try {
-        win = await ipcM2.xlsxReadWindow(session.sessionId, sheetIndex, r, rc, c, cc);
-      } catch { return; }
-      for (let rr = 0; rr < win.cells.length; rr += 1) {
-        const rowCells = win.cells[rr] ?? [];
-        for (let k = 0; k < rowCells.length; k += 1) {
-          const cell = rowCells[k];
-          if (!cell) continue;
-          const key = keyOf(sheetIndex, cell.address);
-          const relevant = Boolean(cell.formula) || cell.valueType === "error" || cell.unsupported
-            || cell.recalcState === "recalculated" || cell.recalcState === "unsupported";
-          if (relevant) updates[key] = cell;
-          if (r + rr === (parseCellAddress(s.activeCell)?.row ?? 1) - 1 && c + k === (parseCellAddress(s.activeCell)?.col ?? 1) - 1) {
-            activeCell = cell;
+  const chunkCols = 25;
+  const rowsPerChunk = Math.max(1, Math.floor(20_000 / chunkCols));
+  for (let sheetIndex = 0; sheetIndex < session.sheets.length; sheetIndex += 1) {
+    const info = session.sheets[sheetIndex];
+    if (!info) continue;
+    const maxRows = Math.min(Math.max(0, info.rowCount), 1200);
+    const maxCols = Math.min(Math.max(0, info.columnCount), 50);
+    if (maxRows <= 0 || maxCols <= 0) continue;
+    for (let r = 0; r < maxRows; r += rowsPerChunk) {
+      const rc = Math.min(rowsPerChunk, maxRows - r);
+      for (let c = 0; c < maxCols; c += chunkCols) {
+        const cc = Math.min(chunkCols, maxCols - c);
+        let win;
+        try {
+          win = await ipcM2.xlsxReadWindow(session.sessionId, sheetIndex, r, rc, c, cc);
+        } catch { return; }
+        for (let rr = 0; rr < win.cells.length; rr += 1) {
+          const rowCells = win.cells[rr] ?? [];
+          for (let k = 0; k < rowCells.length; k += 1) {
+            const cell = rowCells[k];
+            if (!cell) continue;
+            const key = keyOf(sheetIndex, cell.address);
+            const relevant = Boolean(cell.formula) || cell.valueType === "error" || cell.unsupported
+              || cell.recalcState === "recalculated" || cell.recalcState === "unsupported";
+            if (relevant) updates[key] = cell;
           }
         }
       }
     }
   }
   const cur = getXlsxState(tabId);
-  if (!cur.session || cur.session.sessionId !== session.sessionId || cur.activeSheet !== sheetIndex) return;
+  if (!cur.session || cur.session.sessionId !== session.sessionId) return;
+  const activeKey = keyOf(cur.activeSheet, cur.activeCell);
+  const activeCell = updates[activeKey] ?? null;
   set(tabId, {
     overrideCells: { ...cur.overrideCells, ...updates },
-    ...(activeCell && cur.activeCell ? { cell: activeCell } : {}),
+    ...(activeCell ? { cell: activeCell } : {}),
   });
 }
 

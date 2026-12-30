@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORMULA_REF_COLORS, insertRefAtCaret, moveRefAtCaret, normalizeRange, parseFormulaRefs, rangeLabel, refAtCaret } from "./xlsxFormulaRefs";
+import { FORMULA_REF_COLORS, insertRefAtCaret, insertReferenceInFormulaDraft, moveRefAtCaret, moveReferenceInFormulaDraft, normalizeRange, parseFormulaRefs, rangeLabel, refAtCaret } from "./xlsxFormulaRefs";
 
 describe("XLSX formula reference editing", () => {
   it("parses refs/ranges outside strings and locates the ref at caret", () => {
@@ -22,5 +22,19 @@ describe("XLSX formula reference editing", () => {
     expect(moved.body).toBe("SUM(E2:E8)");
     expect(moveRefAtCaret("SUM()", 4, "ArrowDown").moved).toBe(false);
     expect(FORMULA_REF_COLORS.length).toBeGreaterThanOrEqual(4);
+  });
+  it("inserts and moves reference tokens in the full formula draft without off-by-one", () => {
+    const inserted = insertReferenceInFormulaDraft("=SUM()", 5, { r1: 2, c1: 4, r2: 8, c2: 4 });
+    expect(inserted.draft).toBe("=SUM(D2:D8)");
+    expect(inserted.caret).toBe(10);
+    const movedRight = moveReferenceInFormulaDraft(inserted.draft, inserted.caret, "ArrowRight");
+    expect(movedRight.moved).toBe(true);
+    expect(movedRight.draft).toBe("=SUM(E2:E8)");
+    expect(movedRight.caret).toBe(10);
+    const movedDown = moveReferenceInFormulaDraft(movedRight.draft, movedRight.caret, "ArrowDown");
+    expect(movedDown.draft).toBe("=SUM(E3:E9)");
+    expect(movedDown.caret).toBe(10);
+    const notOnRef = moveReferenceInFormulaDraft("=SUM(1+2)", 8, "ArrowRight");
+    expect(notOnRef.moved).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockedPillText, classifyLink, injectBaseHref } from "./HtmlViewer";
+import { blockedPillText, classifyLink, htmlFrameRenderMode, injectBaseHref, linkConfirmMessage } from "./HtmlViewer";
 import { contractKind, canonicalKind } from "../../lib/kind";
 
 describe("F safe HTML preview helpers", () => {
@@ -27,6 +27,14 @@ describe("F safe HTML preview helpers", () => {
     expect(injectBaseHref("<p>x</p>", "http://quire-asset.localhost/html/1/1")).toBe('<base href="http://quire-asset.localhost/html/1/1"><p>x</p>');
     const existing = '<html><head><base href="/x/"></head></html>';
     expect(injectBaseHref(existing, "http://quire-asset.localhost/html/1/1")).toBe(existing);
+  });
+  it("never falls back to a cross-origin iframe when Tauri preview fetch fails and builds confirm text", () => {
+    expect(htmlFrameRenderMode("http://quire-asset.localhost/html/1/1", null, true, false)).toBe("loading");
+    expect(htmlFrameRenderMode("http://quire-asset.localhost/html/1/1", null, true, true)).toBe("error");
+    expect(htmlFrameRenderMode("http://quire-asset.localhost/html/1/1", "<p>x</p>", true, false)).toBe("srcdoc");
+    expect(htmlFrameRenderMode("about:blank", null, false, false)).toBe("url");
+    expect(linkConfirmMessage({ kind: "external", target: "https://example.com" })).toContain("https://example.com");
+    expect(linkConfirmMessage({ kind: "local", target: "C:\\docs\\b.html" })).toContain("本地文件");
   });
 });
 

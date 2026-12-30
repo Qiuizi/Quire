@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectiveLibraryKind, filterAndSortItems, libraryKindMatches, mergeLibraryItems, type LibraryItem } from "./model";
+import { categoryLabel, effectiveLibraryKind, filterAndSortItems, libraryKindMatches, mergeLibraryItems, type LibraryItem } from "./model";
 
 const item = (over: Partial<LibraryItem> & { path: string }): LibraryItem => ({
   name: over.path.split("\\").pop() ?? over.path,
@@ -21,6 +21,8 @@ describe("library kind counts and filtering", () => {
     expect(libraryKindMatches("image", "image", "D:\\img\\a.webp")).toBe(true);
     expect(libraryKindMatches("text", "image", "D:\\a.txt")).toBe(false);
     expect(libraryKindMatches("xlsx", "code", "D:\\budget.xlsx")).toBe(false);
+    expect(categoryLabel("kind:image")).toBe("图片");
+    expect(categoryLabel("kind:docx")).toBe("DOCX");
   });
 
   it("merges truth + local items without double-counting and keeps all five images / pptx", () => {

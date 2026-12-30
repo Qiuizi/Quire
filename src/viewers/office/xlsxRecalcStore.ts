@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
 import { ipcM2 } from "../../services/ipcM2";
-import type { XlsxFunctionInfo, XlsxRecalcCell, XlsxRecalcResult, XlsxRecalcSummary, XlsxFormulaIssue } from "../../services/contractM2";
+import type { SheetInfoM2, XlsxFunctionInfo, XlsxRecalcCell, XlsxRecalcResult, XlsxRecalcSummary, XlsxFormulaIssue } from "../../services/contractM2";
 import { mapRecalcError, pillText } from "../../viewers/office/xlsxFormulaDict";
 import { toast } from "../../stores/notificationStore";
 
-export interface RecalcState { sessionId: string | null; formulaCount: number; summary: XlsxRecalcSummary | null; requestedStatus: string | null; requestId: string | null; staleCount: number; errors: XlsxFormulaIssue[]; errorTotal: number; catalog: XlsxFunctionInfo[]; changedCells: XlsxRecalcCell[]; }
-const EMPTY: RecalcState = { sessionId: null, formulaCount: 0, summary: null, requestedStatus: null, requestId: null, staleCount: 0, errors: [], errorTotal: 0, catalog: [], changedCells: [] };
+export interface RecalcState { sessionId: string | null; formulaCount: number; summary: XlsxRecalcSummary | null; requestedStatus: string | null; requestId: string | null; staleCount: number; errors: XlsxFormulaIssue[]; errorTotal: number; catalog: XlsxFunctionInfo[]; changedCells: XlsxRecalcCell[]; sheets: SheetInfoM2[]; }
+const EMPTY: RecalcState = { sessionId: null, formulaCount: 0, summary: null, requestedStatus: null, requestId: null, staleCount: 0, errors: [], errorTotal: 0, catalog: [], changedCells: [], sheets: [] };
 const states = new Map<string, RecalcState>();
 const listeners = new Set<() => void>();
 const recalcResultListeners = new Map<string, Set<(r: XlsxRecalcResult) => void>>();
@@ -15,14 +15,17 @@ function set(tabId: string, p: Partial<RecalcState>): void { states.set(tabId, {
 export function useRecalcState(tabId: string): RecalcState { return useSyncExternalStore((fn) => { listeners.add(fn); return () => listeners.delete(fn); }, () => get(tabId), () => get(tabId)); }
 export function getRecalcState(tabId: string): RecalcState { return get(tabId); }
 /** Point the recalc store at the edit session so F9 operates on the same workbook session. */
-export function adoptRecalcSession(tabId: string, sessionId: string, formulaCount: number): void {
+export function adoptRecalcSession(tabId: string, sessionId: string, formulaCount: number, sheets?: SheetInfoM2[]): void {
   const prev = get(tabId);
   if (prev.sessionId === sessionId) {
-    if (formulaCount !== prev.formulaCount) set(tabId, { formulaCount });
+    const patch: Partial<RecalcState> = {};
+    if (formulaCount !== prev.formulaCount) patch.formulaCount = formulaCount;
+    if (sheets && sheets.length && prev.sheets !== sheets) patch.sheets = sheets;
+    if (Object.keys(patch).length) set(tabId, patch);
     return;
   }
   if (prev.sessionId) void ipcM2.xlsxEditClose(prev.sessionId).catch(() => undefined);
-  set(tabId, { sessionId, formulaCount, summary: prev.summary, changedCells: [], errors: [], errorTotal: 0 });
+  set(tabId, { sessionId, formulaCount, summary: prev.summary, changedCells: [], errors: [], errorTotal: 0, sheets: sheets ?? [] });
 }
 export function subscribeRecalcResult(tabId: string, fn: (r: XlsxRecalcResult) => void): () => void {
   let setForTab = recalcResultListeners.get(tabId);
@@ -41,9 +44,9 @@ export async function ensureRecalcSession(tabId: string, docId: number, rev: num
   try {
     const s = await ipcM2.xlsxEditOpen(docId, rev);
     const formulaCount = s.formulaCount ?? 0;
-    if (!formulaCount) { set(tabId, { sessionId: s.sessionId, formulaCount: 0, changedCells: [] }); return; }
+    if (!formulaCount) { set(tabId, { sessionId: s.sessionId, formulaCount: 0, changedCells: [], sheets: s.sheets ?? [] }); return; }
     const summary: XlsxRecalcSummary | null = s.recalcStatus ? { status: s.recalcStatus, sessionRevision: 0, formulaCount, changedCount: 0, errorCount: 0, circularCount: 0, unsupportedCount: 0, unsupportedFunctions: [], durationMs: 0 } : null;
-    set(tabId, { sessionId: s.sessionId, formulaCount, summary, changedCells: [] });
+    set(tabId, { sessionId: s.sessionId, formulaCount, summary, changedCells: [], sheets: s.sheets ?? [] });
     if (s.fullCalcOnLoad || s.recalcStatus === "idle") await recalcXlsx(tabId, s.sessionId);
   } catch { /* read mode session failure keeps pill hidden */ }
 }

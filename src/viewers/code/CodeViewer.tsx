@@ -11,7 +11,6 @@ import type { CodeDetectResult } from "../../services/contractM3";
 import type { DraftM2 } from "../../services/contractM2";
 import { deleteCodeDraft, getCodeDraft, putCodeDraft } from "./codeDraft";
 import CodeMirrorEditor from "./CodeMirrorEditor";
-import { codeViewerBarVisible } from "./codeViewerChrome";
 import {
   codeToolbarKey,
   publishCodeToolbarState,
@@ -35,7 +34,7 @@ export default function CodeViewer() {
   const [docKey, setDocKey] = useState("");
   const [pendingDraft, setPendingDraft] = useState<DraftM2 | null>(null);
   const [hadReplacement, setHadReplacement] = useState(false);
-  const [showLineNumbers, setShowLineNumbers] = useState(true);
+  const [showLineNumbers] = useState(true);
   const stateKey = codeToolbarKey(adapter.handle.path);
 
   useEffect(() => {
@@ -247,20 +246,6 @@ export default function CodeViewer() {
           </button>
           <button type="button" onClick={() => { void deleteCodeDraft(ipcM2, docKey); setPendingDraft(null); }}>
             丢弃
-          </button>
-        </div>
-      ) : null}
-      {codeViewerBarVisible(editing) ? (
-        <div className="m3-code-bar">
-          <span className="m3-code-lang">{hadReplacement ? "只读锁定" : "阅读"}</span>
-          <button
-            type="button"
-            className="m3-code-aa"
-            title={showLineNumbers ? "隐藏行号" : "显示行号"}
-            aria-pressed={showLineNumbers}
-            onClick={() => setShowLineNumbers((v) => !v)}
-          >
-            Aa
           </button>
         </div>
       ) : null}

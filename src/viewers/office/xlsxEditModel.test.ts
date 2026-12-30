@@ -77,4 +77,38 @@ describe("XLSX edit model override persistence after recalc", () => {
     expect(st.activeCell).toBe("A1");
     expect(st.overrideCells["0:D2"]?.formula).toBe("=B2*2");
   });
+
+  it("refreshes recalculated cells for every sheet (cross-sheet dependents) and on session open", async () => {
+    mocks.xlsxEditOpen.mockResolvedValue({
+      sessionId: "s-cross", fingerprint: "fp",
+      sheets: [
+        { name: "销售", rowCount: 8, columnCount: 4, hidden: false },
+        { name: "汇总", rowCount: 2, columnCount: 4, hidden: false },
+      ],
+      warnings: [], overwriteRecommended: true, editable: true, readOnlyReason: null, formulaCount: 2,
+    });
+    mocks.xlsxReadWindow.mockImplementation(async (_sid: number, sheet: number, rowStart: number, rowCount: number) => ({
+      rowStart, rowCount, colStart: 1, colCount: 4,
+      cells: Array.from({ length: rowCount }, (_, r) => {
+        const row = rowStart + r + 1;
+        return [1, 2, 3, 4].map((c) => {
+          if (sheet === 0 && row === 2 && c === 2) return { address: "B2", valueType: "number", value: 7, display: "7", formula: null, style: null, recalcState: "recalculated" };
+          if (sheet === 0 && row === 8 && c === 4) return { address: "D8", valueType: "number", value: 98.75, display: "98.75", formula: "=B2*14.107", style: null, recalcState: "recalculated" };
+          if (sheet === 1 && row === 1 && c === 2) return { address: "B1", valueType: "number", value: 197.5, display: "197.5", formula: "=销售!D8*2", style: null, recalcState: "recalculated" };
+          if (sheet === 1 && row === 2 && c === 2) return { address: "B2", valueType: "error", value: "#NAME?", display: "#NAME?", formula: "=BADFN()", style: null, recalcState: "unsupported", unsupported: true };
+          return { address: `${String.fromCharCode(64 + c)}${row}`, valueType: "empty", value: null, display: "", formula: null, style: null };
+        });
+      }),
+    }));
+    await setXlsxEditing("tab-cross", true, adapter("tab-cross") as never);
+    const st = getXlsxState("tab-cross");
+    expect(st.activeSheet).toBe(0);
+    // populate on open (before any edit) and include non-active sheet 汇总!B1
+    expect(st.overrideCells["0:D8"]?.display).toBe("98.75");
+    expect(st.overrideCells["1:B1"]?.display).toBe("197.5");
+    expect(st.overrideCells["1:B1"]?.recalcState).toBe("recalculated");
+    expect(st.overrideCells["1:B2"]?.unsupported).toBe(true);
+    await refreshRecalcOverrideCells("tab-cross");
+    expect(getXlsxState("tab-cross").overrideCells["1:B1"]?.display).toBe("197.5");
+  });
 });

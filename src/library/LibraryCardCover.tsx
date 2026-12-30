@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { LibraryPreview } from "../services/contractM3";
+import { resolveImageSrc } from "../services/assetProtocol";
 
 /**
  * 3:4 cover differentiation backed by real `library_preview` data:
@@ -13,9 +14,10 @@ export default function LibraryCardCover({ preview, title, kind }: { preview: Li
 
   if (k === "image") {
     const fmt = (title.split(".").pop() ?? "IMG").toUpperCase().replace("JPEG", "JPG");
+    const imageSrc = coverUrl ? resolveImageSrc(coverUrl) : null;
     return (
-      <div className="m3-cover m3-cover-image" data-kind="image" data-has-cover={coverUrl ? "true" : "false"}>
-        {coverUrl && !coverFailed ? <img className="m3-image-cover-img" src={coverUrl} alt={title} style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={() => setCoverFailed(true)} /> : <div className="m3-image-cover-fallback">IMG</div>}
+      <div className="m3-cover m3-cover-image" data-kind="image" data-has-cover={imageSrc ? "true" : "false"}>
+        {imageSrc && !coverFailed ? <img className="m3-image-cover-img" src={imageSrc} alt={title} style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={() => setCoverFailed(true)} /> : <div className="m3-image-cover-fallback">IMG</div>}
         <span className="m3-cover-badge">{fmt}</span>
       </div>
     );
