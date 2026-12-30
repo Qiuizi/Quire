@@ -13,6 +13,7 @@ import type {
   DocxDraft,
   DocxBlocksPage,
   DocxBookmark,
+  DocxSectionSetup,
   DocxEditSession,
   DocxPatch,
   DocxPatchResult,
@@ -105,6 +106,9 @@ export const ipcM3 = {
   },
   docxOverwrite(sessionId: string, expectedFingerprint: string, acknowledgeWarnings = false): Promise<DocxSaveResult> {
     return invoke<DocxSaveResult>("docx_overwrite", { sessionId, expectedFingerprint, acknowledgeWarnings });
+  },
+  docxGetPageSetup(sessionId: string): Promise<{ sections: DocxSectionSetup[] }> {
+    return invoke<{ sections: DocxSectionSetup[] }>("docx_get_page_setup", { sessionId });
   },
   docxListBookmarks(sessionId: string): Promise<DocxBookmark[]> {
     return invoke<DocxBookmark[]>("docx_list_bookmarks", { sessionId });
@@ -206,3 +210,4 @@ export async function onOpenFiles(cb: (requests: import("./contractM3").OpenFile
 }
 
 export type { DocumentOutlineM2, M3Anchor };
+

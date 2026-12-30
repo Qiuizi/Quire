@@ -36,7 +36,7 @@ export function selectedDocxBlock(state: DocxEditState): DocxBlock | null {
 
 /** Complex blocks are locked: reject any patch target and keep other edits intact. */
 export function guardReadOnlyPatch(blocks: DocxBlock[], patch: DocxPatch): { ok: true } | { ok: false; reasons: string[] } {
-  const idxs = "paragraphIndexes" in patch ? patch.paragraphIndexes : [patch.paragraphIndex];
+  const idxs = "paragraphIndex" in patch ? [patch.paragraphIndex] : "paragraphIndexes" in patch ? patch.paragraphIndexes : [];
   for (const idx of idxs) {
     const b = blocks.find((x) => x.paragraphIndex === idx);
     if (!b) return { ok: false, reasons: ["blockNotFound"] };
@@ -67,3 +67,4 @@ export function redoDocxPatch(): void {
   store.set({ ...cur, patches: cur.history[idx] ?? [], historyIndex: idx, dirty: true });
 }
 export function clearDocxDraft(): void { resetDocxEdit(); }
+

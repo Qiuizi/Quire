@@ -125,6 +125,7 @@ export interface DocxListInfo { numId: string; level: number; listKind: "bullet"
 export type DocxLinkTarget = { kind: "external"; url: string } | { kind: "anchor"; bookmark: string };
 export interface DocxHyperlink { charStart: number; charEnd: number; target: DocxLinkTarget; }
 export interface DocxBookmark { name: string; paragraphIndex: number; }
+export interface DocxSectionSetup { index: number; pageWidthCm: number; pageHeightCm: number; marginTopCm: number; marginBottomCm: number; marginLeftCm: number; marginRightCm: number; orientation: "portrait" | "landscape"; }
 export interface DocxParagraphFormat { align?: string | null; lineSpacing?: number | null; spaceBeforePt?: number | null; spaceAfterPt?: number | null; firstLineIndentPt?: number | null; leftIndentPt?: number | null; rightIndentPt?: number | null; }
 export type DocxPatch =
   | { type: "replaceText"; paragraphIndex: number; baseTextHash: string; text: string }
@@ -135,7 +136,8 @@ export type DocxPatch =
   | { type: "setList"; paragraphIndexes: number[]; baseTextHashes: string[]; listKind: "bullet" | "numbered" | "none"; numberingMode?: "continue" | "restart" }
   | { type: "changeListLevel"; paragraphIndexes: number[]; baseTextHashes: string[]; delta: -1 | 1 }
   | { type: "setHyperlink"; paragraphIndex: number; baseTextHash: string; charStart: number; charEnd: number; target: DocxLinkTarget; text?: string }
-  | { type: "removeHyperlink"; paragraphIndex: number; baseTextHash: string; charStart: number; charEnd: number };
+  | { type: "removeHyperlink"; paragraphIndex: number; baseTextHash: string; charStart: number; charEnd: number }
+  | { type: "setSectionPageMargins"; applyTo: "section" | "document"; sectionIndex?: number; marginTopCm: number; marginBottomCm: number; marginLeftCm: number; marginRightCm: number };
 export interface DocxEditSession {
   sessionId: string;
   docKey: string;
@@ -313,4 +315,5 @@ export function errorReason(e: unknown): string | null {
   const r = errorDetails(e)?.reason;
   return typeof r === "string" ? r : null;
 }
+
 

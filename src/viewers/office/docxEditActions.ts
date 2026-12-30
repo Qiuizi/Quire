@@ -204,3 +204,28 @@ export function canRestartNumbering(blocks: DocxBlock[], selectedIndex: number):
   return b?.list?.listKind === "numbered";
 }
 
+
+import type { DocxSectionSetup } from "../../services/contractM3";
+import { pageMarginPatch, type MarginValues } from "./docxPageActions";
+export async function docxLoadPageSetup(): Promise<DocxSectionSetup[] | null> {
+  const cur = getDocxEdit();
+  if (!cur.session) return null;
+  try { const r = await ipcM3.docxGetPageSetup(cur.session.sessionId); return r.sections; }
+  catch (e) { if ((e as { code?: string })?.code === "NOT_FOUND") toast("编辑会话已失效，页面设置为空"); return null; }
+}
+export async function docxApplyPageMargins(applyTo: "section" | "document", sectionIndex: number, v: MarginValues): Promise<boolean> {
+  const cur = getDocxEdit();
+  if (!cur.session) return false;
+  if (!cur.session.editable) { toast("当前会话为只读，无法修改页边距"); return false; }
+  try {
+    await ipcM3.docxApplyPatches(cur.session.sessionId, [pageMarginPatch(applyTo, sectionIndex, v)]);
+    setDocxEdit({ dirty: true, saveState: "idle" });
+    return true;
+  } catch (e) {
+    const err = e as { code?: string; details?: { reason?: string } };
+    if (err.details?.reason === "marginTooLarge") toast("页边距过大，左右之和需小于页宽，上下之和需小于页高");
+    else if (err.code === "NOT_FOUND") toast("编辑会话已失效，页面设置为空");
+    else toast("页边距修改未应用");
+    return false;
+  }
+}

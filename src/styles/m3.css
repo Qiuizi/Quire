@@ -171,3 +171,7 @@ a.md-link-quire { color: var(--accent-primary); text-decoration: underline; text
 .m3-link-dialog label { display: flex; flex-direction: column; gap: 4px; }
 .m3-link-modes { display: flex; gap: 16px; }
 .m3-link-error { color: #b5463b; font-size: 12px; }
+
+.m3-page-paper { font-size: 12px; opacity: .8; }
+.m3-page-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.m3-page-section label { display: flex; flex-direction: column; gap: 4px; }

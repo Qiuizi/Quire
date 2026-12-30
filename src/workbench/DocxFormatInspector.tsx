@@ -1,4 +1,5 @@
 import type { DocxPatch } from "../services/contractM3";
+import DocxPageInspector from "./DocxPageInspector";
 
 /** M3-C Slot 5 "格式" tab: property-level typography and paragraph metrics only. */
 export interface DocxFormatValues {
@@ -61,6 +62,7 @@ export default function DocxFormatInspector({
         <label>左缩进<input type="number" min={0} max={144} value={value.leftIndentPt} onChange={(e) => set({ leftIndentPt: Number(e.target.value) || 0 })} /></label>
         <label>右缩进<input type="number" min={0} max={144} value={value.rightIndentPt} onChange={(e) => set({ rightIndentPt: Number(e.target.value) || 0 })} /></label>
       </section>
+      <DocxPageInspector />
     </div>
   );
 }

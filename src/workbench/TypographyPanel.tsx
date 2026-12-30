@@ -17,6 +17,8 @@ import {
   type ReadingFont,
 } from "../stores/appearanceStore";
 import { kindMeta, legacyKind } from "../lib/kind";
+import DocxFormatInspector from "./DocxFormatInspector";
+import { useDocxEdit } from "../stores/docxEditStore";
 
 function stepValue(v: number, delta: number, min: number, max: number, precision = 0): number {
   const p = Math.pow(10, precision);
@@ -32,6 +34,8 @@ export default function TypographyPanel({
   adapter: AdapterRuntime | null;
 }) {
   const a = useAppearance();
+  const docxEdit = useDocxEdit();
+  const docxEditing = Boolean(adapter?.kind === "docx" && docxEdit.active && docxEdit.activeTabId === tabId);
   const { resolved: theme } = useTheme();
   const typographyEnabled = !adapter || adapter.capabilities.typography;
   const fixedLabel = adapter ? kindMeta(legacyKind(adapter.handle.kind)).label : "";
@@ -43,6 +47,7 @@ export default function TypographyPanel({
 
   return (
     <div className="insp-body typo-panel" data-tab={tabId ?? "library"}>
+      {docxEditing ? <DocxFormatInspector /> : null}
       {adapter && !typographyEnabled ? (
         <div className="insp-note">{fixedLabel} 为固定版式，仅反色影响页面显示</div>
       ) : null}
