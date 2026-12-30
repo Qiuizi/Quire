@@ -31,6 +31,17 @@ export function legacyKind(kind: string): string {
 }
 
 /** Map backend/contract kinds and legacy kinds into the M1 contract enum. */
+export function canonicalKind(kind: string): string {
+  const k = String(kind ?? "").trim().toLowerCase();
+  if (k === "md" || k === "markdown" || k === "mdown" || k === "mkd") return "markdown";
+  if (k === "txt" || k === "text" || k === "log") return "text";
+  if (k === "tsv") return "csv";
+  if (k === "image") return "image";
+  if (k === "html" || k === "htm") return "code";
+  if (["rs", "py", "ts", "tsx", "js", "jsx", "mjs", "cjs", "go", "java", "kt", "c", "h", "cc", "cpp", "cxx", "cs", "rb", "php", "swift", "json", "yaml", "yml", "toml", "xml", "css", "scss", "sh", "bash", "zsh", "ps1", "sql", "lua", "vue", "code"].includes(k)) return "code";
+  return k || "unknown";
+}
+
 export function contractKind(kind: string): DocumentKind {
   const k = String(kind ?? "").trim().toLowerCase();
   if (k === "md" || k === "markdown" || k === "mdown" || k === "mkd") return "markdown";

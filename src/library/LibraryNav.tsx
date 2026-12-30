@@ -19,8 +19,8 @@ const FORMATS: Array<{ kind: string; label: string }> = [
   { kind: "epub", label: "EPUB" },
   { kind: "csv", label: "CSV" },
   { kind: "code", label: "代码" },
-  { kind: "md", label: "Markdown" },
-  { kind: "txt", label: "纯文本" },
+  { kind: "markdown", label: "Markdown" },
+  { kind: "text", label: "纯文本" },
 ];
 
 /** 14px 细线格式图标：与侧栏玻璃胶囊统一 1.4px 圆角描边。 */

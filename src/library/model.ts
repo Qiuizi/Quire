@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useFavorites } from "../lib/favorites";
 import { canonicalPath, samePath, type RecentEntry } from "../lib/recent";
+import { canonicalKind } from "../lib/kind";
 import { useLibrary, type LibraryCategory, type LibraryState } from "../stores/libraryStore";
 import { useRecentEntries } from "../stores/recentStore";
 import { useWorkspace, type TabRecord } from "../stores/workspaceStore";
@@ -30,10 +31,11 @@ const CODE_KIND_TOKENS = new Set([
 ]);
 
 export function libraryKindMatches(kind: string, target: string): boolean {
-  const k = String(kind ?? "").toLowerCase();
-  const t = String(target ?? "").toLowerCase();
-  if (t === "code") return CODE_KIND_TOKENS.has(k);
-  if (t === "csv") return k === "csv" || k === "tsv";
+  const raw = String(kind ?? "").toLowerCase();
+  const k = canonicalKind(kind);
+  const t = canonicalKind(target);
+  if (t === "code") return k === "code" || CODE_KIND_TOKENS.has(raw);
+  if (t === "csv") return k === "csv";
   return k === t;
 }
 
@@ -116,8 +118,8 @@ export function categoryLabel(category: LibraryCategory): string {
   }
   if (category.startsWith("kind:")) {
     const k = category.slice(5);
-    if (k === "md") return "Markdown";
-    if (k === "txt") return "纯文本";
+    if (k === "md" || k === "markdown") return "Markdown";
+    if (k === "txt" || k === "text") return "纯文本";
     if (k === "epub") return "EPUB";
     if (k === "csv") return "CSV";
     if (k === "code") return "代码";
