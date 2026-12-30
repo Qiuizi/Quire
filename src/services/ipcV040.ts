@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { CreateDocumentResult, NewDocKind, ImageInfo, ImageSiblings } from "./contractV040";
+import type { CreateDocumentResult, NewDocKind, ImageInfo, ImageSiblings, XlsxViewInfo } from "./contractV040";
 import type { OpenedDocument } from "./contract";
 
 export const ipcV040 = {
@@ -9,5 +9,7 @@ export const ipcV040 = {
   imageInfo(docId: number, rev: number): Promise<ImageInfo> { return invoke<ImageInfo>("image_info", { docId, rev }); },
   imageListSiblings(docId: number, rev: number, sort: "natural"|"name"|"mtime" = "natural"): Promise<ImageSiblings> { return invoke<ImageSiblings>("image_list_siblings", { docId, rev, sort }); },
   imageOpenSibling(path: string, tabId: string): Promise<OpenedDocument> { return invoke<OpenedDocument>("image_open_sibling", { path, tabId }); },
+  xlsxGetView(docId: number, rev: number, sheetIndex: number): Promise<XlsxViewInfo> { return invoke<XlsxViewInfo>("xlsx_get_view", { docId, rev, sheetIndex }); },
 };
+
 

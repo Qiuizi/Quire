@@ -6,6 +6,7 @@ import { fetchRawBytes } from "../../services/assetProtocol";
 import OfficeView from "./OfficeView";
 import type { OfficeXlsxViewer } from "./useOfficeDocument";
 import XlsxCellSelection from "./XlsxCellSelection";
+import XlsxViewOverlay from "./XlsxViewOverlay";
 import { setXlsxViewer } from "./xlsxEditModel";
 import DocxEditor from "./DocxEditor";
 import { useDocxEdit } from "../../stores/docxEditStore";
@@ -61,7 +62,7 @@ export default function OfficeAdapterView({ tabId }: { tabId: string }) {
           setViewer(v);
         }}
         overlay={adapter.officeKind === "xlsx" ? (
-          <XlsxCellSelection tabId={tabId} adapter={adapter} viewer={xlsxViewer} />
+          <><XlsxCellSelection tabId={tabId} adapter={adapter} viewer={xlsxViewer} /><XlsxViewOverlay tabId={tabId} adapter={adapter} viewer={xlsxViewer} /></>
         ) : undefined}
       />
     </div>

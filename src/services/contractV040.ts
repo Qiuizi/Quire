@@ -52,3 +52,35 @@ export function nextRotation(r: 0|1|2|3, delta: -1|1): 0|1|2|3 { return (((r + d
 export function formatLabel(f: ImageInfo["format"]): string { return f === "jpeg" ? "JPG" : f.toUpperCase(); }
 export function frameAtElapsed(elapsedMs: number, frameCount: number, avgFrameMs = 100): number { if (frameCount <= 1 || avgFrameMs <= 0) return 0; return Math.floor(elapsedMs / avgFrameMs) % frameCount; }
 
+
+export interface XlsxViewInfo { sheetIndex: number; frozen: { rows: number; cols: number }; autoFilter: boolean; autoFilterRef: string | null; }
+export function parseRangeRef(ref: string | null): { r1: number; c1: number; r2: number; c2: number } | null {
+  if (!ref) return null;
+  const m = ref.replace(/\$/g, "").toUpperCase().match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);
+  if (!m) return null;
+  const col = (s: string) => { let n = 0; for (const ch of s) n = n * 26 + ch.charCodeAt(0) - 64; return n; };
+  return { r1: Math.min(+m[2], +m[4]), c1: Math.min(col(m[1]), col(m[3])), r2: Math.max(+m[2], +m[4]), c2: Math.max(col(m[1]), col(m[3])) };
+}
+export function colName(c: number): string { let n = c, out = ""; while (n > 0) { const r = (n - 1) % 26; out = String.fromCharCode(65 + r) + out; n = Math.floor((n - 1) / 26); } return out; }
+export interface XlsxFilterState { column: number; selected: string[] | null; contains: string; }
+export function filterKey(v: unknown): string { return v == null ? "" : typeof v === "number" ? String(v) : String(v); }
+export function rowMatchesFilter(values: Record<number, string>, f: XlsxFilterState): boolean {
+  const v = values[f.column] ?? "";
+  if (f.contains.trim() && !v.toLowerCase().includes(f.contains.trim().toLowerCase())) return false;
+  return f.selected === null || f.selected.includes(v);
+}
+export function visibleRows(rows: Record<number, string>[], filter: XlsxFilterState | null): boolean[] {
+  return rows.map((r) => !filter || rowMatchesFilter(r, filter));
+}
+export function filterColumnValues(rows: Record<number, string>[], column: number): string[] {
+  return [...new Set(rows.map((r) => r[column] ?? ""))];
+}
+export interface SelectionStats { count: number; numericCount: number; sum: number; average: number | null; }
+export function selectionStats(values: Array<{ valueType?: string; value?: unknown; display?: string; visible?: boolean }>): SelectionStats {
+  const shown = values.filter((v) => v.visible !== false);
+  const nums = shown.filter((v) => v.valueType === "number" && typeof v.value === "number").map((v) => v.value as number);
+  const sum = nums.reduce((a, b) => a + b, 0);
+  return { count: shown.length, numericCount: nums.length, sum, average: nums.length ? sum / nums.length : null };
+}
+export function formatStats(s: SelectionStats): string { return `计数 ${s.count} · 数值 ${s.numericCount} · 求和 ${Number.isFinite(s.sum) ? s.sum : "—"} · 平均值 ${s.average == null ? "—" : s.average}`; }
+export function frozenDividers(v: XlsxViewInfo): { rows: number; cols: number } { return { rows: Math.max(0, v.frozen.rows), cols: Math.max(0, v.frozen.cols) }; }
