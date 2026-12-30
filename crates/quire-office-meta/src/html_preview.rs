@@ -80,6 +80,29 @@ struct Ctx<'a> {
     rev: u32,
     blocked: &'a mut BTreeSet<String>,
     stripped_scripts: usize,
+    /// 打印导出模式是否允许把相对路径改写为 quire-asset（HTML/EPUB 后端生成时允许，前端提交的 HTML 不允许）。
+    rewrite_relative: bool,
+}
+
+fn normalize_quire_asset_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("http://quire-asset.localhost/")
+        || lower.starts_with("https://quire-asset.localhost/")
+    {
+        return Some(trimmed.to_string());
+    }
+    if lower.starts_with("quire-asset://localhost/") {
+        return Some(format!(
+            "http://quire-asset.localhost/{}",
+            &trimmed["quire-asset://localhost/".len()..]
+        ));
+    }
+    if lower.starts_with("quire-asset:/") {
+        let rest = trimmed["quire-asset:".len()..].trim_start_matches('/');
+        return Some(format!("http://quire-asset.localhost/{rest}"));
+    }
+    None
 }
 
 impl Ctx<'_> {
@@ -172,6 +195,9 @@ fn rewrite_resource_url(ctx: &mut Ctx<'_>, raw: &str) -> Option<String> {
     if lower.starts_with('#') {
         return Some(trimmed.to_string());
     }
+    if let Some(asset) = normalize_quire_asset_url(trimmed) {
+        return Some(asset);
+    }
     if is_external_url(trimmed) {
         ctx.block(trimmed);
         return None;
@@ -188,6 +214,10 @@ fn rewrite_resource_url(ctx: &mut Ctx<'_>, raw: &str) -> Option<String> {
             ctx.block(trimmed);
             return None;
         }
+    }
+    if !ctx.rewrite_relative {
+        ctx.block(trimmed);
+        return None;
     }
     let rel = normalize_relative_url(trimmed)?;
     Some(html_resource_url(ctx.doc_id, ctx.rev, &rel))
@@ -369,6 +399,29 @@ pub fn sanitize_html_document(
     doc_id: u64,
     rev: u32,
 ) -> Result<HtmlSanitizeResult, AppError> {
+    sanitize_html_inner(input, limits, doc_id, rev, true)
+}
+
+/// 打印导出用净化：只允许 quire-asset 与 data: 资源。
+/// `rewrite_relative = true` 用于后端生成的 HTML/EPUB（相对资源改写为 quire-asset）；
+/// `false` 用于前端提交的 HTML（只保留已有的 quire-asset 与 data: 资源，其余相对路径移除并记入 blocked）。
+pub fn sanitize_html_for_print(
+    input: &str,
+    limits: &OfficeLimits,
+    doc_id: u64,
+    rev: u32,
+    rewrite_relative: bool,
+) -> Result<HtmlSanitizeResult, AppError> {
+    sanitize_html_inner(input, limits, doc_id, rev, rewrite_relative)
+}
+
+fn sanitize_html_inner(
+    input: &str,
+    limits: &OfficeLimits,
+    doc_id: u64,
+    rev: u32,
+    rewrite_relative: bool,
+) -> Result<HtmlSanitizeResult, AppError> {
     let mut reader = xml_reader(input.as_bytes());
     reader.config_mut().check_end_names = false;
     let mut buf = Vec::new();
@@ -380,6 +433,7 @@ pub fn sanitize_html_document(
         rev,
         blocked: &mut blocked,
         stripped_scripts: 0,
+        rewrite_relative,
     };
     let mut depth = 0usize;
     let mut skip_depth: usize = 0;

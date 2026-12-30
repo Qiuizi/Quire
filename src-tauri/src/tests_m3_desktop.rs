@@ -128,10 +128,13 @@ fn print_capabilities_matches_windows_webview2_policy() {
     if cfg!(target_os = "windows") {
         assert!(caps.webview_print);
     }
-    assert!(!caps.native_pdf_export);
+    assert_eq!(caps.native_pdf_export, cfg!(target_os = "windows"));
+    if cfg!(target_os = "windows") {
+        assert!(caps.native_pdf_export);
+    }
     let v = serde_json::to_value(&caps).unwrap();
     assert!(v["webviewPrint"].is_boolean());
-    assert_eq!(v["nativePdfExport"], false);
+    assert_eq!(v["nativePdfExport"], cfg!(target_os = "windows"));
     assert!(v["platform"].is_string());
 }
 

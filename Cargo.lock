@@ -3931,6 +3931,7 @@ name = "quire"
 version = "0.3.0"
 dependencies = [
  "image",
+ "lopdf",
  "notify",
  "quire-core",
  "quire-docs",
@@ -3947,6 +3948,8 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tokio",
  "umya-spreadsheet",
+ "webview2-com",
+ "windows-core",
  "winreg 0.55.0",
  "zip 8.6.0",
 ]

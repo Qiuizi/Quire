@@ -54,14 +54,14 @@ fn doc_key_for_path(m2: &M2Backend, path: &Path) -> Result<Option<String>, AppEr
         .with_conn(|conn| Ok(quire_store::identity::find_by_path(conn, &p)?.map(|d| d.doc_key)))
 }
 
-fn annotations_for_path(m2: &M2Backend, path: &Path) -> Result<Vec<Annotation>, AppError> {
+pub(crate) fn annotations_for_path(m2: &M2Backend, path: &Path) -> Result<Vec<Annotation>, AppError> {
     let Some(doc_key) = doc_key_for_path(m2, path)? else {
         return Ok(Vec::new());
     };
     m2.library.with_conn(|conn| list_annotations(conn, &doc_key))
 }
 
-fn to_input(a: &Annotation) -> PdfAnnotInput {
+pub(crate) fn to_input(a: &Annotation) -> PdfAnnotInput {
     let (page, rects) = match &a.anchor {
         Some(Anchor::Pdf { page, rects, .. }) => (Some(*page), rects.clone()),
         _ => (None, Vec::new()),

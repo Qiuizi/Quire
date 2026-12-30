@@ -227,7 +227,7 @@ pub fn print_capabilities() -> PrintCapabilities {
     let platform = std::env::consts::OS.to_string();
     PrintCapabilities {
         webview_print: cfg!(target_os = "windows"),
-        native_pdf_export: false,
+        native_pdf_export: cfg!(target_os = "windows"),
         platform,
     }
 }

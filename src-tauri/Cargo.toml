@@ -33,6 +33,7 @@ quire-docs = { path = "../crates/quire-docs" }
 quire-store = { path = "../crates/quire-store" }
 quire-office-meta = { path = "../crates/quire-office-meta" }
 quire-image = { path = "../crates/quire-image" }
+lopdf = "=0.48.0"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "sync", "macros"] }
 notify = "6"
 
@@ -42,3 +43,5 @@ image = { version = "0.25", default-features = false, features = ["png", "gif"] 
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
+webview2-com = "=0.39.1"
+windows-core = "=0.62.2"
