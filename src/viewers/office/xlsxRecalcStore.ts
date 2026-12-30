@@ -53,7 +53,10 @@ export async function cancelRecalc(tabId: string): Promise<void> {
 export async function loadRecalcErrors(tabId: string, offset = 0, limit = 100): Promise<void> {
   const cur = get(tabId);
   if (!cur.sessionId) return;
-  try { const r = await ipcM2.xlsxRecalcErrors(cur.sessionId, offset, limit); set(tabId, { errors: r.items, errorTotal: r.total }); }
+  try {
+    const r = await ipcM2.xlsxRecalcErrors(cur.sessionId, offset, limit);
+    set(tabId, { errors: offset > 0 ? [...cur.errors, ...r.items] : r.items, errorTotal: r.total });
+  }
   catch { toast("表格会话已失效，请重新打开"); }
 }
 export async function loadFunctionCatalog(tabId: string): Promise<void> {

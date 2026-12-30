@@ -4,6 +4,7 @@ import { useXlsxModel } from "../../viewers/office/xlsxEditModel";
 import { cancelRecalc, ensureRecalcSession, loadRecalcErrors, loadFunctionCatalog, recalcXlsx, useRecalcState } from "../../viewers/office/xlsxRecalcStore";
 import { errorReasonZh, pillText, pillTone } from "../../viewers/office/xlsxFormulaDict";
 import { isTauri } from "../../services/env";
+import { getFocusedTabId, getSplit } from "../../stores/splitStore";
 
 export default function XlsxRecalcPill({ tabId, adapter }: { tabId: string; adapter: AdapterRuntime }) {
   const edit = useXlsxModel(tabId);
@@ -15,11 +16,17 @@ export default function XlsxRecalcPill({ tabId, adapter }: { tabId: string; adap
   useEffect(() => { void loadFunctionCatalog(tabId); }, [tabId]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "F9" && edit.editing) { e.preventDefault(); void recalcXlsx(tabId, sessionId ?? undefined); }
+      if (e.key === "F9") {
+        const focused = getFocusedTabId() ?? getSplit().splitTabId;
+        if (focused && focused !== adapter.handle.tabId) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault();
+        doRecalc();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [tabId, sessionId, edit.editing]);
+  }, [tabId, sessionId, edit.editing, adapter.handle.tabId]);
   const status = rec?.summary?.status ?? "notNeeded";
   const text = pillText(status, rec?.summary?.errorCount ?? 0, rec?.summary?.unsupportedCount ?? 0, rec?.formulaCount ?? 0);
   if (!rec || !text) return null;
@@ -51,6 +58,10 @@ export default function XlsxRecalcPill({ tabId, adapter }: { tabId: string; adap
                 {it.sheetName} · {it.address} · {it.error ?? it.functionName ?? ""} · {it.kind === "unsupported" ? "暂不支持的函数" : errorReasonZh(it.error)}
               </button>
             ))}
+            <p>共 {rec.errorTotal} 个错误单元格，已显示 {rec.errors.length} 个 · 循环引用 {rec.summary?.circularCount ?? 0} 处</p>
+            {rec.errorTotal > rec.errors.length ? (
+              <button type="button" onClick={() => void loadRecalcErrors(tabId, rec.errors.length)}>加载更多</button>
+            ) : null}
             <p>另有 {rec.summary?.unsupportedCount ?? 0} 个未支持的函数</p>
             <button type="button" onClick={() => setOpenErrors(false)}>关闭</button>
           </div>

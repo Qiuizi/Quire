@@ -21,6 +21,7 @@ export const KIND_META: Record<string, { label: string; cn: string }> = {
   csv: { label: "CSV", cn: "CSV 表格" },
   tsv: { label: "TSV", cn: "TSV 表格" },
   code: { label: "CODE", cn: "代码文件" },
+  image: { label: "IMG", cn: "图片" },
   unknown: { label: "FILE", cn: "未知文件" },
 };
 

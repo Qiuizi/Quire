@@ -29,9 +29,15 @@ export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: str
   }, [tabId]);
   const range = useMemo(() => parseRangeRef(view?.autoFilterRef ?? null), [view?.autoFilterRef]);
   const stats = useMemo(() => {
-    const cells = Object.values(m.changedCells).filter((c) => m.activeSheet === m.activeSheet);
-    return selectionStats(cells.map((c) => ({ valueType: c.valueType, value: c.value, display: c.display, visible: true })));
-  }, [m.changedCells, m.activeSheet]);
+    const prefix = `${m.activeSheet}:`;
+    const cells = Object.entries(m.changedCells)
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([, c]) => ({ valueType: c.valueType, value: c.value, display: c.display, visible: true }));
+    if (m.cell && !cells.some((c) => c.display === m.cell?.display && c.value === m.cell?.value)) {
+      cells.push({ valueType: m.cell.valueType, value: m.cell.value, display: m.cell.display, visible: true });
+    }
+    return selectionStats(cells);
+  }, [m.changedCells, m.activeSheet, m.cell]);
 
   if (!layout.rightOpen && !view) return null;
   if (!m.editing && !view) return null;

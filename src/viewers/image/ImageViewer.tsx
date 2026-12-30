@@ -42,7 +42,7 @@ export default function ImageViewer() {
       const w = i.width, h = i.height;
       window.setTimeout(() => { if (alive) setZoom(fitZoom(w, h, box.w, box.h)); }, 0);
       return ipcV040.imageListSiblings(docId, rev, "natural");
-    }).then((s) => { if (alive && s) setSiblings(s); }).catch((e) => { if (alive) setError(toAppError(e)); });
+    }).then((s) => { if (alive && s) setSiblings(s); }).catch((e) => { if (alive) { const err = toAppError(e); setError({ ...err, message: imageErrorText(err.code) }); } });
     return () => { alive = false; };
   }, [docId, rev]);
 
@@ -117,6 +117,8 @@ export default function ImageViewer() {
       else if (d.cmd === "prev") void switchSibling(currentIndex - 1);
       else if (d.cmd === "next") void switchSibling(currentIndex + 1);
       else if (d.cmd === "gif") setPlaying((v) => !v);
+      else if (d.cmd === "strip-toggle") setStripOpen((v) => !v);
+      else if (d.cmd === "original") { setFit(false); setPan({ x: 0, y: 0 }); setZoom(1); setOriginal(true); }
     };
     const onKey = (e: KeyboardEvent) => {
       if (getFocusedTabId() !== tabId) return;
@@ -134,6 +136,18 @@ export default function ImageViewer() {
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("quire:image-command", onCmd); window.removeEventListener("keydown", onKey); };
   }, [key, tabId, zoom, currentIndex, siblings, box.w, box.h, rotation, stripOpen, info, fit]);
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!info || !el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      changeZoom(zoom * (e.deltaY < 0 ? 1.1 : 0.9), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [info, zoom]);
 
   if (error) return <CanvasErrorView error={error} actions={{ retry: () => window.location.reload(), home: () => undefined, relocate: () => undefined, openTabs: () => undefined, reveal: () => undefined }} />;
   if (!info) return <div className="image-loading" role="status">正在分析图片…</div>;
@@ -158,12 +172,6 @@ export default function ImageViewer() {
         </div>
       ) : null}
       <div ref={boxRef} className={`image-canvas${info.hasAlpha ? " has-alpha" : ""}`} style={{ flex: 1, minHeight: 0, position: "relative", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}
-        onWheel={(e) => {
-          if (!e.ctrlKey) return;
-          e.preventDefault();
-          const r = e.currentTarget.getBoundingClientRect();
-          changeZoom(zoom * (e.deltaY < 0 ? 1.1 : 0.9), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
-        }}
         onPointerDown={(e) => { dragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove={(e) => { if (!dragRef.current) return; const d = dragRef.current; setPan({ x: d.px + e.clientX - d.x, y: d.py + e.clientY - d.y }); }}
         onPointerUp={() => { dragRef.current = null; }}
@@ -174,14 +182,16 @@ export default function ImageViewer() {
         <button type="button" className="image-nav image-prev" aria-label="上一张" disabled={!canPrev} onClick={(e) => { e.stopPropagation(); void switchSibling(currentIndex - 1); }}>‹</button>
         <button type="button" className="image-nav image-next" aria-label="下一张" disabled={!canNext} onClick={(e) => { e.stopPropagation(); void switchSibling(currentIndex + 1); }}>›</button>
       </div>
-      {siblings && siblings.items.length > 0 ? (
-        <div className="image-strip" style={{ display: stripOpen ? "flex" : "none" }}>
-          <button type="button" className="image-strip-toggle" aria-label={stripOpen ? "收起胶片栏" : "展开胶片栏"} onClick={() => setStripOpen((v) => !v)}>{stripOpen ? "▾" : "▴"}</button>
-          {siblings.items.map((it, i) => (
-            <button key={it.path} type="button" className={`image-strip-item${i === currentIndex ? " is-current" : ""}`} title={it.name} disabled={siblings.warnings.length > 0} onClick={() => void switchSibling(i)}>{it.name}</button>
-          ))}
-        </div>
-      ) : null}
+      <div className="image-strip-wrap" style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 8px", minHeight: 34 }}>
+        <button type="button" className="image-strip-toggle" aria-label={stripOpen ? "收起胶片栏" : "展开胶片栏"} title={stripOpen ? "收起胶片栏" : "展开胶片栏"} onClick={() => setStripOpen((v) => !v)}>{stripOpen ? "▾" : "▴"}</button>
+        {stripOpen && siblings && siblings.items.length > 0 ? (
+          <div className="image-strip" style={{ display: "flex", overflowX: "auto", gap: 6, flex: 1 }}>
+            {siblings.items.map((it, i) => (
+              <button key={it.path} type="button" className={`image-strip-item${i === currentIndex ? " is-current" : ""}`} title={it.name} disabled={siblings.warnings.length > 0} onClick={() => void switchSibling(i)}>{it.name}</button>
+            ))}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

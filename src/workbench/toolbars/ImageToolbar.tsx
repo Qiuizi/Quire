@@ -5,6 +5,8 @@ import { ToolbarBtn } from "./ToolbarBits";
 import { IconSidebar } from "../../components/icons";
 import { formatZoom } from "../../services/contractV040";
 import { imageToolbarKey, sendImageCommand, type ImageToolbarState } from "./imageToolbarState";
+import { ipcV040 } from "../../services/ipcV040";
+import { toast } from "../../stores/notificationStore";
 
 const EMPTY: ImageToolbarState = { format: "", width: 0, height: 0, zoom: 1, rotation: 0, canPrev: false, canNext: false, index: 0, total: 0, animated: false, playing: true, fitActive: true };
 
@@ -12,6 +14,7 @@ export default function ImageToolbar({ tabId, adapter }: { tabId: string; adapte
   const layout = useLayout();
   const key = imageToolbarKey(adapter.handle.path);
   const [st, setSt] = useState<ImageToolbarState>(EMPTY);
+  const [moreOpen, setMoreOpen] = useState(false);
   useEffect(() => {
     const onState = (ev: Event) => {
       const d = (ev as CustomEvent<ImageToolbarState & { key?: string }>).detail;
@@ -39,7 +42,15 @@ export default function ImageToolbar({ tabId, adapter }: { tabId: string; adapte
       <ToolbarBtn title="上一张 (←)" disabled={!st.canPrev} onClick={() => cmd("prev")}>‹</ToolbarBtn>
       <span className="image-index">{st.total ? `${st.index + 1} / ${st.total}` : "—"}</span>
       <ToolbarBtn title="下一张 (→)" disabled={!st.canNext} onClick={() => cmd("next")}>›</ToolbarBtn>
-      <ToolbarBtn title="更多" onClick={() => undefined}>更多</ToolbarBtn>
+      <div style={{ position: "relative", display: "inline-flex" }}>
+        <ToolbarBtn title="更多" onClick={() => setMoreOpen((v) => !v)}>更多</ToolbarBtn>
+        {moreOpen ? (
+          <div className="wb-more-menu m3-more-menu" role="menu" aria-label="图片更多操作" style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, zIndex: 300 }}>
+            <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); cmd("original"); }}>查看原始尺寸</button>
+            <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void ipcV040.revealInFolder(adapter.handle.path).catch(() => toast("无法打开文件夹")); }}>在文件夹中显示</button>
+          </div>
+        ) : null}
+      </div>
       <ToolbarBtn title="Aa" onClick={() => cmd("strip-toggle")}>Aa</ToolbarBtn>
     </div>
   );

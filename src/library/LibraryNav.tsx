@@ -18,6 +18,7 @@ const FORMATS: Array<{ kind: string; label: string }> = [
   { kind: "xlsx", label: "XLSX" },
   { kind: "epub", label: "EPUB" },
   { kind: "csv", label: "CSV" },
+  { kind: "image", label: "图片" },
   { kind: "code", label: "代码" },
   { kind: "markdown", label: "Markdown" },
   { kind: "text", label: "纯文本" },
@@ -72,6 +73,12 @@ function FormatGlyph({ kind }: { kind: string }) {
       ) : kind === "code" ? (
         <>
           <path d="M6.2 5.4 2.9 9l3.3 3.6M11.8 5.4 15.1 9l-3.3 3.6M10.1 4.2 7.9 13.8" />
+        </>
+      ) : kind === "image" ? (
+        <>
+          <rect x="2.8" y="3.4" width="12.4" height="11.2" rx="1.6" />
+          <circle cx="6.6" cy="7" r="1.1" />
+          <path d="M3.4 12.8 7.2 9.4l2.6 2.3 2-1.7 2.8 2.8" />
         </>
       ) : kind === "md" ? (
         <>
