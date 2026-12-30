@@ -117,13 +117,25 @@ export interface DocxBlock {
   editable: boolean;
   readOnlyReasons: string[];
   runs: DocxRun[];
+  paragraphFormat?: DocxParagraphFormat | null;
+  list?: DocxListInfo | null;
+  hyperlinks?: DocxHyperlink[];
 }
+export interface DocxListInfo { numId: string; level: number; listKind: "bullet" | "numbered"; }
+export type DocxLinkTarget = { kind: "external"; url: string } | { kind: "anchor"; bookmark: string };
+export interface DocxHyperlink { charStart: number; charEnd: number; target: DocxLinkTarget; }
+export interface DocxBookmark { name: string; paragraphIndex: number; }
+export interface DocxParagraphFormat { align?: string | null; lineSpacing?: number | null; spaceBeforePt?: number | null; spaceAfterPt?: number | null; firstLineIndentPt?: number | null; leftIndentPt?: number | null; rightIndentPt?: number | null; }
 export type DocxPatch =
   | { type: "replaceText"; paragraphIndex: number; baseTextHash: string; text: string }
   | { type: "setRunStyle"; paragraphIndex: number; baseTextHash: string; charStart: number; charEnd: number; bold?: boolean; italic?: boolean; underline?: boolean }
   | { type: "setParagraphStyle"; paragraphIndex: number; baseTextHash: string; styleId: string }
   | { type: "setRunFormat"; paragraphIndex: number; baseTextHash: string; charStart: number; charEnd: number; strike?: boolean; fontFamily?: string; fontSizePt?: number; color?: string }
-  | { type: "setParagraphFormat"; paragraphIndex: number; baseTextHash: string; align?: "left" | "center" | "right" | "both"; lineSpacing?: number; spaceBeforePt?: number; spaceAfterPt?: number; firstLineIndentPt?: number; leftIndentPt?: number; rightIndentPt?: number };
+  | { type: "setParagraphFormat"; paragraphIndex: number; baseTextHash: string; align?: "left" | "center" | "right" | "both"; lineSpacing?: number; spaceBeforePt?: number; spaceAfterPt?: number; firstLineIndentPt?: number; leftIndentPt?: number; rightIndentPt?: number }
+  | { type: "setList"; paragraphIndexes: number[]; baseTextHashes: string[]; listKind: "bullet" | "numbered" | "none"; numberingMode?: "continue" | "restart" }
+  | { type: "changeListLevel"; paragraphIndexes: number[]; baseTextHashes: string[]; delta: -1 | 1 }
+  | { type: "setHyperlink"; paragraphIndex: number; baseTextHash: string; charStart: number; charEnd: number; target: DocxLinkTarget; text?: string }
+  | { type: "removeHyperlink"; paragraphIndex: number; baseTextHash: string; charStart: number; charEnd: number };
 export interface DocxEditSession {
   sessionId: string;
   docKey: string;
@@ -301,3 +313,4 @@ export function errorReason(e: unknown): string | null {
   const r = errorDetails(e)?.reason;
   return typeof r === "string" ? r : null;
 }
+

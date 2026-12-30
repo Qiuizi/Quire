@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { DOCX_EDIT_TOOLBAR_CONTROL_COUNT } from "../../workbench/toolbars/DocxEditToolbar";
+import { canRestartNumbering, listPatchFor, selectedListKind } from "./docxEditActions";
+import type { DocxBlock } from "../../services/contractM3";
+
+const block = { paragraphIndex: 2, kind: "paragraph", headingLevel: null, styleId: null, text: "item", textHash: "h", table: null, editable: true, readOnlyReasons: [], runs: [], list: null } as DocxBlock;
+const numbered = { ...block, paragraphIndex: 3, list: { numId: "3", level: 1, listKind: "numbered" as const } };
+
+describe("H DOCX list editing", () => {
+  it("keeps DOCX edit Row 2 within budget with list split control", () => {
+    expect(DOCX_EDIT_TOOLBAR_CONTROL_COUNT).toBe(15);
+    expect(DOCX_EDIT_TOOLBAR_CONTROL_COUNT).toBeLessThanOrEqual(18);
+  });
+  it("builds setList/changeListLevel patches from DocxBlock.list", () => {
+    expect(listPatchFor(block, "bullet")).toEqual({ type: "setList", paragraphIndexes: [2], baseTextHashes: ["h"], listKind: "bullet" });
+    expect(listPatchFor(block, "numbered")).toMatchObject({ listKind: "numbered", numberingMode: "continue" });
+    expect(listPatchFor(block, "none")).toMatchObject({ listKind: "none" });
+    expect(listPatchFor(numbered, "restart")).toMatchObject({ type: "setList", numberingMode: "restart" });
+    expect(listPatchFor(block, "restart")).toBeNull();
+    expect(selectedListKind([block, numbered], 3)).toBe("numbered");
+    expect(canRestartNumbering([block, numbered], 3)).toBe(true);
+    expect(canRestartNumbering([block], 2)).toBe(false);
+  });
+});
+
+
+

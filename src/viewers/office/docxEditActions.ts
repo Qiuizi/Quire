@@ -1,6 +1,6 @@
 import { ipcM3 } from "../../services/ipcM3";
 import { isTauri, pickSavePath } from "../../services/system";
-import type { DocxPatch } from "../../services/contractM3";
+import type { DocxBlock, DocxPatch } from "../../services/contractM3";
 import { getDocxEdit, guardReadOnlyPatch, selectedDocxBlock, setDocxEdit, pushDocxPatch } from "../../stores/docxEditStore";
 import { showDialog, toast } from "../../stores/notificationStore";
 import { savedToast } from "../../lib/savePaneToast";
@@ -95,12 +95,27 @@ export async function applyDocxPatch(patch: DocxPatch): Promise<boolean> {
   try {
     const res = await ipcM3.docxApplyPatches(cur.session.sessionId, [patch]);
     const changed = new Map(res.changed.map((x) => [x.paragraphIndex, x]));
-    setDocxEdit({ blocks: cur.blocks.map((x) => changed.get(x.paragraphIndex) ?? x) });
+    setDocxEdit({ blocks: cur.blocks.map((x) => changed.get(x.paragraphIndex) ?? x), dirty: true, saveState: "idle" });
     pushDocxPatch(patch);
+    if (res.warnings.includes("listLevelLimit")) toast("最多 9 级");
     return true;
   } catch (e) {
-    const code = (e as { code?: string })?.code;
-    toast(code === "DOCX_READ_ONLY_NODE" ? "此区域包含复杂对象，已保持只读" : "修改未应用");
+    const err = e as { code?: string; details?: { reason?: string } };
+    if (err.code === "INVALID_ARGUMENT" && err.details?.reason === "notListParagraph") {
+      /* Tab falls back to normal input; callers handle via thrown marker. */
+    } else if (err.code === "CONFLICT") {
+      toast("文档内容已变化，请重新打开编辑会话后再试");
+    } else if (err.code === "INVALID_ARGUMENT" && err.details?.reason === "unsupportedLinkScheme") {
+      toast("只支持 http、https、mailto 链接和文档内位置");
+    } else if (err.code === "INVALID_ARGUMENT" && err.details?.reason === "bookmarkNotFound") {
+      toast("文档中找不到这个位置");
+    } else if (err.code === "INVALID_ARGUMENT" && err.details?.reason === "marginTooLarge") {
+      toast("页边距过大，左右之和需小于页宽，上下之和需小于页高");
+    } else if (err.code === "NOT_FOUND") {
+      toast("编辑会话已失效，请重新进入编辑");
+    } else {
+      toast(err.code === "DOCX_READ_ONLY_NODE" ? "此区域包含复杂对象，已保持只读" : "修改未应用");
+    }
     return false;
   }
 }
@@ -149,3 +164,43 @@ export function docxApplyAlign(align: "left" | "center" | "right" | "both"): voi
     type: "setParagraphFormat", paragraphIndex: b.paragraphIndex, baseTextHash: b.textHash, align,
   });
 }
+
+/* v0.4.0 H: DOCX list editing (single selected paragraph; table-cell paragraphs are ordinary blocks). */
+export const DOCX_LIST_MAX_LEVEL = 9;
+export type DocxListAction = "bullet" | "numbered" | "none" | "restart" | "continue";
+export function listPatchFor(block: DocxBlock, action: DocxListAction): DocxPatch | null {
+  const base = { paragraphIndexes: [block.paragraphIndex], baseTextHashes: [block.textHash] };
+  if (action === "bullet" || action === "numbered" || action === "none") {
+    return { type: "setList", ...base, listKind: action, ...(action === "numbered" ? { numberingMode: "continue" as const } : {}) };
+  }
+  if (!block.list || block.list.listKind !== "numbered") return null;
+  return { type: "setList", ...base, listKind: "numbered", numberingMode: action };
+}
+export function docxApplyList(action: DocxListAction): void {
+  const edit = getDocxEdit();
+  const b = targetBlock();
+  if (!b) return;
+  const patch = listPatchFor(b, action);
+  if (!patch) return;
+  if (!edit.session?.editable) { toast("当前会话为只读，无法修改列表"); return; }
+  void applyDocxPatch(patch);
+}
+export function docxChangeListLevel(delta: -1 | 1): boolean {
+  const edit = getDocxEdit();
+  const b = targetBlock();
+  if (!b || !b.list) return false;
+  if (!edit.session?.editable) return false;
+  const next = b.list.level + delta;
+  if (next < 0 || next >= DOCX_LIST_MAX_LEVEL) { toast("最多 9 级"); return true; }
+  void applyDocxPatch({ type: "changeListLevel", paragraphIndexes: [b.paragraphIndex], baseTextHashes: [b.textHash], delta });
+  return true;
+}
+export function selectedListKind(blocks: DocxBlock[], selectedIndex: number): "bullet" | "numbered" | "none" {
+  const b = blocks.find((x) => x.paragraphIndex === selectedIndex);
+  return b?.list?.listKind ?? "none";
+}
+export function canRestartNumbering(blocks: DocxBlock[], selectedIndex: number): boolean {
+  const b = blocks.find((x) => x.paragraphIndex === selectedIndex);
+  return b?.list?.listKind === "numbered";
+}
+

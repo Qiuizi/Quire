@@ -11,7 +11,7 @@ import type { AdapterRuntime } from "../../viewers/adapter";
  */
 export const DOCX_EDIT_TOOLBAR_CONTROLS = [
   "侧栏开关", "文件名", "撤销", "重做", "段落样式", "B", "I", "U", "S",
-  "对齐", "保存状态", "阅读/编辑", "检查器开关", "更多",
+  "对齐", "列表", "保存状态", "阅读/编辑", "检查器开关", "更多",
 ] as const;
 export const DOCX_EDIT_TOOLBAR_CONTROL_COUNT = DOCX_EDIT_TOOLBAR_CONTROLS.length;
 export const DOCX_PARAGRAPH_STYLES = [
@@ -39,13 +39,19 @@ export interface DocxToolbarActions {
   overwriteAllowed?: boolean;
   onPrint?: () => void;
   saveState?: "idle" | "saving" | "saved" | "failed";
+  listKind?: "bullet" | "numbered" | "none";
+  listDisabled?: boolean;
+  onList?: (action: "bullet" | "numbered" | "none" | "restart" | "continue") => void;
 }
 
 export default function DocxEditToolbar({ tabId, adapter, actions = {} }: { tabId: string; adapter: AdapterRuntime; actions?: DocxToolbarActions }) {
   const layout = useLayout();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLButtonElement | null>(null);
+  const listMenuRef = useRef<HTMLDivElement | null>(null);
   void tabId;
   useEffect(() => {
     if (!menuOpen) return;
@@ -59,7 +65,21 @@ export default function DocxEditToolbar({ tabId, adapter, actions = {} }: { tabI
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("pointerdown", onDown); window.removeEventListener("keydown", onKey); };
   }, [menuOpen]);
+  useEffect(() => {
+    if (!listOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node | null;
+      if (t && (listMenuRef.current?.contains(t) || listRef.current?.contains(t))) return;
+      setListOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setListOpen(false); };
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("pointerdown", onDown); window.removeEventListener("keydown", onKey); };
+  }, [listOpen]);
   const rect = menuOpen ? moreRef.current?.getBoundingClientRect() : null;
+  const listRect = listOpen ? listRef.current?.getBoundingClientRect() : null;
+  const pickList = (a: "bullet" | "numbered" | "none" | "restart" | "continue") => { setListOpen(false); actions.onList?.(a); };
   return (
     <div className="m3-docx-toolbar" data-control-count={DOCX_EDIT_TOOLBAR_CONTROL_COUNT}>
       <button type="button" className="wb-tb-btn" data-docx-control="侧栏开关" title={layout.leftOpen ? "收起左侧抽屉" : "展开左侧抽屉"} onClick={toggleLeft}><IconSidebar size={15} /></button>
@@ -77,6 +97,10 @@ export default function DocxEditToolbar({ tabId, adapter, actions = {} }: { tabI
       <select className="m3-docx-select" data-docx-control="对齐" aria-label="对齐" defaultValue="left" onChange={(e) => actions.onAlign?.(e.target.value as "left" | "center" | "right" | "both")}>
         {DOCX_ALIGN_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
       </select>
+      <div className="m3-list-split" style={{ display: "inline-flex" }}>
+        <button type="button" className={`wb-tb-btn${actions.listKind && actions.listKind !== "none" ? " is-active" : ""}`} data-docx-control="列表" title="项目符号（Ctrl+Shift+8）" disabled={actions.listDisabled} onClick={() => actions.onList?.(actions.listKind === "numbered" ? "numbered" : "bullet")}>≡</button>
+        <button ref={listRef} type="button" className="wb-tb-btn" title="列表选项" aria-label="列表选项" aria-expanded={listOpen} disabled={actions.listDisabled} onClick={() => setListOpen((v) => !v)}>▾</button>
+      </div>
       <button
         type="button"
         className="m3-save-pill"
@@ -98,6 +122,19 @@ export default function DocxEditToolbar({ tabId, adapter, actions = {} }: { tabI
         aria-expanded={menuOpen}
         onClick={() => { setMenuOpen((v) => !v); actions.onMore?.(); }}
       >⋯</button>
+      {listOpen && listRect
+        ? createPortal(
+            <div ref={listMenuRef} className="wb-more-menu m3-more-menu" role="menu" aria-label="列表类型" style={{ position: "fixed", top: listRect.bottom + 6, left: Math.max(8, listRect.left), zIndex: 300 }}>
+              <button type="button" role="menuitemradio" aria-checked={actions.listKind === "bullet"} onClick={() => pickList("bullet")}>项目符号</button>
+              <button type="button" role="menuitemradio" aria-checked={actions.listKind === "numbered"} onClick={() => pickList("numbered")}>编号</button>
+              <button type="button" role="menuitemradio" aria-checked={actions.listKind === "none"} onClick={() => pickList("none")}>无</button>
+              <hr />
+              <button type="button" role="menuitem" disabled={actions.listKind !== "numbered"} onClick={() => pickList("restart")}>重新开始编号</button>
+              <button type="button" role="menuitem" disabled={actions.listKind !== "numbered"} onClick={() => pickList("continue")}>继续编号</button>
+            </div>,
+            document.body,
+          )
+        : null}
       {menuOpen && rect
         ? createPortal(
             <div

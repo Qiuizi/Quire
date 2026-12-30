@@ -12,7 +12,7 @@ import CsvEditToolbar from "./toolbars/CsvEditToolbar";
 import CodeEditToolbar from "./toolbars/CodeEditToolbar";
 import HtmlToolbar from "./toolbars/HtmlToolbar";
 import { useDocxEdit, setDocxEditing, undDocxPatch, redoDocxPatch } from "../stores/docxEditStore";
-import { docxApplyAlign, docxApplyRunToggle, docxApplyStrike, docxApplyStyle, docxOverwriteFlow, docxSaveAsFlow } from "../viewers/office/docxEditActions";
+import { docxApplyAlign, docxApplyList, docxApplyRunToggle, docxApplyStrike, docxApplyStyle, docxOverwriteFlow, docxSaveAsFlow, selectedListKind } from "../viewers/office/docxEditActions";
 import { runPrintForTab } from "./print/printMenu";
 
 /** Row 2: toolbar groups are selected from adapter capabilities, never from format-specific logic here. */
@@ -57,6 +57,9 @@ export default function ContextToolbar({ tabId }: { tabId: string | null }) {
           onOverwrite: () => void docxOverwriteFlow(),
           overwriteAllowed: session?.overwriteAllowed !== false,
           onPrint: () => void runPrintForTab(adapter),
+          listKind: selectedListKind(docxEdit.blocks, docxEdit.selectedIndex),
+          listDisabled: docxEdit.session?.editable === false,
+          onList: docxApplyList,
         }}
       />
     );
@@ -96,3 +99,4 @@ export default function ContextToolbar({ tabId }: { tabId: string | null }) {
     </div>
   );
 }
+

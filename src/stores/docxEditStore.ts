@@ -36,9 +36,12 @@ export function selectedDocxBlock(state: DocxEditState): DocxBlock | null {
 
 /** Complex blocks are locked: reject any patch target and keep other edits intact. */
 export function guardReadOnlyPatch(blocks: DocxBlock[], patch: DocxPatch): { ok: true } | { ok: false; reasons: string[] } {
-  const b = blocks.find((x) => x.paragraphIndex === patch.paragraphIndex);
-  if (!b) return { ok: false, reasons: ["blockNotFound"] };
-  if (!b.editable) return { ok: false, reasons: b.readOnlyReasons.length ? b.readOnlyReasons : ["complexBlock"] };
+  const idxs = "paragraphIndexes" in patch ? patch.paragraphIndexes : [patch.paragraphIndex];
+  for (const idx of idxs) {
+    const b = blocks.find((x) => x.paragraphIndex === idx);
+    if (!b) return { ok: false, reasons: ["blockNotFound"] };
+    if (!b.editable) return { ok: false, reasons: b.readOnlyReasons.length ? b.readOnlyReasons : ["complexBlock"] };
+  }
   return { ok: true };
 }
 
