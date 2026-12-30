@@ -11,7 +11,7 @@ import type { LibraryPreview } from "../services/contractM3";
 import { ipcM3 } from "../services/ipcM3";
 import { isTauri } from "../services/env";
 
-const M3_COVER_KINDS = new Set(["epub", "csv", "tsv", "code"]);
+const M3_COVER_KINDS = new Set(["epub", "csv", "tsv", "code", "image"]);
 
 function M3Cover({ item }: { item: LibraryItem }) {
   const [preview, setPreview] = useState<LibraryPreview | null>(null);

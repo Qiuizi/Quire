@@ -28,3 +28,27 @@ export function describeNewDocError(e: unknown): { message: string; reason?: str
   if (err?.code === "DISK_FULL") return { message: "磁盘空间不足，可重试" };
   return { message: "创建失败，可重试" };
 }
+
+export interface ImageInfo { format: "png"|"jpeg"|"webp"|"gif"|"bmp"|"svg"; width:number; height:number; rawWidth:number; rawHeight:number; exifOrientation:number; animated:boolean; frameCount:number; hasAlpha:boolean; sizeBytes:number; needsDownsample:boolean; displayUrl:string; originalUrl:string; screenUrl:string|null; rawUrl:string|null; thumbUrl:string; svg:{ rasterUrl:string; sanitizedUrl:string; strippedScripts:number; blockedExternal:number }|null; warnings:string[]; }
+export interface ImageSiblingItem { path:string; name:string; format:ImageInfo["format"]; sizeBytes:number; mtime:string; }
+export interface ImageSiblings { sort:"natural"|"name"|"mtime"; currentIndex:number; items:ImageSiblingItem[]; warnings:string[]; }
+export const IMAGE_TOOLBAR_MAX_CONTROLS = 16;
+export function imageErrorText(code?: string): string {
+  switch (code) {
+    case "IMAGE_TOO_LARGE": return "图片尺寸过大，无法打开";
+    case "FILE_TOO_LARGE": return "图片文件过大，无法打开";
+    case "PARSE_FAILED": return "图片已损坏或无法读取";
+    case "UNSUPPORTED_FORMAT": return "暂不支持这种图片格式";
+    default: return "图片无法打开";
+  }
+}
+export function fitZoom(iw: number, ih: number, cw: number, ch: number): number {
+  if (iw <= 0 || ih <= 0 || cw <= 0 || ch <= 0) return 1;
+  return Math.min(1, Math.max(0.05, Math.min(cw / iw, ch / ih)));
+}
+export function clampZoom(z: number): number { return Math.min(8, Math.max(0.05, z)); }
+export function formatZoom(z: number): string { return `${Math.round(z * 100)}%`; }
+export function nextRotation(r: 0|1|2|3, delta: -1|1): 0|1|2|3 { return (((r + delta) % 4 + 4) % 4) as 0|1|2|3; }
+export function formatLabel(f: ImageInfo["format"]): string { return f === "jpeg" ? "JPG" : f.toUpperCase(); }
+export function frameAtElapsed(elapsedMs: number, frameCount: number, avgFrameMs = 100): number { if (frameCount <= 1 || avgFrameMs <= 0) return 0; return Math.floor(elapsedMs / avgFrameMs) % frameCount; }
+

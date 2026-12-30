@@ -10,6 +10,7 @@ import { EpubAdapter } from "./epub/EpubAdapter";
 import { CsvAdapter } from "./csv/CsvAdapter";
 import { CodeAdapter } from "./code/CodeAdapter";
 import { HtmlAdapter } from "./html/HtmlAdapter";
+import { ImageAdapter } from "./image/ImageAdapter";
 import { UnsupportedAdapter } from "./unsupported/UnsupportedAdapter";
 
 function UnsupportedView({ tabId }: { tabId: string }) {
@@ -44,7 +45,10 @@ export function createAdapter(handle: DocumentHandle): AdapterRuntime {
       return new CodeAdapter(handle);
     case "html":
       return new HtmlAdapter(handle);
+    case "image":
+      return new ImageAdapter(handle);
     default:
       return new UnsupportedAdapter(handle, UnsupportedView);
   }
 }
+

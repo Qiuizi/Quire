@@ -175,3 +175,15 @@ a.md-link-quire { color: var(--accent-primary); text-decoration: underline; text
 .m3-page-paper { font-size: 12px; opacity: .8; }
 .m3-page-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .m3-page-section label { display: flex; flex-direction: column; gap: 4px; }
+
+.image-canvas { --image-canvas-bg: #EDF2FA; background: var(--image-canvas-bg); }
+:root[data-theme='dark'] .image-canvas { --image-canvas-bg: #0D1017; }
+.image-canvas.has-alpha { background-color: #EEF1F6; background-image: linear-gradient(45deg,#FFFFFF 25%,transparent 25%),linear-gradient(-45deg,#FFFFFF 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#FFFFFF 75%),linear-gradient(-45deg,transparent 75%,#FFFFFF 75%); background-size: 16px 16px; }
+:root[data-theme='dark'] .image-canvas.has-alpha { background-color: #181A20; background-image: linear-gradient(45deg,#1C212D 25%,transparent 25%),linear-gradient(-45deg,#1C212D 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1C212D 75%),linear-gradient(-45deg,transparent 75%,#1C212D 75%); }
+.image-nav { position: absolute; top: 50%; transform: translateY(-50%); }
+.image-prev { left: 16px; } .image-next { right: 16px; }
+.image-strip { overflow-x: auto; gap: 6px; padding: 6px 12px; }
+.image-strip-item.is-current { outline: 2px solid var(--accent, #5B7CFA); }
+.image-downsample-pill { padding: 6px 12px; border-radius: 999px; background: var(--glass-bg, rgba(255,255,255,.8)); display: flex; gap: 10px; align-items: center; }
+.m3-cover-image { background-color: #EEF1F6; background-image: linear-gradient(45deg,#FFFFFF 25%,transparent 25%),linear-gradient(-45deg,#FFFFFF 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#FFFFFF 75%),linear-gradient(-45deg,transparent 75%,#FFFFFF 75%); background-size: 12px 12px; }
+:root[data-theme='dark'] .m3-cover-image { background-color: #181A20; background-image: linear-gradient(45deg,#1C212D 25%,transparent 25%),linear-gradient(-45deg,#1C212D 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1C212D 75%),linear-gradient(-45deg,transparent 75%,#1C212D 75%); }

@@ -11,6 +11,15 @@ export default function LibraryCardCover({ preview, title, kind }: { preview: Li
   const coverUrl = preview?.coverUrl ?? null;
   useEffect(() => { setCoverFailed(false); }, [coverUrl]);
 
+  if (k === "image") {
+    const fmt = (title.split(".").pop() ?? "IMG").toUpperCase().replace("JPEG", "JPG");
+    return (
+      <div className="m3-cover m3-cover-image" data-kind="image" data-has-cover={coverUrl ? "true" : "false"}>
+        {coverUrl && !coverFailed ? <img className="m3-image-cover-img" src={coverUrl} alt={title} style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={() => setCoverFailed(true)} /> : <div className="m3-image-cover-fallback">IMG</div>}
+        <span className="m3-cover-badge">{fmt}</span>
+      </div>
+    );
+  }
   if (k === "epub") {
     const displayTitle = preview?.title?.trim() || title;
     const authors = (preview?.authors ?? []).map((a) => a.trim()).filter(Boolean);

@@ -177,3 +177,9 @@ export async function fetchRawBytes(
   if (!res.ok) throw await readErrorBody(res);
   return res.arrayBuffer();
 }
+/** B12 image protocol route (`/image/{docId}/{rev}/...`) through quire-asset. */
+export function imageAssetUrl(route: string): string {
+  const [path, query] = route.replace(/^\/+/, "").split("?", 2);
+  const base = quireAssetUrl(path);
+  return query ? `${base}?${query}` : base;
+}

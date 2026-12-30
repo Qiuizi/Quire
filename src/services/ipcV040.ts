@@ -1,8 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { CreateDocumentResult, NewDocKind } from "./contractV040";
+import type { CreateDocumentResult, NewDocKind, ImageInfo, ImageSiblings } from "./contractV040";
+import type { OpenedDocument } from "./contract";
 
 export const ipcV040 = {
   documentCreate(kind: NewDocKind, templateId: string | null, targetPath: string): Promise<CreateDocumentResult> {
     return invoke<CreateDocumentResult>("document_create", { kind, templateId, targetPath });
   },
+  imageInfo(docId: number, rev: number): Promise<ImageInfo> { return invoke<ImageInfo>("image_info", { docId, rev }); },
+  imageListSiblings(docId: number, rev: number, sort: "natural"|"name"|"mtime" = "natural"): Promise<ImageSiblings> { return invoke<ImageSiblings>("image_list_siblings", { docId, rev, sort }); },
+  imageOpenSibling(path: string, tabId: string): Promise<OpenedDocument> { return invoke<OpenedDocument>("image_open_sibling", { path, tabId }); },
 };
+
