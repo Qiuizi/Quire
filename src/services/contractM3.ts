@@ -281,7 +281,24 @@ export interface PrintCapabilities {
 export interface PrintExportPdfResult {
   targetPath: string;
   bytes: number;
+  pageCount?: number;
+  warnings?: string[];
 }
+export type PdfExportRange = { kind: "all" } | { kind: "current"; currentPage: number } | { kind: "pages"; pages: string };
+export interface PdfExportOptions {
+  range?: PdfExportRange;
+  paperSize?: "a3" | "a4" | "a5" | "b5" | "letter" | "legal";
+  customPaper?: { widthMm: number; heightMm: number } | null;
+  orientation?: "portrait" | "landscape";
+  margins?: { topMm: number; bottomMm: number; leftMm: number; rightMm: number } | "source";
+  includeAnnotations?: boolean;
+  fitPdfToPaper?: boolean;
+  scale?: number;
+  printBackground?: boolean;
+  headerFooter?: { enabled: boolean; title?: string | null; showPageNumbers?: boolean } | null;
+}
+export interface PrintExportPrepareResult { exportId: string; pageCount: number | null; sourcePageSize: { widthMm: number; heightMm: number } | null; warnings: string[]; }
+export interface PrintExportPreviewResult { previewPath: string; pageCount: number; bytes: number; }
 
 export type M3ErrorCode =
   | "EDIT_LEASE_CONFLICT"
@@ -315,5 +332,6 @@ export function errorReason(e: unknown): string | null {
   const r = errorDetails(e)?.reason;
   return typeof r === "string" ? r : null;
 }
+
 
 

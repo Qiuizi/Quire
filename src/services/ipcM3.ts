@@ -193,8 +193,30 @@ export const ipcM3 = {
   printCapabilities(): Promise<PrintCapabilities> {
     return invoke<PrintCapabilities>("print_capabilities", {});
   },
-  printExportPdf(docId: number, rev: number, targetPath: string, overwriteExisting = false): Promise<PrintExportPdfResult> {
-    return invoke<PrintExportPdfResult>("print_export_pdf", { docId, rev, targetPath, overwriteExisting });
+  printExportPdf(
+    docId: number,
+    rev: number,
+    targetPath: string,
+    overwriteExisting = false,
+    options?: import("./contractM3").PdfExportOptions | null,
+    requestId?: string | null,
+    exportId?: string | null,
+  ): Promise<PrintExportPdfResult> {
+    return invoke<PrintExportPdfResult>("print_export_pdf", {
+      docId, rev, targetPath, overwriteExisting,
+      ...(options !== undefined ? { options } : {}),
+      ...(requestId !== undefined ? { requestId } : {}),
+      ...(exportId !== undefined ? { exportId } : {}),
+    });
+  },
+  printExportPrepare(docId: number, rev: number, html?: string | null, sheetIndexes?: number[] | null, requestId?: string | null): Promise<import("./contractM3").PrintExportPrepareResult> {
+    return invoke("print_export_prepare", { docId, rev, html: html ?? null, sheetIndexes: sheetIndexes ?? null, requestId: requestId ?? null });
+  },
+  printExportPreview(exportId: string, options?: import("./contractM3").PdfExportOptions | null, requestId?: string | null): Promise<import("./contractM3").PrintExportPreviewResult> {
+    return invoke("print_export_preview", { exportId, options: options ?? null, requestId: requestId ?? null });
+  },
+  printExportCancel(requestId: string): Promise<{ cancelled: boolean }> {
+    return invoke("print_export_cancel", { requestId });
   },
 };
 
@@ -210,4 +232,5 @@ export async function onOpenFiles(cb: (requests: import("./contractM3").OpenFile
 }
 
 export type { DocumentOutlineM2, M3Anchor };
+
 

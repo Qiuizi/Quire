@@ -239,8 +239,13 @@ export default function CommandPalette({ onOpenSettings }: { onOpenSettings: () 
         ...(activeId && activeTab?.adapter
           ? [
               {
-                label: "打印文档…",
-                hint: "Ctrl+P · 调用系统打印（print_capabilities）",
+                label: "打印预览…",
+                hint: "Ctrl+P · 内置打印预览（PPTX 暂不支持）",
+                run: async () => { if (activeTab.adapter) await runPrintForTab(activeTab.adapter); },
+              },
+              {
+                label: activeTab.adapter?.kind === "pptx" ? "导出 PDF…（PPTX 暂不支持）" : "导出 PDF…",
+                hint: activeTab.adapter?.kind === "pptx" ? "PPTX 暂不支持导出 PDF" : "内置导出 PDF，保留原文件",
                 run: async () => { if (activeTab.adapter) await runPrintForTab(activeTab.adapter); },
               },
             ]
@@ -410,3 +415,4 @@ export default function CommandPalette({ onOpenSettings }: { onOpenSettings: () 
     </div>
   );
 }
+

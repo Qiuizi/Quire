@@ -9,7 +9,11 @@ export const ipcV040 = {
   imageInfo(docId: number, rev: number): Promise<ImageInfo> { return invoke<ImageInfo>("image_info", { docId, rev }); },
   imageListSiblings(docId: number, rev: number, sort: "natural"|"name"|"mtime" = "natural"): Promise<ImageSiblings> { return invoke<ImageSiblings>("image_list_siblings", { docId, rev, sort }); },
   imageOpenSibling(path: string, tabId: string): Promise<OpenedDocument> { return invoke<OpenedDocument>("image_open_sibling", { path, tabId }); },
+  cancelMarkdownExport(requestId: string): Promise<{ cancelled: boolean }> { return invoke<{ cancelled: boolean }>("document_export_markdown_cancel", { requestId }); },
+  revealInFolder(path: string): Promise<{ revealed: boolean }> { return invoke<{ revealed: boolean }>("reveal_in_folder", { path }); },
   xlsxGetView(docId: number, rev: number, sheetIndex: number): Promise<XlsxViewInfo> { return invoke<XlsxViewInfo>("xlsx_get_view", { docId, rev, sheetIndex }); },
 };
+
+
 
 

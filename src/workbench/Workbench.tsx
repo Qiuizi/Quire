@@ -12,6 +12,8 @@ import ToastHost from "./overlays/ToastHost";
 import DialogHost from "./overlays/DialogHost";
 import StorageBanner from "./StorageBanner";
 import NewDocumentDialog from "./overlays/NewDocumentDialog";
+import PrintExportDialog from "./overlays/PrintExportDialog";
+import PdfNativeExportToast from "./overlays/PdfNativeExportToast";
 import LibraryView from "../library/LibraryView";
 import Settings from "../settings/Settings";
 import { useLayout, setLeftOpen, setRightOpen } from "../stores/layoutStore";
@@ -37,11 +39,14 @@ import type { CompanionQuoteInput } from "./companion/companionQuote";
 /** Five-slot workbench shell: Row1 tabs + Row2 context toolbar + left drawer + canvas + right inspector. */
 export default function Workbench() {
   const [newDocOpen, setNewDocOpen] = useState(false);
+  const [printTabId, setPrintTabId] = useState<string | null>(null);
   const ws = useWorkspace();
   useEffect(() => {
     const onNew = () => setNewDocOpen(true);
+    const onPrint = (ev: Event) => { const d = (ev as CustomEvent<{ tabId?: string }>).detail; const id = d?.tabId ?? getWorkspace().activeTabId; if (id) setPrintTabId(id); };
     window.addEventListener("quire:new-document", onNew);
-    return () => window.removeEventListener("quire:new-document", onNew);
+    window.addEventListener("quire:open-print-preview", onPrint);
+    return () => { window.removeEventListener("quire:new-document", onNew); window.removeEventListener("quire:open-print-preview", onPrint); };
   }, []);
   const layout = useLayout();
   const lib = useLibrary();
@@ -236,6 +241,8 @@ export default function Workbench() {
       <PdfExportProgressToast adapter={adapter} />
       <UnsavedChangesDialog />
       {newDocOpen ? <NewDocumentDialog onClose={() => setNewDocOpen(false)} /> : null}
+      {printTabId && (() => { const tr = ws.tabs.find((t) => t.id === printTabId); return tr?.adapter ? <PrintExportDialog adapter={tr.adapter} title={tr.name} onClose={() => setPrintTabId(null)} /> : null; })()}
+      <PdfNativeExportToast />
       <CommandPalette onOpenSettings={() => setSettingsOpen(true)} />
       <ToastHost />
       <DialogHost />
@@ -251,4 +258,6 @@ export default function Workbench() {
     </div>
   );
 }
+
+
 

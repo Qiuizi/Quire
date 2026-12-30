@@ -4,6 +4,8 @@ import { showLibrary, reopenTab, relocateTab, retryTab } from "../stores/workspa
 import { useAppearance, useTheme } from "../stores/appearanceStore";
 import { canonicalPath } from "../lib/recent";
 import { toast } from "../stores/notificationStore";
+import { ipcV040 } from "../services/ipcV040";
+import { getTabRecord } from "../stores/workspaceStore";
 import { AdapterContext } from "../viewers/AdapterContext";
 import CanvasErrorView from "./CanvasErrorView";
 
@@ -65,7 +67,15 @@ export default function CanvasHost({ tabId, visible }: { tabId: string; visible:
     home: () => showLibrary(),
     relocate: () => void relocateTab(tabId),
     openTabs: () => window.dispatchEvent(new CustomEvent("quire:open-tab-search")),
-    reveal: () => toast("当前版本暂不支持在文件夹中显示，请在资源管理器中打开该文件所在文件夹"),
+    reveal: () => {
+      const rec = getTabRecord(tabId);
+      const p = rec?.path;
+      if (!p) return;
+      void ipcV040.revealInFolder(p).catch((e) => {
+        const err = e as { code?: string; details?: { reason?: string } };
+        toast(err.code === "NOT_FOUND" ? "文件已不存在" : err.details?.reason === "pathNotAllowed" ? "只能定位书库中的文档或本次保存、导出的文件" : err.code === "IO_ERROR" ? "无法打开文件夹" : "无法打开文件夹");
+      });
+    },
   };
 
   return (
@@ -97,3 +107,4 @@ export default function CanvasHost({ tabId, visible }: { tabId: string; visible:
     </div>
   );
 }
+
