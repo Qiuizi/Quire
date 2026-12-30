@@ -31,7 +31,7 @@ fn library_commands_import_star_tags_filter_preview() {
     std::fs::write(drop.join("alpha.md"), "# Alpha\nhello").unwrap();
     std::fs::write(drop.join("table.csv"), "k,v\nx,1\ny,2\n").unwrap();
     std::fs::write(drop.join("nested/b.rs"), "fn main() {}\n").unwrap();
-    std::fs::write(drop.join("ignore.png"), [0u8, 1, 2]).unwrap();
+    std::fs::write(drop.join("ignore.bin"), [0u8, 1, 2]).unwrap();
 
     let m2 = Arc::new(M2Backend::open(&dir).unwrap());
     let rt = runtime();

@@ -39,6 +39,8 @@ pub enum ErrorCode {
     TagExists,
     EditLeaseConflict,
     EpubResourceDenied,
+    // ---- v0.4.0 ----
+    ImageTooLarge,
 }
 
 /// 前端 / 协议共用的错误载荷。
@@ -152,6 +154,9 @@ pub enum AppError {
 
     #[error("{message}")]
     EpubResourceDenied { message: String },
+
+    #[error("图片像素过大（{width}×{height}，超过 2.5 亿像素上限）")]
+    ImageTooLarge { width: u32, height: u32 },
 }
 
 impl AppError {
@@ -385,6 +390,10 @@ impl AppError {
         }
     }
 
+    pub fn image_too_large(width: u32, height: u32) -> Self {
+        Self::ImageTooLarge { width, height }
+    }
+
     pub fn code(&self) -> ErrorCode {
         match self {
             Self::FileTooLarge { .. } => ErrorCode::FileTooLarge,
@@ -416,6 +425,7 @@ impl AppError {
             Self::TagExists { .. } => ErrorCode::TagExists,
             Self::EditLeaseConflict { .. } => ErrorCode::EditLeaseConflict,
             Self::EpubResourceDenied { .. } => ErrorCode::EpubResourceDenied,
+            Self::ImageTooLarge { .. } => ErrorCode::ImageTooLarge,
         }
     }
 
@@ -481,6 +491,11 @@ impl AppError {
                 current_holder_id, ..
             } => Some(serde_json::json!({
                 "currentHolderId": current_holder_id,
+            })),
+            Self::ImageTooLarge { width, height } => Some(serde_json::json!({
+                "width": width,
+                "height": height,
+                "maxPixels": 250_000_000u64,
             })),
             _ => None,
         }

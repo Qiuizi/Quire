@@ -32,11 +32,13 @@ quire-pdf = { path = "../crates/quire-pdf" }
 quire-docs = { path = "../crates/quire-docs" }
 quire-store = { path = "../crates/quire-store" }
 quire-office-meta = { path = "../crates/quire-office-meta" }
+quire-image = { path = "../crates/quire-image" }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "sync", "macros"] }
 notify = "6"
 
 [dev-dependencies]
 umya-spreadsheet = "=3.1.1"
+image = { version = "0.25", default-features = false, features = ["png", "gif"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

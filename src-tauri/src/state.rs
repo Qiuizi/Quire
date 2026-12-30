@@ -3,7 +3,7 @@
 //! `AppState` 由 Tauri 管理；内部异步任务与 `quire-asset` 协议只拿它的 `AppCtx`
 //! 克隆（全是 `Arc`），因此可以安全地移交给 `spawn_blocking` 或协议回调线程。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use quire_core::{AppError, DocId, DocumentKind, QuireLimits, Rev};
@@ -33,6 +33,8 @@ pub struct AppCtx {
     pub pdf_engine: Arc<dyn PdfEngine + Send + Sync>,
     pub snapshots: Arc<DocSnapshotStore>,
     pub render_pool: Arc<RenderPool>,
+    /// B12：最近一次 `image_list_siblings` 的结果路径白名单（`image_open_sibling` 只允许打开这里面的路径）。
+    pub(crate) image_sibling_allowlist: Arc<Mutex<HashSet<String>>>,
     pub(crate) legacy: Arc<Mutex<LegacyCompat>>,
 }
 
@@ -44,6 +46,7 @@ pub struct AppState {
     /// 契约要求保留的预算快照，供诊断与后续命令查询。
     #[allow(dead_code)]
     pub limits: Arc<QuireLimits>,
+    image_sibling_allowlist: Arc<Mutex<HashSet<String>>>,
     legacy: Arc<Mutex<LegacyCompat>>,
 }
 
@@ -74,6 +77,7 @@ impl AppState {
             snapshots,
             render_pool,
             limits,
+            image_sibling_allowlist: Arc::new(Mutex::new(HashSet::new())),
             legacy: Arc::new(Mutex::new(LegacyCompat::default())),
         }
     }
@@ -84,6 +88,7 @@ impl AppState {
             pdf_engine: self.pdf_engine.clone(),
             snapshots: self.snapshots.clone(),
             render_pool: self.render_pool.clone(),
+            image_sibling_allowlist: self.image_sibling_allowlist.clone(),
             legacy: self.legacy.clone(),
         }
     }

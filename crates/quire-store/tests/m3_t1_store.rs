@@ -32,7 +32,7 @@ fn resolve(conn: &mut rusqlite::Connection, path: &str, kind: &str, hash: &str, 
 }
 
 #[test]
-fn v1_database_migrates_to_v2_preserving_rows_and_creating_new_tables() {
+fn v1_database_migrates_to_latest_preserving_rows_and_creating_new_tables() {
     let dir = tempfile::tempdir().unwrap();
     let db_path = dir.path().join("quire-library.sqlite");
     {
@@ -53,7 +53,7 @@ fn v1_database_migrates_to_v2_preserving_rows_and_creating_new_tables() {
     }
     let db = LibraryDb::open(&db_path).unwrap();
     assert_eq!(db.schema_version().unwrap(), LATEST_SCHEMA_VERSION);
-    assert_eq!(LATEST_SCHEMA_VERSION, 2);
+    assert_eq!(LATEST_SCHEMA_VERSION, 3);
     db.with_conn(|conn| {
         let (path, title, starred, starred_at, language): (String, String, i64, Option<String>, Option<String>) = conn
             .query_row(
@@ -76,8 +76,8 @@ fn v1_database_migrates_to_v2_preserving_rows_and_creating_new_tables() {
                 .unwrap();
             assert_eq!(n, 1, "missing table {table}");
         }
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
-        assert_eq!(conn.query_row("SELECT version FROM schema_migrations", [], |r| r.get::<_, i64>(0)).unwrap(), 2);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 3);
+        assert_eq!(conn.query_row("SELECT version FROM schema_migrations", [], |r| r.get::<_, i64>(0)).unwrap(), 3);
         let mut stmt = conn.prepare("PRAGMA foreign_key_check").unwrap();
         assert!(stmt.query([]).unwrap().next().unwrap().is_none());
         Ok(())
@@ -397,7 +397,7 @@ fn import_recursive_duplicate_unsupported_and_preview() {
     std::fs::write(root.join("a.md"), "# 标题\n正文").unwrap();
     std::fs::write(root.join("table.csv"), "name,age\nAlice,30\nBob,25\n").unwrap();
     std::fs::write(root.join("main.rs"), "fn main() {\n    println!(\"hi\");\n}\n").unwrap();
-    std::fs::write(root.join("pic.png"), [1u8, 2, 3]).unwrap();
+    std::fs::write(root.join("pic.bin"), [1u8, 2, 3]).unwrap();
     std::fs::write(root.join("nested/b.epub"), b"not a real epub").unwrap();
     std::fs::write(root.join(".hidden.md"), "hidden").unwrap();
 
@@ -420,7 +420,7 @@ fn import_recursive_duplicate_unsupported_and_preview() {
     assert_eq!(r1.duplicates.len(), 1);
     assert!(r1.duplicates[0].ends_with("a.md"));
     assert_eq!(r1.unsupported.len(), 1);
-    assert!(r1.unsupported[0].ends_with("pic.png"));
+    assert!(r1.unsupported[0].ends_with("pic.bin"));
     assert!(r1.failed.is_empty());
 
     // 递归再导：只新增 nested/b.epub

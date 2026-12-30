@@ -39,6 +39,8 @@ pub enum DocumentKind {
     Epub,
     Csv,
     Code,
+    /// v0.4.0 B12 只读图片查看器（png / jpeg / webp / gif / bmp / svg）。
+    Image,
     Unknown,
 }
 
@@ -74,6 +76,7 @@ pub fn schema_kind_for_path(path: impl AsRef<Path>) -> &'static str {
         "html" | "htm" => "html",
         "epub" => "epub",
         "csv" | "tsv" => "csv",
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "svg" => "image",
         _ if is_code_extension(&ext) => "code",
         _ => "unknown",
     }
@@ -92,6 +95,7 @@ pub fn ui_kind_from_schema(kind: &str) -> &'static str {
         "epub" => "epub",
         "csv" => "csv",
         "code" => "code",
+        "image" => "image",
         _ => "unknown",
     }
 }
@@ -146,6 +150,7 @@ impl DocumentKind {
             "html" | "htm" => Self::Html,
             "epub" => Self::Epub,
             "csv" | "tsv" => Self::Csv,
+            "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "svg" => Self::Image,
             _ if is_code_extension(&ext.trim_start_matches('.').to_ascii_lowercase()) => Self::Code,
             _ => Self::Unknown,
         }
@@ -172,6 +177,7 @@ impl DocumentKind {
             "epub" => Self::Epub,
             "csv" | "tsv" => Self::Csv,
             "code" => Self::Code,
+            "image" => Self::Image,
             _ => Self::Unknown,
         }
     }
@@ -189,6 +195,7 @@ impl DocumentKind {
             Self::Epub => "epub",
             Self::Csv => "csv",
             Self::Code => "code",
+            Self::Image => "image",
             Self::Unknown => "unknown",
         }
     }
@@ -205,8 +212,7 @@ impl DocumentKind {
             Self::Html => Some("html"),
             Self::Epub => Some("epub"),
             Self::Csv => Some("csv"),
-            Self::Code => None,
-            Self::Unknown => None,
+            Self::Code | Self::Image | Self::Unknown => None,
         }
     }
 
@@ -223,6 +229,7 @@ impl DocumentKind {
             Self::Epub => "EPUB",
             Self::Csv => "CSV",
             Self::Code => "CODE",
+            Self::Image => "IMG",
             Self::Unknown => "FILE",
         }
     }
@@ -239,6 +246,7 @@ impl DocumentKind {
             Self::Epub => "电子书",
             Self::Csv => "CSV 表格",
             Self::Code => "代码文件",
+            Self::Image => "图片",
             Self::Unknown => "未知文件",
         }
     }

@@ -897,9 +897,27 @@ pub fn library_preview(
                 }
             }
         }
+        "image" => {
+            if Path::new(&doc.canonical_path).is_file() {
+                preview.cover_url = Some(image_cover_url(doc_key));
+            }
+        }
         _ => {}
     }
     Ok(preview)
+}
+
+/// library_preview 对图片返回的缩略图 URL（走 quire-asset `/image/key/{docKey}/thumb?size=256`）。
+pub fn image_cover_url(doc_key: &str) -> String {
+    let encoded = quire_office_meta::epub::percent_encode_path(doc_key);
+    #[cfg(target_os = "windows")]
+    {
+        format!("http://quire-asset.localhost/image/key/{encoded}/thumb?size=256")
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        format!("quire-asset://localhost/image/key/{encoded}/thumb?size=256")
+    }
 }
 
 /* ------------------------------ 分屏布局 ------------------------------ */

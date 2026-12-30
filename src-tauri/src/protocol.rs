@@ -9,6 +9,7 @@
 //! 这里把「解析 + 响应构造」做成不依赖 Tauri 运行时的纯函数/异步函数，便于离线单测；
 //! 只有 [`register`] 依赖 Tauri 的协议回调。
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use quire_core::{AppError, DocId, ErrorCode, Rev};
@@ -80,6 +81,26 @@ pub enum AssetRoute {
         rev: u32,
         rel_path: String,
     },
+    /// 图片资源：`/image/{docId}/{rev}/{op}`（v0.4.0 B12）。
+    Image {
+        doc_id: u64,
+        rev: u32,
+        op: ImageOp,
+    },
+    /// 书库图片缩略图：`/image/key/{docKey}/thumb?size=256`。
+    ImageKeyThumb { doc_key: String, size: u32 },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ImageOp {
+    Display,
+    Original,
+    Screen { max_edge: u32 },
+    Raw,
+    Frame { index: u32 },
+    Raster { scale: f64 },
+    Svg,
+    Thumb { size: u32 },
 }
 
 /// 协议层的请求快照（与 Tauri / http crate 解耦，方便单测）。
@@ -203,6 +224,8 @@ struct QueryParams {
     format: Option<String>,
     tile: Option<String>,
     tab: Option<String>,
+    max_edge: Option<String>,
+    size: Option<String>,
 }
 
 fn hex_nibble(b: u8) -> Option<u8> {
@@ -263,6 +286,8 @@ fn parse_query_pairs(query: Option<&str>) -> Result<QueryParams, AppError> {
             "fmt" => out.format = Some(value),
             "tile" => out.tile = Some(value),
             "tab" => out.tab = Some(value),
+            "maxEdge" => out.max_edge = Some(value),
+            "size" => out.size = Some(value),
             _ => {}
         }
     }
@@ -515,10 +540,110 @@ fn parse_html_asset_path(path: &str) -> Result<Option<AssetRoute>, AppError> {
     }
 }
 
+fn image_request_like(path: &str) -> bool {
+    let raw = path.trim_start_matches('/');
+    let first = raw.split('/').next().unwrap_or("");
+    first.eq_ignore_ascii_case("image") || first.to_ascii_lowercase().starts_with("image%2f")
+}
+
+fn validate_image_doc_key(decoded: &str) -> Result<String, AppError> {
+    if decoded.is_empty()
+        || decoded.len() > 160
+        || decoded.contains('/')
+        || decoded.contains('\\')
+        || decoded.contains(':')
+        || decoded.contains("..")
+        || decoded.chars().any(|c| c.is_control() || c == '\0')
+    {
+        return Err(invalid("docKey 非法"));
+    }
+    Ok(decoded.to_string())
+}
+
+fn parse_image_asset_path(path: &str, query: Option<&str>) -> Result<Option<AssetRoute>, AppError> {
+    if !image_request_like(path) {
+        return Ok(None);
+    }
+    let raw = path.trim_start_matches('/');
+    let decoded = percent_decode(raw, false)?;
+    let trimmed = decoded.trim_start_matches('/');
+    if trimmed.contains("..") || trimmed.contains('\\') || trimmed.contains(':') {
+        return Err(invalid("图片资源路径包含非法字符"));
+    }
+    let segs: Vec<&str> = trimmed.split('/').collect();
+    let params = parse_query_pairs(query)?;
+    let route = match segs.as_slice() {
+        ["image", "key", key, "thumb"] => {
+            let doc_key = validate_image_doc_key(key)?;
+            let size = match params.size.as_deref() {
+                None => 256,
+                Some(v) => parse_digits_u32(v)
+                    .filter(|&n| n > 0)
+                    .ok_or_else(|| invalid("size 必须是正整数"))?,
+            };
+            AssetRoute::ImageKeyThumb { doc_key, size }
+        }
+        ["image", doc, rev, "frame", index] => {
+            let (doc_id, rev) = parse_doc_rev(doc, rev)?;
+            let index = parse_digits_u32(index).ok_or_else(|| invalid("frame 索引必须是数字"))?;
+            AssetRoute::Image {
+                doc_id,
+                rev,
+                op: ImageOp::Frame { index },
+            }
+        }
+        ["image", doc, rev, action] => {
+            let (doc_id, rev) = parse_doc_rev(doc, rev)?;
+            let op = match *action {
+                "display" => ImageOp::Display,
+                "original" => ImageOp::Original,
+                "screen" => {
+                    let max_edge = match params.max_edge.as_deref() {
+                        None => 4096,
+                        Some(v) => parse_digits_u32(v)
+                            .filter(|&n| (16..=16_384).contains(&n))
+                            .ok_or_else(|| invalid("maxEdge 必须是 16..=16384 的整数"))?,
+                    };
+                    ImageOp::Screen { max_edge }
+                }
+                "raw" => ImageOp::Raw,
+                "raster" => {
+                    let scale = match params.scale.as_deref() {
+                        None => 1.0,
+                        Some(v) => v
+                            .parse::<f64>()
+                            .ok()
+                            .filter(|s| s.is_finite() && *s > 0.0 && *s <= 64.0)
+                            .ok_or_else(|| invalid("scale 必须是正数且不超过 64"))?,
+                    };
+                    ImageOp::Raster { scale }
+                }
+                "svg" => ImageOp::Svg,
+                "thumb" => {
+                    let size = match params.size.as_deref() {
+                        None => 256,
+                        Some(v) => parse_digits_u32(v)
+                            .filter(|&n| n > 0)
+                            .ok_or_else(|| invalid("size 必须是正整数"))?,
+                    };
+                    ImageOp::Thumb { size }
+                }
+                _ => return Err(invalid("无法识别的图片资源操作")),
+            };
+            AssetRoute::Image { doc_id, rev, op }
+        }
+        _ => return Err(invalid("无法识别的图片资源路径")),
+    };
+    Ok(Some(route))
+}
+
 /// 解析逻辑路径 + 查询串。路径只接受纯数字的 docId / rev / page / col / row，
 /// 任何非数字、`..` 或文件路径一律返回 `INVALID_ARGUMENT`（HTTP 400）。
 /// EPUB 资源路径先独立分流：越界/非法一律 `EPUB_RESOURCE_DENIED`（HTTP 403）。
 pub fn parse_asset_path(path: &str, query: Option<&str>) -> Result<AssetRoute, AppError> {
+    if let Some(route) = parse_image_asset_path(path, query)? {
+        return Ok(route);
+    }
     if let Some(route) = parse_html_asset_path(path)? {
         return Ok(route);
     }
@@ -589,6 +714,7 @@ pub fn parse_asset_path(path: &str, query: Option<&str>) -> Result<AssetRoute, A
 pub fn status_for_code(code: ErrorCode) -> u16 {
     match code {
         ErrorCode::FileTooLarge => 413,
+        ErrorCode::ImageTooLarge => 422,
         ErrorCode::UnsupportedFormat | ErrorCode::ParseFailed => 422,
         ErrorCode::RenderTimeout => 504,
         ErrorCode::BudgetExceeded => 507,
@@ -1014,6 +1140,94 @@ fn handle_html_resource(
     Ok(with_epub_security(resp))
 }
 
+const SVG_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+
+fn with_svg_security(resp: AssetResponse) -> AssetResponse {
+    resp.header("Content-Security-Policy", SVG_CSP)
+        .header("X-Content-Type-Options", "nosniff")
+}
+
+fn handle_image_route(
+    ctx: &AppCtx,
+    doc_id: u64,
+    rev: u32,
+    op: &ImageOp,
+) -> Result<AssetResponse, AppError> {
+    let snap = ctx.snapshot(doc_id, rev)?;
+    if snap.kind != quire_core::DocumentKind::Image {
+        return Err(AppError::unsupported_format("这份文档不是图片"));
+    }
+    let ext = snap
+        .key
+        .canonical_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_string());
+    let ext_hint = ext.as_deref();
+    let (bytes, content_type) = match op {
+        ImageOp::Display => quire_image::display_bytes(&snap.bytes, ext_hint)?,
+        ImageOp::Original => quire_image::original_bytes(&snap.bytes, ext_hint)?,
+        ImageOp::Screen { max_edge } => (
+            quire_image::screen_png(&snap.bytes, ext_hint, *max_edge)?,
+            "image/png",
+        ),
+        ImageOp::Raw => (quire_image::raw_gif_bytes(&snap.bytes)?, "image/gif"),
+        ImageOp::Frame { index } => (
+            quire_image::gif_frame_png(&snap.bytes, *index)?,
+            "image/png",
+        ),
+        ImageOp::Raster { scale } => (
+            quire_image::raster_svg_png(&snap.bytes, *scale)?,
+            "image/png",
+        ),
+        ImageOp::Svg => (
+            quire_image::sanitized_svg_bytes(&snap.bytes)?,
+            "image/svg+xml",
+        ),
+        ImageOp::Thumb { size } => (
+            quire_image::thumb_png(&snap.bytes, ext_hint, *size)?,
+            "image/png",
+        ),
+    };
+    let resp = AssetResponse::new(200)
+        .header("Content-Type", content_type)
+        .header("Content-Length", bytes.len().to_string())
+        .body(bytes);
+    if content_type == "image/svg+xml" || matches!(op, ImageOp::Svg) {
+        Ok(with_svg_security(resp))
+    } else {
+        Ok(resp)
+    }
+}
+
+fn handle_image_key_thumb(
+    library: Option<&Arc<LibraryDb>>,
+    doc_key: &str,
+    size: u32,
+) -> Result<AssetResponse, AppError> {
+    let Some(library) = library else {
+        return Err(AppError::not_found("书库尚未就绪"));
+    };
+    let doc = library.with_conn(|conn| {
+        quire_store::identity::get_document(conn, doc_key)
+    })?;
+    let path = PathBuf::from(&doc.canonical_path);
+    let Some(format) = quire_image::ImageKind::from_path(&path) else {
+        return Err(AppError::unsupported_format("不是支持的图片格式"));
+    };
+    let meta = std::fs::metadata(&path).map_err(|_| AppError::not_found("图片文件不存在"))?;
+    if meta.len() > quire_image::MAX_IMAGE_BYTES {
+        return Err(AppError::file_too_large(meta.len(), quire_image::MAX_IMAGE_BYTES));
+    }
+    let bytes = std::fs::read(&path)
+        .map_err(|e| AppError::io(format!("无法读取图片：{e}")))?;
+    let png = quire_image::thumb_png(&bytes, Some(format.as_str()), size)?;
+    Ok(AssetResponse::new(200)
+        .header("Content-Type", "image/png")
+        .header("Content-Length", png.len().to_string())
+        .body(png))
+}
+
 /// 处理一个 `quire-asset` 请求（不依赖 Tauri 运行时）。
 pub async fn handle_asset(ctx: AppCtx, req: AssetRequest) -> AssetResponse {
     handle_asset_with_library(ctx, req, None).await
@@ -1061,6 +1275,12 @@ pub async fn handle_asset_with_library(
                 rev,
                 rel_path,
             } => handle_html_resource(&ctx, doc_id, rev, &rel_path),
+            AssetRoute::Image { doc_id, rev, op } => {
+                handle_image_route(&ctx, doc_id, rev, &op)
+            }
+            AssetRoute::ImageKeyThumb { doc_key, size } => {
+                handle_image_key_thumb(library.as_ref(), &doc_key, size)
+            }
         }
     }
     .await;

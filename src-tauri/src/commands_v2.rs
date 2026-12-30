@@ -33,6 +33,7 @@ pub fn kind_v2(kind: DocumentKind) -> &'static str {
         DocumentKind::Code => "code",
         DocumentKind::Epub => "epub",
         DocumentKind::Html => "html",
+        DocumentKind::Image => "image",
         DocumentKind::Unknown => "unknown",
     }
 }

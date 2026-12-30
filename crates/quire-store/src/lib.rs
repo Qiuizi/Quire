@@ -33,6 +33,12 @@ pub fn now_iso_utc() -> String {
     chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
 }
 
+/// 把文件系统时间转成与 `now_iso_utc` 同格式的 ISO-8601 UTC 字符串。
+pub fn iso_utc_from_system_time(time: std::time::SystemTime) -> String {
+    let dt: chrono::DateTime<chrono::Utc> = time.into();
+    dt.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
+}
+
 /// 本地时间 `YYYY-MM-DD HH:MM`（用于摘录导出的「导出时间」）。
 pub fn local_export_time() -> String {
     chrono::Local::now().format("%Y-%m-%d %H:%M").to_string()

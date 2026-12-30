@@ -7,8 +7,8 @@ use std::time::Duration;
 use quire_core::AppError;
 use rusqlite::Connection;
 
-/// 当前 schema 版本（与 `migrations/0002_m3.sql` 对应）。
-pub const LATEST_SCHEMA_VERSION: i32 = 2;
+/// 当前 schema 版本（与 `migrations/0003_v040.sql` 对应）。
+pub const LATEST_SCHEMA_VERSION: i32 = 3;
 
 /// 启动时保留的最近真相库副本数量。
 pub const BACKUP_KEEP: usize = 3;
@@ -124,6 +124,12 @@ fn migrate(conn: &mut Connection) -> Result<(), AppError> {
     if current < 2 {
         run_v2(conn)?;
     }
+    let current: i32 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(db_err)?;
+    if current < 3 {
+        run_v3(conn)?;
+    }
     Ok(())
 }
 
@@ -190,6 +196,60 @@ fn run_v2_inner(conn: &mut Connection) -> Result<(), AppError> {
     )
     .map_err(db_err)?;
     tx.pragma_update(None, "user_version", 2)
+        .map_err(db_err)?;
+    tx.commit().map_err(db_err)?;
+    Ok(())
+}
+
+fn run_v3(conn: &mut Connection) -> Result<(), AppError> {
+    // 重建 documents 期间临时关闭外键（PRAGMA 不能在事务内切换）。
+    conn.execute_batch("PRAGMA foreign_keys=OFF;").map_err(db_err)?;
+    let result = run_v3_inner(conn);
+    let restore = conn.execute_batch("PRAGMA foreign_keys=ON;").map_err(db_err);
+    result?;
+    restore?;
+    Ok(())
+}
+
+fn run_v3_inner(conn: &mut Connection) -> Result<(), AppError> {
+    let tx = conn.transaction().map_err(db_err)?;
+    let docs_before = count_table(&tx, "documents")?;
+    let anns_before = count_table(&tx, "annotations")?;
+    let tags_before = count_table(&tx, "doc_tags")?;
+    let notes_before = count_table(&tx, "companion_notes")?;
+    tx.execute_batch(include_str!("migrations/0003_v040.sql"))
+        .map_err(db_err)?;
+    let docs_after = count_table(&tx, "documents")?;
+    let anns_after = count_table(&tx, "annotations")?;
+    let tags_after = count_table(&tx, "doc_tags")?;
+    let notes_after = count_table(&tx, "companion_notes")?;
+    if docs_before != docs_after
+        || anns_before != anns_after
+        || tags_before != tags_after
+        || notes_before != notes_after
+    {
+        return Err(AppError::db_error(format!(
+            "数据库迁移 v3 校验失败：documents {docs_before}->{docs_after}，annotations {anns_before}->{anns_after}，doc_tags {tags_before}->{tags_after}，companion_notes {notes_before}->{notes_after}"
+        )));
+    }
+    {
+        let mut stmt = tx.prepare("PRAGMA foreign_key_check").map_err(db_err)?;
+        let mut rows = stmt.query([]).map_err(db_err)?;
+        if let Some(row) = rows.next().map_err(db_err)? {
+            let table: String = row.get(0).unwrap_or_else(|_| "unknown".into());
+            return Err(AppError::db_error(format!(
+                "数据库迁移 v3 外键校验失败：{table}"
+            )));
+        }
+    }
+    tx.execute("DELETE FROM schema_migrations", [])
+        .map_err(db_err)?;
+    tx.execute(
+        "INSERT INTO schema_migrations(version, name, applied_at) VALUES (3, '0003_v040', ?1)",
+        rusqlite::params![crate::now_iso_utc()],
+    )
+    .map_err(db_err)?;
+    tx.pragma_update(None, "user_version", 3)
         .map_err(db_err)?;
     tx.commit().map_err(db_err)?;
     Ok(())
