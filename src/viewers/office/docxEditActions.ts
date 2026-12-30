@@ -3,6 +3,7 @@ import { isTauri, pickSavePath } from "../../services/system";
 import type { DocxPatch } from "../../services/contractM3";
 import { getDocxEdit, guardReadOnlyPatch, selectedDocxBlock, setDocxEdit, pushDocxPatch } from "../../stores/docxEditStore";
 import { showDialog, toast } from "../../stores/notificationStore";
+import { savedToast } from "../../lib/savePaneToast";
 import type { AdapterRuntime } from "../adapter";
 
 function applySaveResult(res: { targetPath: string; fingerprint: string; warnings: string[] }) {
@@ -15,7 +16,8 @@ function applySaveResult(res: { targetPath: string; fingerprint: string; warning
       saveState: "saved",
     });
   }
-  toast(res.targetPath ? `已保存到 ${res.targetPath}` : "已保存");
+  const tabId = cur.activeTabId ?? "";
+  toast(savedToast(tabId, res.targetPath ? res.targetPath.split(/[\\/]/).pop() : undefined));
   if (res.warnings.length > 0) toast(`保存提示：${res.warnings[0]}`);
 }
 

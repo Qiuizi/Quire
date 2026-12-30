@@ -5,6 +5,8 @@ import { ipcM3 } from "../../services/ipcM3";
 import { isTauri } from "../../services/env";
 import { pickSavePath } from "../../services/system";
 import { toast } from "../../stores/notificationStore";
+import { getFocusedTabId } from "../../stores/splitStore";
+import { savedToast } from "../../lib/savePaneToast";
 import type { CodeDetectResult } from "../../services/contractM3";
 import type { DraftM2 } from "../../services/contractM2";
 import { deleteCodeDraft, getCodeDraft, putCodeDraft } from "./codeDraft";
@@ -100,6 +102,7 @@ export default function CodeViewer() {
       setEditing(false);
       adapter.setMode("read");
       setStatus("已保存");
+      toast(savedToast(adapter.handle.tabId, adapter.handle.path.split(/[\\/]/).pop() ?? "代码"));
       return;
     }
     try {
@@ -115,6 +118,7 @@ export default function CodeViewer() {
       setDirty(false);
       try { await deleteCodeDraft(ipcM2, docKey); } catch { /* ignore */ }
       setStatus("已保存");
+      toast(savedToast(adapter.handle.tabId, adapter.handle.path.split(/[\\/]/).pop() ?? "代码"));
       setEditing(false);
       adapter.setMode("read");
     } catch (e) {
@@ -126,6 +130,8 @@ export default function CodeViewer() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
+      if (e.defaultPrevented) return;
+      if (getFocusedTabId() !== adapter.handle.tabId) return;
       if (e.key.toLowerCase() === "e" && canEdit) { e.preventDefault(); void toggleEdit(); }
       if (e.key.toLowerCase() === "s" && editing) { e.preventDefault(); void save(!e.shiftKey ? false : true); }
     };
@@ -233,3 +239,4 @@ export default function CodeViewer() {
     </div>
   );
 }
+

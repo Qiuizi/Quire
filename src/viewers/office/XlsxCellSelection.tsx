@@ -4,6 +4,7 @@ import type { OfficeXlsxViewer } from "./useOfficeDocument";
 import type { XlsxCellM2 } from "../../services/contractM2";
 import { baseFileName } from "../../services/exportNaming";
 import { toast } from "../../stores/notificationStore";
+import { getFocusedTabId } from "../../stores/splitStore";
 import EditConfirmBar from "../../workbench/overlays/EditConfirmBar";
 import {
   addressFromRowCol,
@@ -144,6 +145,7 @@ export default function XlsxCellSelection({
       xlsxBeginEdit(tabId, undefined, "cell");
     };
     const onKey = (e: KeyboardEvent) => {
+      if (getFocusedTabId() !== tabId) return;
       const cur = stateRef.current;
       if (modalOpen() || !cur.editing || !cur.session || e.isComposing) return;
       const ae = document.activeElement as HTMLElement | null;
@@ -203,6 +205,7 @@ export default function XlsxCellSelection({
     e.stopPropagation();
     if (e.nativeEvent.isComposing) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      if (getFocusedTabId() !== tabId) return;
       e.preventDefault();
       void (async () => {
         await xlsxCommitEdit(tabId);

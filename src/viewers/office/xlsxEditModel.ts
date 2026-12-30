@@ -12,6 +12,7 @@ import {
 } from "../../services/contractM2";
 import { defaultXlsxEditedName, exportDoneMessage } from "../../services/exportNaming";
 import { toast } from "../../stores/notificationStore";
+import { savedToast } from "../../lib/savePaneToast";
 import {
   notifyExternalDirty,
   patchExternalEdit,
@@ -711,7 +712,7 @@ export async function saveXlsxAs(tabId: string, adapter?: AdapterRuntime): Promi
       try {
         const res = await ipcM2.xlsxSaveAs(s.session.sessionId, target, overwrite);
         commitSavedBaseline(tabId);
-        toast(exportDoneMessage("已另存为新表格", res.targetPath));
+        toast(savedToast(tabId, res.targetPath ? res.targetPath.split(/[\\/]/).pop() : undefined));
         if (s.warnings.length) toast("已保留复杂元素告警：请保留原文件作为备份");
         return true;
       } catch (e) {
@@ -755,7 +756,7 @@ export async function overwriteXlsx(tabId: string, adapter?: AdapterRuntime): Pr
     const nextSession = { ...s.session, fingerprint: nextFp };
     set(tabId, { session: nextSession, fingerprint: nextFp, saving: false });
     commitSavedBaseline(tabId);
-    toast(exportDoneMessage("已覆盖原文件（已保留备份）", res.targetPath));
+    toast(savedToast(tabId, res.targetPath ? res.targetPath.split(/[\\/]/).pop() : undefined));
     // Close editing session state and reload the overwritten file so the reader shows the saved state.
     const oldId = nextSession.sessionId;
     cleanupXlsx(tabId, false);

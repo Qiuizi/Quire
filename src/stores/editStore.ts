@@ -3,6 +3,7 @@ import type { AdapterRuntime, DocumentHandle } from "../viewers/adapter";
 import { ipcM2 } from "../services/ipcM2";
 import { isTauri, pickSavePath } from "../services/system";
 import { toast } from "./notificationStore";
+import { savedToast } from "../lib/savePaneToast";
 import { m2ErrorCode, type FileChangedEventM2 } from "../services/contractM2";
 import { isCompanionNotePath } from "../lib/recent";
 
@@ -267,6 +268,7 @@ export async function saveTab(tabId: string, mode: "normal" | "overwriteAfterCon
       baseFingerprint: res.fingerprint, originalText: s.text, dirty: false, saveState: "saved",
       conflictDiskFingerprint: null, externalFingerprint: null, error: null,
     });
+    toast(savedToast(tabId, adapter.handle.path.split(/[\\/]/).pop()));
     window.setTimeout(() => {
       const cur = states.get(tabId);
       if (cur && cur.saveState === "saved" && !cur.dirty) patch(tabId, { saveState: "idle" });

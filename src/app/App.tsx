@@ -35,6 +35,9 @@ import DropImportOverlay from "../workbench/overlays/DropImportOverlay";
 import { runPrintForTab } from "../workbench/print/printMenu";
 import { setDocxEditing, getDocxEdit } from "../stores/docxEditStore";
 import { docxSaveAsFlow } from "../viewers/office/docxEditActions";
+import { getFocusedTabId } from "../stores/splitStore";
+import { saveFocused } from "../workbench/commands/saveRouter";
+import { codeToolbarKey } from "../workbench/toolbars/codeToolbarState";
 
 const ACCEPT = ".pdf,.docx,.pptx,.xlsx,.epub,.csv,.tsv,.md,.markdown,.mdown,.mkd,.txt,.rs,.py,.ts,.tsx,.js,.jsx,.go,.java,.json,.yaml,.yml,.toml,.xml,.html,.css,.sh,.sql";
 
@@ -201,33 +204,31 @@ export default function App() {
       if (!mod || e.altKey) return;
       if (document.querySelector(".m2-modal-backdrop, .wb-dialog, .wb-modal-backdrop")) return;
       const k = e.key.toLowerCase();
-      if (k === "e" && !e.shiftKey) {
+      const focusedTab = () => {
         const ws = getWorkspace();
-        const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
+        const focusedId = getFocusedTabId();
+        return { ws, focusedId, tab: ws.tabs.find((t) => t.id === focusedId) };
+      };
+      if (k === "e" && !e.shiftKey) {
+        const { ws, tab } = focusedTab();
         if (!ws.showLibrary && tab?.adapter?.kind === "docx" && tab.adapter.capabilities.edit) {
           e.preventDefault();
           setDocxEditing(tab.id, !(getDocxEdit().active && getDocxEdit().activeTabId === tab.id));
+        } else if (!ws.showLibrary && tab?.adapter?.kind === "code" && tab.adapter.capabilities.edit) {
+          e.preventDefault();
+          window.dispatchEvent(new CustomEvent("quire:code-command", {
+            detail: { cmd: "toggle-edit", key: codeToolbarKey(tab.adapter.handle.path) },
+          }));
         } else if (!ws.showLibrary && tab?.adapter?.capabilities.edit) {
           e.preventDefault();
           if (tab.adapter.capabilities.cellEdit) void setXlsxEditing(tab.id, !getEditState(tab.id).editing, tab.adapter);
           else void setEditing(tab.id, !getEditState(tab.id).editing, tab.adapter);
         }
       } else if (k === "s") {
-        const ws = getWorkspace();
-        const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
-        if (!ws.showLibrary && tab?.adapter?.kind === "docx" && tab.adapter.capabilities.edit) {
-          if (getDocxEdit().active && getDocxEdit().activeTabId === tab.id) {
-            e.preventDefault();
-            if (e.shiftKey) return; // DocxEditor handles Ctrl+Shift+S overwrite confirmation.
-            void docxSaveAsFlow(tab.adapter);
-          }
-        } else if (!ws.showLibrary && tab?.adapter?.capabilities.edit) {
+        const { ws } = focusedTab();
+        if (!ws.showLibrary) {
           e.preventDefault();
-          if (tab.adapter.capabilities.cellEdit) {
-            // XLSX Ctrl+S never overwrites the original: always opens the "save as new workbook" dialog.
-            if (getEditState(tab.id).editing || isTabDirty(tab.id)) void saveXlsxAs(tab.id, tab.adapter);
-          } else if (e.shiftKey) void saveTabAsCopy(tab.id);
-          else if (getEditState(tab.id).editing || getEditState(tab.id).dirty) void saveTab(tab.id, "normal");
+          void saveFocused(e.shiftKey ? "saveAs" : "save");
         }
       } else if (k === "k" && !e.shiftKey) {
         e.preventDefault();
@@ -250,8 +251,7 @@ export default function App() {
         const next = ws.tabs[(idx + dir + ws.tabs.length) % ws.tabs.length];
         if (next) activateTab(next.id);
       } else if (k === "f") {
-        const ws = getWorkspace();
-        const tab = ws.tabs.find((t) => t.id === ws.activeTabId);
+        const { ws, tab } = focusedTab();
         if (tab?.adapter?.capabilities.search && !ws.showLibrary) {
           e.preventDefault();
           window.dispatchEvent(new CustomEvent("quire:close-transient-overlays"));

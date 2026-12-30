@@ -5,6 +5,7 @@ import type { CsvOpenOptions, CsvPatch, CsvSession } from "../../services/contra
 import { applyLocalCsvPatches, csvReadOnlyLabel, getCsvEdit, resetCsvEdit, setCsvEdit, useCsvEdit } from "../../stores/csvEditStore";
 import { toast } from "../../stores/notificationStore";
 import { isTauri } from "../../services/env";
+import { getFocusedTabId } from "../../stores/splitStore";
 
 const WINDOW_ROWS = 100;
 
@@ -63,12 +64,14 @@ export default function CsvViewer() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return;
       if (adapter.kind !== "csv") return;
+      if (e.defaultPrevented) return;
+      if (getFocusedTabId() !== adapter.handle.tabId) return;
       e.preventDefault();
-      window.dispatchEvent(new CustomEvent("quire:csv-save-as"));
+      window.dispatchEvent(new CustomEvent("quire:csv-save-as", { detail: { tabId: adapter.handle.tabId } }));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [adapter.kind]);
+  }, [adapter]);
 
   useEffect(() => {
     const onCmd = (ev: Event) => {

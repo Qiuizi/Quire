@@ -6,6 +6,7 @@ import { getDocxEdit, guardReadOnlyPatch, resetDocxEdit, setDocxEdit, setDocxSel
 import { toast } from "../../stores/notificationStore";
 import DocxReadOnlyLock from "./DocxReadOnlyLock";
 import { docxOverwriteFlow, docxSaveAsFlow } from "./docxEditActions";
+import { getFocusedTabId } from "../../stores/splitStore";
 
 /** M3-C DOCX property-only editor: chunked DocxBlock list, 5s draft sync, save-as default. */
 export default function DocxEditor() {
@@ -53,6 +54,7 @@ export default function DocxEditor() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return;
+      if (getFocusedTabId() !== adapter.handle.tabId) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.shiftKey) void docxOverwriteFlow();
@@ -105,4 +107,5 @@ export default function DocxEditor() {
     </div>
   );
 }
+
 

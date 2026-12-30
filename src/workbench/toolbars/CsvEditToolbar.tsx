@@ -7,6 +7,7 @@ import { getCsvEdit, setCsvEdit, useCsvEdit, csvReadOnlyLabel } from "../../stor
 import { ipcM3 } from "../../services/ipcM3";
 import { isTauri, pickSavePath } from "../../services/system";
 import { showDialog, toast } from "../../stores/notificationStore";
+import { savedToast } from "../../lib/savePaneToast";
 
 /** D3 CSV Row 2 edit toolbar: ≤ 12 controls, no row/column insertion or deletion. */
 export const CSV_EDIT_TOOLBAR_MAX_CONTROLS = 12;
@@ -35,7 +36,7 @@ function csvSaveAs(adapter: AdapterRuntime): void {
       const res = await ipcM3.csvSaveAs(cur.session!.sessionId, target, false);
       setCsvEdit({ session: { ...cur.session!, fingerprint: res.fingerprint }, patches: [], dirty: false, saveState: "saved" });
       csvCommand("reload");
-      toast(`已另存为 ${target}`);
+      toast(savedToast(adapter.handle.tabId, target.split(/[\\/]/).pop() ?? target));
     } catch (e) {
       const code = (e as { code?: string })?.code;
       toast(code === "TARGET_EXISTS" ? "目标文件已存在，请换一个文件名" : "保存失败，原文件未改动");
@@ -91,7 +92,11 @@ export default function CsvEditToolbar({ tabId, adapter }: { tabId: string; adap
   const fileName = adapter.handle.path.split(/[\\/]/).pop() ?? "table.csv";
 
   useEffect(() => {
-    const onSave = () => csvSaveAs(adapter);
+    const onSave = (ev: Event) => {
+      const tid = (ev as CustomEvent<{ tabId?: string }>).detail?.tabId;
+      if (tid && tid !== adapter.handle.tabId) return;
+      csvSaveAs(adapter);
+    };
     window.addEventListener("quire:csv-save-as", onSave);
     return () => window.removeEventListener("quire:csv-save-as", onSave);
   }, [adapter]);
