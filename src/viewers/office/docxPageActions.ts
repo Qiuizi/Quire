@@ -24,3 +24,27 @@ export function sectionForParagraph(paragraphIndex: number, blockCount: number, 
   if (blockCount <= 0) return 0;
   return Math.max(0, Math.min(sectionCount - 1, Math.floor((paragraphIndex / blockCount) * sectionCount)));
 }
+
+const PAPER_SIZES: Array<{ name: string; w: number; h: number }> = [
+  { name: "A4", w: 21.0, h: 29.7 },
+  { name: "Letter", w: 21.59, h: 27.94 },
+  { name: "Legal", w: 21.59, h: 35.56 },
+  { name: "A3", w: 29.7, h: 42.0 },
+  { name: "A5", w: 14.8, h: 21.0 },
+  { name: "B5", w: 17.6, h: 25.0 },
+];
+
+/** Identify the paper name from the actual DOCX section pgSz dimensions (cm), tolerant of twip rounding. */
+export function identifyDocxPaper(widthCm: number, heightCm: number): string {
+  if (!Number.isFinite(widthCm) || !Number.isFinite(heightCm) || widthCm <= 0 || heightCm <= 0) return "自定义";
+  const short = Math.min(widthCm, heightCm);
+  const long = Math.max(widthCm, heightCm);
+  let best: { name: string; diff: number } | null = null;
+  for (const p of PAPER_SIZES) {
+    const diff = Math.abs(short - p.w) + Math.abs(long - p.h);
+    if (Math.abs(short - p.w) <= 0.12 && Math.abs(long - p.h) <= 0.12 && (!best || diff < best.diff)) {
+      best = { name: p.name, diff };
+    }
+  }
+  return best?.name ?? "自定义";
+}

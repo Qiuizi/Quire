@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { DocxSectionSetup } from "../services/contractM3";
 import { getDocxEdit, useDocxEdit } from "../stores/docxEditStore";
 import { docxApplyPageMargins, docxLoadPageSetup } from "../viewers/office/docxEditActions";
-import { MARGIN_PRESETS, pageMarginPatch, sectionForParagraph, validateMargins, type MarginPreset, type MarginValues } from "../viewers/office/docxPageActions";
+import { MARGIN_PRESETS, identifyDocxPaper, pageMarginPatch, sectionForParagraph, validateMargins, type MarginPreset, type MarginValues } from "../viewers/office/docxPageActions";
 
 export default function DocxPageInspector() {
   const edit = useDocxEdit();
@@ -34,7 +34,7 @@ export default function DocxPageInspector() {
       {!sections.length ? <div className="insp-note">会话已失效，页面设置为空</div> : null}
       {current ? (
         <>
-          <div className="m3-page-paper">纸张：A4 {current.pageWidthCm.toFixed(2)} × {current.pageHeightCm.toFixed(2)} cm · {current.orientation === "landscape" ? "横向" : "纵向"}（{current.pageWidthCm > current.pageHeightCm ? "横向" : "纵向"}）</div>
+          <div className="m3-page-paper">纸张：{identifyDocxPaper(current.pageWidthCm, current.pageHeightCm)} {current.pageWidthCm.toFixed(2)} × {current.pageHeightCm.toFixed(2)} cm · {current.orientation === "landscape" ? "横向" : "纵向"}</div>
           <label>预设<select value={preset} onChange={(e) => pickPreset(e.target.value as MarginPreset)}>
             <option value="normal">普通（2.54 cm）</option><option value="narrow">窄（1.27 cm）</option><option value="wide">宽（上下 2.54，左右 5.08 cm）</option><option value="custom">自定义</option>
           </select></label>

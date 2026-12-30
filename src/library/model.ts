@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useFavorites } from "../lib/favorites";
 import { canonicalPath, samePath, type RecentEntry } from "../lib/recent";
 import { canonicalKind } from "../lib/kind";
+import { ipcM3 } from "../services/ipcM3";
 import { useLibrary, type LibraryCategory, type LibraryState } from "../stores/libraryStore";
 import { useRecentEntries } from "../stores/recentStore";
 import { useWorkspace, type TabRecord } from "../stores/workspaceStore";
@@ -30,13 +31,71 @@ const CODE_KIND_TOKENS = new Set([
   "zsh", "ps1", "sql", "lua", "vue",
 ]);
 
-export function libraryKindMatches(kind: string, target: string): boolean {
-  const raw = String(kind ?? "").toLowerCase();
+const KNOWN_KINDS = new Set(["pdf", "docx", "pptx", "xlsx", "epub", "csv", "image", "html", "markdown", "text", "code"]);
+
+/** Resolve stale/legacy backend kinds (unknown/text for an xlsx, image, pptx, code file) from the real file extension. */
+export function effectiveLibraryKind(kind: string, path?: string): string {
   const k = canonicalKind(kind);
+  const fileName = path ? path.split(/[\\/]/).pop() ?? "" : "";
+  const ext = fileName.includes(".") ? fileName.split(".").pop()!.toLowerCase() : "";
+  const ek = ext ? canonicalKind(ext) : "unknown";
+  if (KNOWN_KINDS.has(ek) && (k === "unknown" || k === "text" || k === "code")) {
+    return ek;
+  }
+  if (KNOWN_KINDS.has(ek) && ek !== "text" && ek !== "code" && (k === "unknown" || k === "text")) return ek;
+  return k;
+}
+
+export function libraryKindMatches(kind: string, target: string, path?: string): boolean {
+  const raw = String(kind ?? "").toLowerCase();
+  const effective = path ? effectiveLibraryKind(kind, path) : canonicalKind(kind);
+  const k = effective;
   const t = canonicalKind(target);
-  if (t === "code") return k === "code" || CODE_KIND_TOKENS.has(raw);
+  if (t === "code") return k === "code" || CODE_KIND_TOKENS.has(k) || CODE_KIND_TOKENS.has(raw);
   if (t === "csv") return k === "csv";
   return k === t;
+}
+
+/** Merge backend truth items with locally known recent/tab items (dedup by canonical path, effective kind by extension). */
+export function mergeLibraryItems(truth: LibraryItem[], local: LibraryItem[], openPaths?: Set<string>): LibraryItem[] {
+  const map = new Map<string, LibraryItem>();
+  const put = (it: LibraryItem) => {
+    const key = canonicalPath(it.path);
+    const kind = effectiveLibraryKind(it.kind, it.path);
+    const open = openPaths ? openPaths.has(key) : it.open;
+    const cur = map.get(key);
+    if (!cur) {
+      map.set(key, { ...it, kind, open, favorite: Boolean(it.favorite || it.starred), starred: it.starred ?? it.favorite });
+      return;
+    }
+    cur.at = Math.max(cur.at, it.at);
+    cur.size = Math.max(cur.size || 0, it.size || 0);
+    cur.name = cur.name || it.name;
+    if (!cur.dir && it.dir) cur.dir = it.dir;
+    if (it.docKey) cur.docKey = it.docKey;
+    if (it.tags && it.tags.length) cur.tags = it.tags;
+    cur.starred = Boolean(cur.starred || it.starred);
+    cur.favorite = Boolean(cur.favorite || it.favorite || cur.starred);
+    cur.open = open;
+    if (it.at >= cur.at) cur.kind = kind;
+  };
+  for (const it of truth) put(it);
+  for (const it of local) put(it);
+  return [...map.values()].sort((a, b) => b.at - a.at);
+}
+
+/** Fetch every page of the truth library (without kind filtering, which is done locally via effective kind). */
+export async function fetchAllTruthLibraryItems(): Promise<LibraryItem[]> {
+  const out: BackendLibraryItem[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < 20; page += 1) {
+    const res = await ipcM3.libraryList(undefined, "lastOpened", 200, cursor);
+    out.push(...res.items);
+    if (!res.nextCursor || res.nextCursor === cursor) break;
+    cursor = res.nextCursor;
+  }
+  const opened = new Set<string>();
+  return out.map((it) => libraryItemFromBackend(it, opened));
 }
 
 /** M3 truth library items share the same view model as recent/favorites-derived items. */
@@ -47,7 +106,7 @@ export function libraryItemFromBackend(item: BackendLibraryItem, openPaths?: Set
   return {
     path: item.path,
     name,
-    kind: item.kind,
+    kind: effectiveLibraryKind(item.kind, item.path),
     size: 0,
     dir,
     at: Number.isFinite(parsed) ? parsed : 0,
@@ -138,8 +197,8 @@ export function filterAndSortItems(
   let list = items.filter((it) => {
     if (cat === "favorites") return it.favorite;
     if (cat === "open") return it.open;
-    if (cat === "recent") return recentPaths ? recentPaths.has(canonicalPath(it.path)) : true;
-    if (cat.startsWith("kind:")) return libraryKindMatches(it.kind, cat.slice(5));
+    if (cat === "recent") return recentPaths ? recentPaths.has(canonicalPath(it.path)) : it.at > 0;
+    if (cat.startsWith("kind:")) return libraryKindMatches(it.kind, cat.slice(5), it.path);
     if (cat.startsWith("folder:")) return samePath(it.dir, cat.slice(7));
     return true;
   });

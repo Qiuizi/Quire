@@ -11,6 +11,7 @@ import type { CodeDetectResult } from "../../services/contractM3";
 import type { DraftM2 } from "../../services/contractM2";
 import { deleteCodeDraft, getCodeDraft, putCodeDraft } from "./codeDraft";
 import CodeMirrorEditor from "./CodeMirrorEditor";
+import { codeViewerBarVisible } from "./codeViewerChrome";
 import {
   codeToolbarKey,
   publishCodeToolbarState,
@@ -249,18 +250,20 @@ export default function CodeViewer() {
           </button>
         </div>
       ) : null}
-      <div className="m3-code-bar">
-        <span className="m3-code-lang">{hadReplacement ? "只读锁定" : editing ? "编辑" : "阅读"}</span>
-        <button
-          type="button"
-          className="m3-code-aa"
-          title={showLineNumbers ? "隐藏行号" : "显示行号"}
-          aria-pressed={showLineNumbers}
-          onClick={() => setShowLineNumbers((v) => !v)}
-        >
-          Aa
-        </button>
-      </div>
+      {codeViewerBarVisible(editing) ? (
+        <div className="m3-code-bar">
+          <span className="m3-code-lang">{hadReplacement ? "只读锁定" : "阅读"}</span>
+          <button
+            type="button"
+            className="m3-code-aa"
+            title={showLineNumbers ? "隐藏行号" : "显示行号"}
+            aria-pressed={showLineNumbers}
+            onClick={() => setShowLineNumbers((v) => !v)}
+          >
+            Aa
+          </button>
+        </div>
+      ) : null}
       <CodeMirrorEditor
         value={editing ? draft : text}
         language={detect?.language}

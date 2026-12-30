@@ -13,11 +13,14 @@ import {
   useXlsxModel,
   xlsxCancelEdit,
   xlsxCommitEdit,
+  xlsxMoveFormulaRef,
   xlsxRedo,
+  xlsxSetFormulaCaret,
   xlsxStartBarEdit,
   xlsxUndo,
   xlsxUpdateDraft,
 } from "../../viewers/office/xlsxEditModel";
+import type { ArrowKey } from "../../viewers/office/xlsxFormulaRefs";
 
 const FORMAT_TITLE = "M2 仅开放值与公式修改，数字格式与对齐胶囊暂置灰";
 
@@ -75,13 +78,25 @@ export default function XlsxEditToolbar({
   const acceptSuggestion = (name: string) => {
     const before = barValue.slice(0, barValue.length - (prefix?.length ?? 0));
     const next = `${before}${name}(`;
-    xlsxUpdateDraft(tabId, next); setSugIdx(0); setSugDismissed(false);
+    xlsxUpdateDraft(tabId, next, next.length); setSugIdx(0); setSugDismissed(false);
     requestAnimationFrame(() => { const el = barRef.current; if (el) { el.focus(); el.setSelectionRange(next.length, next.length); } });
   };
+  useEffect(() => {
+    if (m.editFocus !== "bar" || !m.editingCell) return;
+    const el = barRef.current;
+    if (!el) return;
+    const pos = Math.max(0, Math.min(m.formulaCaret, el.value.length));
+    try { if (el.selectionStart !== pos || el.selectionEnd !== pos) el.setSelectionRange(pos, pos); } catch { /* ignore */ }
+  }, [m.draft, m.formulaCaret, m.editFocus, m.editingCell]);
   const onBarKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation();
     if (e.nativeEvent.isComposing) return;
-    if (e.key === "F4") { e.preventDefault(); const el = e.currentTarget; const pos = el.selectionStart ?? barValue.length; const r = toggleRefAtCaret(barValue, pos); xlsxUpdateDraft(tabId, r.input); requestAnimationFrame(() => el.setSelectionRange(r.caret, r.caret)); return; }
+    if (e.key === "F4") { e.preventDefault(); const el = e.currentTarget; const pos = el.selectionStart ?? barValue.length; const r = toggleRefAtCaret(barValue, pos); xlsxUpdateDraft(tabId, r.input, r.caret); requestAnimationFrame(() => el.setSelectionRange(r.caret, r.caret)); return; }
+    if (formulaMode && (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      const before = e.currentTarget.selectionStart ?? barValue.length;
+      xlsxSetFormulaCaret(tabId, before);
+      if (xlsxMoveFormulaRef(tabId, e.key as ArrowKey)) { e.preventDefault(); return; }
+    }
     if (formulaMode && suggestions.length && !e.ctrlKey && !e.metaKey) {
       if (e.key === "ArrowDown") { e.preventDefault(); setSugIdx((i) => (i + 1) % suggestions.length); return; }
       if (e.key === "ArrowUp") { e.preventDefault(); setSugIdx((i) => (i - 1 + suggestions.length) % suggestions.length); return; }
@@ -118,10 +133,11 @@ export default function XlsxEditToolbar({
         onChange={(e) => {
           if (locked) return;
           if (!m.editingCell) xlsxStartBarEdit(tabId);
-          xlsxUpdateDraft(tabId, e.target.value);
+          xlsxUpdateDraft(tabId, e.target.value, e.target.selectionStart ?? e.target.value.length);
         }}
         ref={barRef}
-        onKeyUp={() => setCaretTick((v) => v + 1)} onSelect={() => setCaretTick((v) => v + 1)}
+        onKeyUp={(e) => { setCaretTick((v) => v + 1); if (m.editingCell) xlsxSetFormulaCaret(tabId, e.currentTarget.selectionStart ?? 0); }}
+        onSelect={(e) => { setCaretTick((v) => v + 1); if (m.editingCell) xlsxSetFormulaCaret(tabId, e.currentTarget.selectionStart ?? 0); }}
         onKeyDown={onBarKey}
       />
       <XlsxRecalcPill tabId={tabId} adapter={adapter} />

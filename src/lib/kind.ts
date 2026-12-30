@@ -38,6 +38,7 @@ export function canonicalKind(kind: string): string {
   if (k === "txt" || k === "text" || k === "log") return "text";
   if (k === "tsv") return "csv";
   if (k === "image") return "image";
+  if (["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "tif", "tiff", "ico", "heic", "heif", "avif"].includes(k)) return "image";
   if (k === "html" || k === "htm") return "html";
   if (["rs", "py", "ts", "tsx", "js", "jsx", "mjs", "cjs", "go", "java", "kt", "c", "h", "cc", "cpp", "cxx", "cs", "rb", "php", "swift", "json", "yaml", "yml", "toml", "xml", "css", "scss", "sh", "bash", "zsh", "ps1", "sql", "lua", "vue", "code"].includes(k)) return "code";
   return k || "unknown";

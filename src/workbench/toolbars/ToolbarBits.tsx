@@ -8,6 +8,10 @@ import TypographyPanel from "../TypographyPanel";
 import { startExportAnnotatedPdf } from "../pdfExportController";
 import { runPrintForTab } from "../print/printMenu";
 
+export function isPrintPreviewDisabled(kind: string): boolean {
+  return kind === "pptx";
+}
+
 export function ToolbarBtn({
   active,
   disabled,
@@ -160,7 +164,7 @@ export function RightActions({
               {adapter.kind === "pptx" ? (
                 <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); window.dispatchEvent(new CustomEvent("quire:start-presenter")); }}>放映</button>
               ) : null}
-              <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); void runPrintForTab(adapter); }}>打印预览… <span className="wb-more-key">Ctrl+P</span></button>
+              <button type="button" role="menuitem" disabled={isPrintPreviewDisabled(adapter.kind)} title={isPrintPreviewDisabled(adapter.kind) ? "PPTX 暂不支持打印预览" : undefined} onClick={() => { setMoreOpen(false); void runPrintForTab(adapter); }}>打印预览… <span className="wb-more-key">Ctrl+P</span></button>
               <button type="button" role="menuitem" disabled={adapter.kind === "pptx"} title={adapter.kind === "pptx" ? "PPTX 暂不支持导出 PDF" : undefined} onClick={() => { setMoreOpen(false); void runPrintForTab(adapter); }}>{adapter.kind === "pptx" ? "导出 PDF…（PPTX 暂不支持）" : "导出 PDF…"}</button>
               <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); window.dispatchEvent(new CustomEvent("quire:open-markdown-export", { detail: { tabId: adapter.handle.tabId ?? undefined } })); }}>导出为 Markdown…</button>
               {adapter.kind === "pdf" ? (

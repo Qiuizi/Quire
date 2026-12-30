@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { openPath } from "../stores/workspaceStore";
 import {
-  buildM3Filter,
   patchLibrary,
   selectLibraryPath,
   setLibraryCategory,
@@ -12,7 +11,7 @@ import {
   useM3Library,
 } from "../stores/libraryStore";
 import { pickFiles } from "../services/system";
-import { categoryLabel, libraryItemFromBackend, useFilteredLibraryItems, type LibraryItem } from "./model";
+import { categoryLabel, fetchAllTruthLibraryItems, filterAndSortItems, mergeLibraryItems, useLibraryItems, type LibraryItem } from "./model";
 import LibraryGrid from "./LibraryGrid";
 import LibraryList from "./LibraryList";
 import LibrarySidebar from "./LibrarySidebar";
@@ -22,12 +21,12 @@ import { isTauri } from "../services/env";
 import type { LibraryTag } from "../services/contractM3";
 
 export default function LibraryView() {
-  const { items: localItems, state } = useFilteredLibraryItems();
+  const localItems = useLibraryItems();
   const lib = useLibrary();
   const m3 = useM3Library();
   const [tags, setTags] = useState<LibraryTag[]>([]);
   const [tagError, setTagError] = useState<string | null>(null);
-  const [backendItems, setBackendItems] = useState<LibraryItem[] | null>(null);
+  const [truthItems, setTruthItems] = useState<LibraryItem[] | null>(null);
   const [tick, setTick] = useState(0);
   const listSeq = useRef(0);
   const title = categoryLabel(lib.category);
@@ -40,36 +39,17 @@ export default function LibraryView() {
     return () => { alive = false; };
   }, [tick]);
 
-  /* First load probes whether the M3 truth library has any imported documents. */
+  /* Load every truth-library page once; kind/category/query filtering happens locally via effective kind. */
   useEffect(() => {
     if (!isTauri) return;
     let alive = true;
     const seq = ++listSeq.current;
-    ipcM3.libraryList(undefined, "lastOpened", 200).then((res) => {
+    fetchAllTruthLibraryItems().then((items) => {
       if (!alive || seq !== listSeq.current) return;
-      if (res.items.length > 0) setBackendItems(res.items.map((it) => libraryItemFromBackend(it)));
-      else setBackendItems(null);
-    }).catch(() => { if (alive && seq === listSeq.current) setBackendItems(null); });
+      setTruthItems(items.length > 0 ? items : null);
+    }).catch(() => { if (alive && seq === listSeq.current) setTruthItems(null); });
     return () => { alive = false; };
   }, [tick]);
-
-  /* Sidebar filter / query follow-ups once the library has backend documents. */
-  useEffect(() => {
-    if (!isTauri || backendItems === null) return;
-    let alive = true;
-    const seq = ++listSeq.current;
-    const kindFilter = lib.category.startsWith("kind:") ? lib.category.slice(5) : null;
-    const filter = buildM3Filter(m3, lib.query.trim() || undefined, kindFilter ? [kindFilter] : undefined);
-    const sort = lib.sort === "name" || lib.sort === "kind" ? "title" : "lastOpened";
-    ipcM3.libraryList(filter, sort, 200)
-      .then((res) => {
-        if (!alive || seq !== listSeq.current) return;
-        setBackendItems(res.items.map((it) => libraryItemFromBackend(it)));
-      })
-      .catch(() => undefined);
-    return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [m3.starredOnly, m3.selectedTagIds.join(","), lib.query, lib.sort, lib.category, tick]);
 
   useEffect(() => {
     const onChanged = () => setTick((t) => t + 1);
@@ -77,9 +57,14 @@ export default function LibraryView() {
     return () => window.removeEventListener("quire:library-changed", onChanged);
   }, []);
 
-  const fallbackItems = useMemo(() => {
-    let list = localItems;
-    if (m3.starredOnly) list = list.filter((it) => it.favorite);
+  const allItems = useMemo(
+    () => truthItems ? mergeLibraryItems(truthItems, localItems) : mergeLibraryItems([], localItems),
+    [truthItems, localItems],
+  );
+
+  const items = useMemo(() => {
+    let list = filterAndSortItems(allItems, { category: lib.category, query: lib.query, sort: lib.sort });
+    if (m3.starredOnly) list = list.filter((it) => Boolean(it.starred ?? it.favorite));
     if (m3.selectedTagIds.length > 0) {
       list = list.filter((it) => {
         const ids = it.tags?.map((t) => t.id) ?? [];
@@ -87,9 +72,7 @@ export default function LibraryView() {
       });
     }
     return list;
-  }, [localItems, m3.starredOnly, m3.selectedTagIds]);
-
-  const items = backendItems !== null ? backendItems : fallbackItems;
+  }, [allItems, lib.category, lib.query, lib.sort, m3.starredOnly, m3.selectedTagIds]);
 
   const onSelect = (path: string) => selectLibraryPath(path);
   const onOpen = (path: string) => {

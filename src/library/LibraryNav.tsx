@@ -1,14 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { IconClock, IconEye, IconFolder, IconHome, IconStar } from "../components/icons";
 import { canonicalPath, samePath } from "../lib/recent";
-import { libraryItemFromBackend, libraryKindMatches, useLibraryItems, type LibraryItem } from "./model";
+import { fetchAllTruthLibraryItems, libraryKindMatches, mergeLibraryItems, useLibraryItems, type LibraryItem } from "./model";
 import {
   setLibraryCategory,
   useLibrary,
   type LibraryCategory,
 } from "../stores/libraryStore";
-import { getWorkspace, useWorkspace } from "../stores/workspaceStore";
-import { ipcM3 } from "../services/ipcM3";
+import { useWorkspace } from "../stores/workspaceStore";
 import { isTauri } from "../services/env";
 
 const FORMATS: Array<{ kind: string; label: string }> = [
@@ -107,19 +106,14 @@ export default function LibraryNav() {
   const ws = useWorkspace();
   const openPaths = new Set(ws.tabs.map((t) => canonicalPath(t.path)));
 
-  // Count / filter against the truth library when running under Tauri, so drag-imported EPUB/CSV/code files show up.
+  // Count / filter against the truth library merged with local recent/tab records, using effective kind from the file extension.
   useEffect(() => {
     if (!isTauri) return;
     let alive = true;
     const load = () => {
-      ipcM3.libraryList(undefined, "lastOpened", 200).then((res) => {
+      fetchAllTruthLibraryItems().then((items) => {
         if (!alive) return;
-        if (res.items.length > 0) {
-          const opened = new Set(getWorkspace().tabs.map((t) => canonicalPath(t.path)));
-          setTruthItems(res.items.map((it) => libraryItemFromBackend(it, opened)));
-        } else {
-          setTruthItems(null);
-        }
+        setTruthItems(items.length > 0 ? items : null);
       }).catch(() => undefined);
     };
     load();
@@ -130,10 +124,9 @@ export default function LibraryNav() {
     };
   }, []);
 
-  const baseItems = truthItems ?? localItems;
   const items = truthItems
-    ? baseItems.map((it) => ({ ...it, open: openPaths.has(canonicalPath(it.path)) }))
-    : baseItems;
+    ? mergeLibraryItems(truthItems, localItems, openPaths)
+    : mergeLibraryItems([], localItems, openPaths);
 
   const folders: Array<{ dir: string; count: number }> = [];
   for (const it of items) {
@@ -173,7 +166,7 @@ export default function LibraryNav() {
       <div className="lib-nav-heading">按格式</div>
       <div className="lib-nav-group">
         {FORMATS.map((f) => {
-          const n = items.filter((it) => libraryKindMatches(it.kind, f.kind)).length;
+          const n = items.filter((it) => libraryKindMatches(it.kind, f.kind, it.path)).length;
           const cat: LibraryCategory = `kind:${f.kind}`;
           return (
             <button
