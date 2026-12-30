@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DOCX_EDIT_TOOLBAR_CONTROL_COUNT } from "../../workbench/toolbars/DocxEditToolbar";
-import { canRestartNumbering, listPatchFor, selectedListKind } from "./docxEditActions";
+import { canRestartNumbering, docxListMarkerLabels, listPatchFor, selectedListKind } from "./docxEditActions";
 import type { DocxBlock } from "../../services/contractM3";
 
 const block = { paragraphIndex: 2, kind: "paragraph", headingLevel: null, styleId: null, text: "item", textHash: "h", table: null, editable: true, readOnlyReasons: [], runs: [], list: null } as DocxBlock;
@@ -20,6 +20,23 @@ describe("H DOCX list editing", () => {
     expect(selectedListKind([block, numbered], 3)).toBe("numbered");
     expect(canRestartNumbering([block, numbered], 3)).toBe(true);
     expect(canRestartNumbering([block], 2)).toBe(false);
+  });
+  it("renders list markers for editing mode (bullets by level and numbered counters)", () => {
+    const bullets = [
+      { ...block, paragraphIndex: 1, list: { numId: "1", level: 0, listKind: "bullet" as const } },
+      { ...block, paragraphIndex: 2, list: { numId: "1", level: 1, listKind: "bullet" as const } },
+      { ...block, paragraphIndex: 3, list: { numId: "1", level: 2, listKind: "bullet" as const } },
+    ];
+    expect(docxListMarkerLabels(bullets)).toEqual(new Map([[1, "•"], [2, "◦"], [3, "▪"]]));
+    const nums = [
+      { ...numbered, paragraphIndex: 4 },
+      { ...numbered, paragraphIndex: 5 },
+      { ...numbered, paragraphIndex: 6, list: { numId: "9", level: 0, listKind: "numbered" as const } },
+    ];
+    const labels = docxListMarkerLabels(nums);
+    expect(labels.get(4)).toBe("1.");
+    expect(labels.get(5)).toBe("2.");
+    expect(labels.get(6)).toBe("1.");
   });
 });
 

@@ -345,23 +345,6 @@ fn raw_text(nodes: &[Node]) -> String {
     s
 }
 
-fn inline_text_plain(nodes: &[Node]) -> String {
-    let mut s = String::new();
-    for n in nodes {
-        match n {
-            Node::Text(t) => s.push_str(t),
-            Node::Elem { tag, children, .. } => {
-                if tag == "br" {
-                    s.push(' ');
-                } else {
-                    s.push_str(&inline_text_plain(children));
-                }
-            }
-        }
-    }
-    collapse_ws(&s).trim().to_string()
-}
-
 struct HtmlRenderer<'a> {
     conv: &'a mut MarkdownConversion,
     loader: &'a dyn Fn(&str) -> Option<(Vec<u8>, String)>,
@@ -370,7 +353,7 @@ struct HtmlRenderer<'a> {
 impl<'a> HtmlRenderer<'a> {
     fn img_token(&mut self, attrs: &HashMap<String, String>) -> String {
         let alt = attrs.get("alt").map(|s| s.as_str()).unwrap_or("");
-        let Some(src) = attrs.get("src") else {
+        let Some(src) = attrs.get("src").or_else(|| attrs.get("href")) else {
             return if alt.is_empty() { String::new() } else { alt.to_string() };
         };
         if let Some((bytes, ext)) = data_image(src) {
@@ -432,7 +415,7 @@ impl<'a> HtmlRenderer<'a> {
                         _ => label,
                     }
                 }
-                "img" => self.img_token(attrs),
+                "img" | "image" => self.img_token(attrs),
                 "br" => "  \n".to_string(),
                 _ => self.render_inline_children(children),
             },
@@ -562,7 +545,7 @@ impl<'a> HtmlRenderer<'a> {
         lines.join("\n")
     }
 
-    fn collect_table_rows<'b>(&self, nodes: &'b [Node], rows: &mut Vec<Vec<String>>) {
+    fn collect_table_rows<'b>(&mut self, nodes: &'b [Node], rows: &mut Vec<Vec<String>>) {
         for n in nodes {
             let Node::Elem { tag, children, .. } = n else { continue };
             match tag.as_str() {
@@ -571,9 +554,9 @@ impl<'a> HtmlRenderer<'a> {
                     for c in children {
                         if let Node::Elem { tag: ct, children: cc, .. } = c {
                             if ct == "td" || ct == "th" {
-                                let mut p = inline_text_plain(cc);
+                                let mut p = self.render_inline_children(cc);
                                 p = p.replace('|', "\\|").replace('\n', "<br>");
-                                row.push(p);
+                                row.push(p.trim().to_string());
                             }
                         }
                     }
@@ -612,7 +595,7 @@ impl<'a> HtmlRenderer<'a> {
 fn is_inline_tag(tag: &str) -> bool {
     matches!(
         tag,
-        "a" | "b" | "strong" | "i" | "em" | "del" | "s" | "strike" | "code" | "span" | "u" | "sub" | "sup" | "br" | "img" | "small" | "mark" | "abbr" | "label"
+        "a" | "b" | "strong" | "i" | "em" | "del" | "s" | "strike" | "code" | "span" | "u" | "sub" | "sup" | "br" | "img" | "image" | "svg" | "small" | "mark" | "abbr" | "label"
     )
 }
 
@@ -1226,6 +1209,8 @@ pub fn convert_docx(bytes: &[u8], limits: &OfficeLimits) -> Result<MarkdownConve
     let mut footnote_refs: Vec<String> = Vec::new();
     let mut list_counters: HashMap<(String, u8), usize> = HashMap::new();
     let mut pending_blip: Option<String> = None;
+    let mut alt_depth = 0usize;
+    let mut skip_fallback = 0usize;
 
     let mut reader = xml_reader(&doc_xml);
     let mut buf = Vec::new();
@@ -1254,9 +1239,29 @@ pub fn convert_docx(bytes: &[u8], limits: &OfficeLimits) -> Result<MarkdownConve
             }
             continue;
         }
+        if skip_fallback > 0 {
+            if is_start && local == "fallback" {
+                skip_fallback += 1;
+            } else if is_end && local == "fallback" {
+                skip_fallback -= 1;
+            }
+            if matches!(ev, Event::Eof) {
+                break;
+            }
+            continue;
+        }
         if is_start && local == "txbxcontent" {
             skip_txbx = 1;
             continue;
+        }
+        if alt_depth > 0 && local == "fallback" {
+            if is_start {
+                skip_fallback = 1;
+            }
+            continue;
+        }
+        if is_start && local == "alternatecontent" {
+            alt_depth += 1;
         }
         match &ev {
             Event::Start(e) | Event::Empty(e) => {
@@ -1358,7 +1363,7 @@ pub fn convert_docx(bytes: &[u8], limits: &OfficeLimits) -> Result<MarkdownConve
                         cur_row.clear();
                     }
                     "tr" if in_tbl => cur_row.clear(),
-                    "drawing" => pending_blip = None,
+                    "drawing" | "pict" => pending_blip = None,
                     "blip" => {
                         if let Some(embed) = attr_of(e, "embed") {
                             pending_blip = Some(embed);
@@ -1366,6 +1371,13 @@ pub fn convert_docx(bytes: &[u8], limits: &OfficeLimits) -> Result<MarkdownConve
                         if let Some(embed) = attr_of(e, "link") {
                             if pending_blip.is_none() {
                                 pending_blip = Some(embed);
+                            }
+                        }
+                    }
+                    "imagedata" => {
+                        if let Some(rid) = attr_of(e, "id").or_else(|| attr_of(e, "embed")) {
+                            if !rid.is_empty() {
+                                pending_blip = Some(rid);
                             }
                         }
                     }
@@ -1423,7 +1435,10 @@ pub fn convert_docx(bytes: &[u8], limits: &OfficeLimits) -> Result<MarkdownConve
                             }
                         }
                     }
-                    "drawing" => {
+                    "alternatecontent" => {
+                        alt_depth = alt_depth.saturating_sub(1);
+                    }
+                    "drawing" | "pict" => {
                         if let Some(embed) = pending_blip.take() {
                             if let Some(target) = rels.get(&embed) {
                                 let path = if target.starts_with('/') {

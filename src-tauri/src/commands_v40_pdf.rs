@@ -1715,6 +1715,83 @@ pub async fn print_export_preview_impl(
     .map_err(|e| AppError::parse_failed(format!("后台任务异常：{e}")))?
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrintThumbnail {
+    pub page: u32,
+    pub path: String,
+}
+
+/// Render real page thumbnails of the generated preview PDF (used by the print dialog page strip).
+pub async fn print_export_thumbnails_impl(
+    m2: Arc<M2Backend>,
+    export_id: String,
+    max_pages: Option<u32>,
+) -> Result<Vec<PrintThumbnail>, AppError> {
+    tokio::task::spawn_blocking(move || {
+        let meta = load_prepared(&m2, &export_id)?;
+        let dir = ensure_cache_dir(&m2)?;
+        let preview_path = dir.join(format!("preview-{}.pdf", meta.export_id));
+        if !preview_path.is_file() {
+            return Err(AppError::not_found("预览尚未生成"));
+        }
+        let bytes = std::fs::read(&preview_path)
+            .map_err(|e| AppError::io(format!("读取预览 PDF 失败：{e}")))?;
+        let total = quire_pdf::page_count(&bytes)
+            .map_err(|e| AppError::parse_failed(format!("预览 PDF 解析失败：{e}")))?;
+        let limit = max_pages.unwrap_or(24).clamp(1, 48) as usize;
+        let count = total.min(limit);
+        let mut out = Vec::with_capacity(count);
+        for page in 0..count {
+            let png = quire_pdf::render_page_png(&bytes, page, 0.32)
+                .map_err(|e| AppError::parse_failed(format!("缩略图渲染失败：{e}")))?;
+            let thumb_path = dir.join(format!("thumb-{}-{}.png", meta.export_id, page + 1));
+            std::fs::write(&thumb_path, &png)
+                .map_err(|e| AppError::save_failed(format!("缩略图写入失败：{e}")))?;
+            out.push(PrintThumbnail {
+                page: page as u32 + 1,
+                path: thumb_path.display().to_string(),
+            });
+        }
+        Ok(out)
+    })
+    .await
+    .map_err(|e| AppError::parse_failed(format!("后台任务异常：{e}")))?
+}
+
+/// Send the generated preview PDF to the system's default print handler.
+pub async fn print_export_print_impl(
+    m2: Arc<M2Backend>,
+    export_id: String,
+) -> Result<(), AppError> {
+    let meta = load_prepared(&m2, &export_id)?;
+    let dir = ensure_cache_dir(&m2)?;
+    let preview_path = dir.join(format!("preview-{}.pdf", meta.export_id));
+    if !preview_path.is_file() {
+        return Err(AppError::not_found("预览尚未生成"));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let escaped = preview_path.display().to_string().replace('\'', "''");
+        let script = format!("Start-Process -LiteralPath '{}' -Verb Print", escaped);
+        let status = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .map_err(|e| AppError::io(format!("无法调用系统打印：{e}")))?;
+        if !status.success() {
+            return Err(AppError::io("系统打印失败：默认 PDF 处理程序未接受打印请求"));
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        Err(AppError::unsupported_format("当前平台不支持系统打印"))
+    }
+}
+
 /* -------------------------------------------------------------------------- */
 /* Tauri commands                                                             */
 /* -------------------------------------------------------------------------- */
@@ -1822,6 +1899,23 @@ pub async fn print_export_cancel(
     let backend = m2.backend()?;
     let cancelled = backend.cancels.cancel(&request_id);
     Ok(PrintExportCancelResult { cancelled })
+}
+
+#[tauri::command]
+pub async fn print_export_thumbnails(
+    m2: State<'_, M2State>,
+    export_id: String,
+    max_pages: Option<u32>,
+) -> Result<Vec<PrintThumbnail>, AppError> {
+    print_export_thumbnails_impl(m2.backend()?, export_id, max_pages).await
+}
+
+#[tauri::command]
+pub async fn print_export_print(
+    m2: State<'_, M2State>,
+    export_id: String,
+) -> Result<(), AppError> {
+    print_export_print_impl(m2.backend()?, export_id).await
 }
 
 fn make_progress(

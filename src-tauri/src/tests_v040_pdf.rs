@@ -386,6 +386,18 @@ fn preview_writes_cache_pdf_for_pdf_source() {
     assert_eq!(prev.page_count, 2);
     assert!(PathBuf::from(&prev.preview_path).is_file());
     assert!(prev.preview_path.contains("pdf-export"));
+    let thumbs = rt.block_on(print_export_thumbnails_impl(
+        backend.clone(), prep.export_id.clone(), Some(2),
+    )).unwrap();
+    assert_eq!(thumbs.len(), 2);
+    assert_eq!(thumbs[0].page, 1);
+    assert_eq!(thumbs[1].page, 2);
+    let png = std::fs::read(&thumbs[0].path).unwrap();
+    assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    let missing = rt.block_on(print_export_thumbnails_impl(
+        backend.clone(), "missing-export".to_string(), None,
+    )).unwrap_err();
+    assert_eq!(missing.code(), quire_core::ErrorCode::NotFound);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

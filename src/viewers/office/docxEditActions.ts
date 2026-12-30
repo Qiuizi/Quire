@@ -204,6 +204,25 @@ export function canRestartNumbering(blocks: DocxBlock[], selectedIndex: number):
   return b?.list?.listKind === "numbered";
 }
 
+/** Visible list marker labels for editing mode: bullets by level, numbered counters per numId. */
+export function docxListMarkerLabels(blocks: DocxBlock[]): Map<number, string> {
+  const counters = new Map<string, number>();
+  const out = new Map<number, string>();
+  for (const b of blocks) {
+    if (!b.list) continue;
+    const level = Math.max(0, b.list.level ?? 0);
+    if (b.list.listKind === "numbered") {
+      const key = `n:${b.list.numId}`;
+      const n = (counters.get(key) ?? 0) + 1;
+      counters.set(key, n);
+      out.set(b.paragraphIndex, `${n}.`);
+    } else {
+      out.set(b.paragraphIndex, level >= 2 ? "▪" : level === 1 ? "◦" : "•");
+    }
+  }
+  return out;
+}
+
 
 import type { DocxSectionSetup } from "../../services/contractM3";
 import { pageMarginPatch, type MarginValues } from "./docxPageActions";

@@ -299,6 +299,7 @@ export interface PdfExportOptions {
 }
 export interface PrintExportPrepareResult { exportId: string; pageCount: number | null; sourcePageSize: { widthMm: number; heightMm: number } | null; warnings: string[]; }
 export interface PrintExportPreviewResult { previewPath: string; pageCount: number; bytes: number; }
+export interface PrintThumbnail { page: number; path: string; }
 
 export type M3ErrorCode =
   | "EDIT_LEASE_CONFLICT"

@@ -259,6 +259,8 @@ pub fn run() {
             commands_v40_pdf::print_export_pdf,
             commands_v40_pdf::print_export_preview,
             commands_v40_pdf::print_export_cancel,
+            commands_v40_pdf::print_export_thumbnails,
+            commands_v40_pdf::print_export_print,
             commands_v40_pdf::reveal_in_folder,
             commands_v40_drafts::draft_residue_cleanup,
             commands_m2_store::document_resolve,

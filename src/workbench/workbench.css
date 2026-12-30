@@ -1412,6 +1412,24 @@ button.wb-tb-zoom:hover { background: var(--surface-hover); }
   backdrop-filter: blur(10px);
   padding: 24px;
 }
+.wb-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 240;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim, rgba(15, 20, 30, 0.42));
+  backdrop-filter: blur(10px);
+  padding: 24px;
+}
+.wb-dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
 .wb-dialog {
   width: min(400px, 100%);
   padding: 22px 22px 18px;
@@ -2446,6 +2464,17 @@ button.wb-tb-zoom:hover { background: var(--surface-hover); }
 .xlsx-cell-changed { position: absolute; box-sizing: border-box; display: flex; align-items: center; padding: 0 8px; overflow: hidden; white-space: nowrap; background: var(--surface-paper, var(--surface-1)); color: var(--text-primary); font-size: 13px; border: 1px solid transparent; z-index: 11; pointer-events: none; }
 .xlsx-cell-changed > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .xlsx-cell-triangle { position: absolute; top: 0; right: 0; width: 4px; height: 4px; background: var(--status-warning); clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.xlsx-cell-badge {
+  position: absolute; top: 0; right: 0; width: 14px; height: 14px; line-height: 14px; text-align: center;
+  font-size: 10px; font-weight: 700; color: #fff; pointer-events: auto; border-bottom-left-radius: 4px;
+}
+.xlsx-cell-badge.is-error { background: #dc2626; }
+.xlsx-cell-badge.is-unsupported { background: #d97706; }
+.xlsx-ref-outline {
+  position: absolute; box-sizing: border-box; border: 2px solid #2563EB; border-radius: 2px;
+  pointer-events: none; z-index: 12;
+}
+.xlsx-ref-outline.is-dragging { border-style: dashed; z-index: 15; }
 .xlsx-cell-input {
   position: absolute; box-sizing: border-box; pointer-events: auto; z-index: 14;
   border: 2px solid var(--accent-primary); outline: none; padding: 0 8px; line-height: 1.15;
@@ -2462,6 +2491,8 @@ button.wb-tb-zoom:hover { background: var(--surface-hover); }
 .xlsx-sheet-btn:hover { background: var(--surface-segment); }
 .xlsx-addr-badge { flex: 0 0 auto; min-width: 44px; height: 22px; line-height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 5px; background: var(--surface-segment); color: var(--text-primary); font-family: var(--font-mono); font-size: 11.5px; text-align: center; }
 .xlsx-fx-label { flex: 0 0 auto; font-size: 12px; font-style: italic; color: var(--text-secondary); padding: 0 2px; }
+.xlsx-fx-input { flex: 1 1 320px; min-width: 200px; width: auto; max-width: none; box-sizing: border-box; height: 22px; padding: 0 8px; border: 1px solid var(--border-subtle); border-radius: 6px; background: var(--surface-raised, #fff); color: var(--text-primary); font-size: 12.5px; font-family: var(--font-mono); }
+.xlsx-fx-input:focus { outline: none; border-color: var(--accent-primary, #5B7CFA); }
 .xlsx-fx-input { flex: 1 1 240px; min-width: 200px; max-width: 640px; height: 26px; box-sizing: border-box; border: 1px solid var(--border-subtle); border-radius: 7px; padding: 0 8px; background: transparent; color: var(--text-primary); font-size: 12.5px; outline: none; }
 .xlsx-fx-input:focus { border-color: var(--accent-primary); box-shadow: 0 0 0 2px var(--accent-subtle); }
 .xlsx-fx-input:disabled { opacity: 0.55; }

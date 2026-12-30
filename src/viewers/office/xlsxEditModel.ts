@@ -21,7 +21,8 @@ import {
   type EditSaveState,
 } from "../../stores/editStore";
 import { normalizeCellAddress } from "../../lib/officePosition";
-import { noteRecalcSummary } from "./xlsxRecalcStore";
+import { adoptRecalcSession, noteRecalcSummary, subscribeRecalcResult } from "./xlsxRecalcStore";
+import { insertRefAtCaret, moveRefAtCaret, normalizeRange, type ArrowKey, type CellRange } from "./xlsxFormulaRefs";
 
 export interface XlsxUndoEntry {
   sheetIndex: number;
@@ -44,8 +45,12 @@ export interface XlsxTabState {
   draft: string;
   editingCell: boolean;
   editFocus: "cell" | "bar" | null;
+  /** Caret position inside `draft` for formula reference insertion/arrow-key movement. */
+  formulaCaret: number;
   changedCells: Record<string, XlsxCellM2>;
   baselineCells: Record<string, XlsxCellM2>;
+  /** Cells whose displayed value must override the canvas (edited and/or recalculated); survives save so the UI does not revert. */
+  overrideCells: Record<string, XlsxCellM2>;
   undo: XlsxUndoEntry[];
   redo: XlsxUndoEntry[];
   dirty: boolean;
@@ -64,8 +69,8 @@ export interface XlsxTabState {
 const EMPTY: XlsxTabState = {
   session: null, docKey: "", loading: false, errorMsg: null, editing: false,
   activeSheet: 0, sheetCells: {}, activeCell: "A1", cell: null, cellLoading: false,
-  draft: "", editingCell: false, editFocus: null,
-  changedCells: {}, baselineCells: {}, undo: [], redo: [],
+  draft: "", editingCell: false, editFocus: null, formulaCaret: 0,
+  changedCells: {}, baselineCells: {}, overrideCells: {}, undo: [], redo: [],
   dirty: false, changedCount: 0, saveState: "idle", error: null, conflictDiskFingerprint: null,
   warnings: [], overwriteRecommended: true, readOnly: false, readOnlyReason: null,
   fingerprint: "", saving: false,
@@ -80,6 +85,7 @@ const draftTimers = new Map<string, number>();
 const readSeq = new Map<string, number>();
 const savedTimers = new Map<string, number>();
 const conflictToasted = new Set<string>();
+const recalcSubs = new Map<string, () => void>();
 
 function emit(): void { listeners.forEach((fn) => { try { fn(); } catch { /* ignore */ } }); }
 function subscribe(fn: () => void): () => void { listeners.add(fn); return () => listeners.delete(fn); }
@@ -373,9 +379,10 @@ async function restoreDraft(tabId: string): Promise<void> {
     if (Object.keys(changed).length === 0) return;
     const count = Object.keys(changed).length;
     set(tabId, {
-      changedCells: changed, baselineCells: baseline, undo, redo: [],
+      changedCells: changed, baselineCells: baseline, overrideCells: { ...changed }, undo, redo: [],
       changedCount: count, dirty: true, saveState: "dirty",
     });
+    await refreshRecalcOverrideCells(tabId);
     syncExternal(tabId);
     toast("已从本地草稿区恢复未保存的修改");
   } catch { /* ignore corrupted draft */ }
@@ -401,6 +408,7 @@ export async function setXlsxEditing(tabId: string, on: boolean, adapter: Adapte
     const sheetIndex = loc?.kind === "xlsx" ? Math.max(0, names.indexOf(loc.sheet ?? "")) : cur.activeSheet;
     const address = normalizeCellAddress((loc?.kind === "xlsx" ? loc.cell ?? "" : "") || cur.activeCell) ?? cur.activeCell;
     set(tabId, { editing: true, activeSheet: sheetIndex, activeCell: address, editingCell: false, editFocus: null, draft: "" });
+    attachSessionRecalc(tabId, cur.session);
     syncViewerSelection(tabId);
     void fetchCell(tabId);
     syncExternal(tabId);
@@ -421,12 +429,13 @@ export async function setXlsxEditing(tabId: string, on: boolean, adapter: Adapte
       session, docKey, loading: false, errorMsg: null, editing: true,
       activeSheet: sheetIndex, activeCell: address, sheetCells: { [sheetIndex]: address },
       cell: null, cellLoading: false, draft: "", editingCell: false, editFocus: null,
-      changedCells: {}, baselineCells: {}, undo: [], redo: [],
+      changedCells: {}, baselineCells: {}, overrideCells: {}, undo: [], redo: [],
       dirty: false, changedCount: 0, saveState: ro.readOnly ? "readonly" : "idle", error: null,
       conflictDiskFingerprint: null, warnings: session.warnings, overwriteRecommended: session.overwriteRecommended,
       readOnly: ro.readOnly, readOnlyReason: ro.reason, fingerprint: session.fingerprint, saving: false,
     });
     registerGuard(tabId, adapter);
+    attachSessionRecalc(tabId, session);
     adapters.set(tabId, adapter);
     const off = adapter.subscribe(() => syncFromAdapter(tabId));
     const oldOff = unsubs.get(tabId);
@@ -454,7 +463,7 @@ export function xlsxBeginEdit(tabId: string, initial?: string, focus: "cell" | "
     return false;
   }
   const draft = initial !== undefined ? initial : cellInputText(s.cell);
-  set(tabId, { editingCell: true, editFocus: focus, draft });
+  set(tabId, { editingCell: true, editFocus: focus, draft, formulaCaret: draft.length });
   return true;
 }
 
@@ -466,13 +475,94 @@ export function xlsxStartBarEdit(tabId: string): boolean {
   return xlsxBeginEdit(tabId, cellInputText(s.cell), "bar");
 }
 
-export function xlsxUpdateDraft(tabId: string, text: string): void {
+export function xlsxUpdateDraft(tabId: string, text: string, caret?: number): void {
   if (!getXlsxState(tabId).editingCell) return;
-  set(tabId, { draft: text });
+  set(tabId, { draft: text, formulaCaret: caret ?? text.length });
+}
+
+export function xlsxSetFormulaCaret(tabId: string, caret: number): void {
+  const s = getXlsxState(tabId);
+  if (!s.editingCell) return;
+  const next = Math.max(0, Math.min(caret, s.draft.length));
+  if (next !== s.formulaCaret) set(tabId, { formulaCaret: next });
+}
+
+/** Insert a picked/dragged cell range reference into the formula draft at the caret. */
+export function xlsxInsertFormulaReference(tabId: string, range: CellRange, caret?: number): boolean {
+  const s = getXlsxState(tabId);
+  if (!s.editingCell || !s.draft.startsWith("=")) return false;
+  const at = caret ?? s.formulaCaret;
+  const res = insertRefAtCaret(s.draft.slice(1), at, range);
+  set(tabId, { draft: `=${res.body}`, formulaCaret: res.caret + 1 });
+  return true;
+}
+
+/** Move the reference token near the caret with an arrow key (returns true if consumed). */
+export function xlsxMoveFormulaRef(tabId: string, key: ArrowKey): boolean {
+  const s = getXlsxState(tabId);
+  if (!s.editingCell || !s.draft.startsWith("=")) return false;
+  const res = moveRefAtCaret(s.draft.slice(1), s.formulaCaret, key);
+  if (!res.moved) return false;
+  set(tabId, { draft: `=${res.body}`, formulaCaret: res.caret + 1 });
+  return true;
 }
 
 export function xlsxCancelEdit(tabId: string): void {
-  set(tabId, { editingCell: false, editFocus: null, draft: "" });
+  set(tabId, { editingCell: false, editFocus: null, draft: "", formulaCaret: 0 });
+}
+
+function attachSessionRecalc(tabId: string, session: XlsxEditSessionM2): void {
+  adoptRecalcSession(tabId, session.sessionId, session.formulaCount ?? 0);
+  const oldSub = recalcSubs.get(tabId);
+  if (oldSub) oldSub();
+  recalcSubs.set(tabId, subscribeRecalcResult(tabId, () => { void refreshRecalcOverrideCells(tabId); }));
+}
+
+/** Read the session window(s) and overlay all recalculated/formula/error cells so dependent cells refresh in the UI. */
+export async function refreshRecalcOverrideCells(tabId: string): Promise<void> {
+  const s = getXlsxState(tabId);
+  const session = s.session;
+  if (!session) return;
+  const sheetIndex = s.activeSheet;
+  const info = session.sheets[sheetIndex];
+  if (!info) return;
+  const maxRows = Math.min(Math.max(0, info.rowCount), 1200);
+  const maxCols = Math.min(Math.max(0, info.colCount), 50);
+  if (maxRows <= 0 || maxCols <= 0) return;
+  const chunkCols = Math.min(maxCols, 25);
+  const rowsPerChunk = Math.max(1, Math.floor(20_000 / chunkCols));
+  const updates: Record<string, XlsxCellM2> = {};
+  let activeCell: XlsxCellM2 | null = null;
+  for (let r = 0; r < maxRows; r += rowsPerChunk) {
+    const rc = Math.min(rowsPerChunk, maxRows - r);
+    for (let c = 0; c < maxCols; c += chunkCols) {
+      const cc = Math.min(chunkCols, maxCols - c);
+      let win;
+      try {
+        win = await ipcM2.xlsxReadWindow(session.sessionId, sheetIndex, r, rc, c, cc);
+      } catch { return; }
+      for (let rr = 0; rr < win.cells.length; rr += 1) {
+        const rowCells = win.cells[rr] ?? [];
+        for (let k = 0; k < rowCells.length; k += 1) {
+          const cell = rowCells[k];
+          if (!cell) continue;
+          const key = keyOf(sheetIndex, cell.address);
+          const relevant = Boolean(cell.formula) || cell.valueType === "error" || cell.unsupported
+            || cell.recalcState === "recalculated" || cell.recalcState === "unsupported";
+          if (relevant) updates[key] = cell;
+          if (r + rr === (parseCellAddress(s.activeCell)?.row ?? 1) - 1 && c + k === (parseCellAddress(s.activeCell)?.col ?? 1) - 1) {
+            activeCell = cell;
+          }
+        }
+      }
+    }
+  }
+  const cur = getXlsxState(tabId);
+  if (!cur.session || cur.session.sessionId !== session.sessionId || cur.activeSheet !== sheetIndex) return;
+  set(tabId, {
+    overrideCells: { ...cur.overrideCells, ...updates },
+    ...(activeCell && cur.activeCell ? { cell: activeCell } : {}),
+  });
 }
 
 async function applySinglePatch(tabId: string, patch: XlsxPatchM2, entry: XlsxUndoEntry): Promise<boolean> {
@@ -491,6 +581,7 @@ async function applySinglePatch(tabId: string, patch: XlsxPatchM2, entry: XlsxUn
     recomputeChanged(tabId, key, after);
     const cur2 = getXlsxState(tabId);
     set(tabId, {
+      overrideCells: { ...cur2.overrideCells, [key]: after },
       undo: [...cur2.undo, { ...entry, after }],
       redo: [],
       cell: cur2.activeSheet === patch.sheetIndex && cur2.activeCell === patch.address ? after : cur2.cell,
@@ -498,6 +589,10 @@ async function applySinglePatch(tabId: string, patch: XlsxPatchM2, entry: XlsxUn
     });
     if (cur2.activeSheet === patch.sheetIndex && cur2.activeCell === patch.address) {
       set(tabId, { cell: after });
+    }
+    const rec = res.recalc;
+    if (rec && rec.status === "done" && (rec.changedCount > 0 || rec.errorCount > 0 || rec.unsupportedCount > 0)) {
+      await refreshRecalcOverrideCells(tabId);
     }
     syncExternal(tabId);
     scheduleDraft(tabId);
@@ -579,15 +674,21 @@ export async function xlsxUndo(tabId: string): Promise<void> {
   const patch = cellToPatch(entry.sheetIndex, entry.address, entry.before);
   try {
     const res = await ipcM2.xlsxApplyPatches(s.session.sessionId, [patch]);
+    noteRecalcSummary(tabId, res.recalc);
     const now = res.changed[0] ?? entry.before;
     const key = keyOf(entry.sheetIndex, entry.address);
     recomputeChanged(tabId, key, now);
     const cur = getXlsxState(tabId);
     set(tabId, {
+      overrideCells: { ...cur.overrideCells, [key]: now },
       undo: cur.undo.slice(0, -1), redo: [...cur.redo, entry],
       cell: cur.activeSheet === entry.sheetIndex && cur.activeCell === entry.address ? now : cur.cell,
       saveState: cur.changedCount > 0 ? "dirty" : "idle",
     });
+    const rec = res.recalc;
+    if (rec && rec.status === "done" && (rec.changedCount > 0 || rec.errorCount > 0 || rec.unsupportedCount > 0)) {
+      await refreshRecalcOverrideCells(tabId);
+    }
     syncExternal(tabId);
     scheduleDraft(tabId);
   } catch (e) {
@@ -602,15 +703,21 @@ export async function xlsxRedo(tabId: string): Promise<void> {
   const patch = cellToPatch(entry.sheetIndex, entry.address, entry.after);
   try {
     const res = await ipcM2.xlsxApplyPatches(s.session.sessionId, [patch]);
+    noteRecalcSummary(tabId, res.recalc);
     const now = res.changed[0] ?? entry.after;
     const key = keyOf(entry.sheetIndex, entry.address);
     recomputeChanged(tabId, key, now);
     const cur = getXlsxState(tabId);
     set(tabId, {
+      overrideCells: { ...cur.overrideCells, [key]: now },
       redo: cur.redo.slice(0, -1), undo: [...cur.undo, entry],
       cell: cur.activeSheet === entry.sheetIndex && cur.activeCell === entry.address ? now : cur.cell,
       saveState: cur.changedCount > 0 ? "dirty" : "idle",
     });
+    const rec = res.recalc;
+    if (rec && rec.status === "done" && (rec.changedCount > 0 || rec.errorCount > 0 || rec.unsupportedCount > 0)) {
+      await refreshRecalcOverrideCells(tabId);
+    }
     syncExternal(tabId);
     scheduleDraft(tabId);
   } catch (e) {
@@ -639,9 +746,11 @@ function resetXlsxSession(tabId: string): void {
   const timer = draftTimers.get(tabId);
   if (timer) window.clearTimeout(timer);
   draftTimers.delete(tabId);
+  const sub = recalcSubs.get(tabId);
+  if (sub) { sub(); recalcSubs.delete(tabId); }
   if (s.docKey) void ipcM2.draftDelete(s.docKey).catch(() => undefined);
   set(tabId, {
-    session: null, changedCells: {}, baselineCells: {}, undo: [], redo: [],
+    session: null, changedCells: {}, baselineCells: {}, overrideCells: {}, undo: [], redo: [],
     dirty: false, changedCount: 0, saveState: "idle", error: null, errorMsg: null,
     conflictDiskFingerprint: null, editingCell: false, editFocus: null, draft: "", cell: null,
   });
@@ -668,7 +777,9 @@ export async function xlsxDiscardChanges(tabId: string, adapter?: AdapterRuntime
       session, fingerprint: session.fingerprint, warnings: session.warnings,
       overwriteRecommended: session.overwriteRecommended, readOnly: ro.readOnly,
       readOnlyReason: ro.reason, saveState: ro.readOnly ? "readonly" : "idle",
+      overrideCells: {},
     });
+    attachSessionRecalc(tabId, session);
     await fetchCell(tabId);
     syncExternal(tabId);
     toast("已放弃未保存的修改");
@@ -797,6 +908,8 @@ export function cleanupXlsx(tabId: string, emitExternal = true): void {
   conflictToasted.delete(tabId);
   adapters.delete(tabId);
   viewers.delete(tabId);
+  const recalcSub = recalcSubs.get(tabId);
+  if (recalcSub) { recalcSub(); recalcSubs.delete(tabId); }
   if (s?.session) void ipcM2.xlsxEditClose(s.session.sessionId).catch(() => undefined);
   states.delete(tabId);
   if (emitExternal) {

@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCurrentAdapter } from "../AdapterContext";
 import { ipcM3 } from "../../services/ipcM3";
 import type { DocxBlock, DocxEditSession, DocxPatch } from "../../services/contractM3";
 import { getDocxEdit, guardReadOnlyPatch, resetDocxEdit, setDocxEdit, setDocxSelectedIndex, useDocxEdit, pushDocxPatch } from "../../stores/docxEditStore";
 import { toast } from "../../stores/notificationStore";
 import DocxReadOnlyLock from "./DocxReadOnlyLock";
-import { docxApplyList, docxChangeListLevel, docxOverwriteFlow, docxSaveAsFlow, type DocxListAction } from "./docxEditActions";
+import { docxApplyList, docxChangeListLevel, docxListMarkerLabels, docxOverwriteFlow, docxSaveAsFlow, type DocxListAction } from "./docxEditActions";
 import { applyDocxLinkPatch, buildRemoveLinkPatch, buildSetLinkPatch, charRangeFromSelection, hyperlinkAt, linkTextForRange, loadDocxBookmarks, openDocxLink, validateLinkAddress } from "./docxLinkActions";
 import { getFocusedTabId } from "../../stores/splitStore";
 
@@ -137,6 +137,9 @@ export default function DocxEditor() {
     if (ranges.length) css.highlights.set("docx-links", new H(...ranges)); else css.highlights.delete("docx-links");
   }, [state.blocks]);
 
+  /* Editing mode list markers: bullets by level, numbered counters per list instance. */
+  const listMarkers = useMemo(() => docxListMarkerLabels(state.blocks), [state.blocks]);
+
   const editBlock = async (b: DocxBlock, text: string) => {
     if (!state.session) return;
     const patch: DocxPatch = { type: "replaceText", paragraphIndex: b.paragraphIndex, baseTextHash: b.textHash, text };
@@ -220,7 +223,8 @@ export default function DocxEditor() {
       ) : null}
       {!state.session.editable ? <div className="m3-docx-readonly-banner" role="status">当前文档以只读方式打开：{state.session.readOnlyReason ?? "受保护"}</div> : null}
       {state.blocks.map((b) => b.editable ? (
-        <div key={b.paragraphIndex} className={`m3-docx-block m3-docx-${b.kind}${state.selectedIndex === b.paragraphIndex ? " is-selected" : ""}`} data-paragraph-index={b.paragraphIndex} data-list-kind={b.list?.listKind ?? "none"} data-list-level={b.list?.level ?? 0} data-heading={b.headingLevel ?? undefined} onMouseDown={() => setDocxSelectedIndex(b.paragraphIndex)}>
+        <div key={b.paragraphIndex} className={`m3-docx-block m3-docx-${b.kind}${b.list ? " has-list" : ""}${state.selectedIndex === b.paragraphIndex ? " is-selected" : ""}`} data-paragraph-index={b.paragraphIndex} data-list-kind={b.list?.listKind ?? "none"} data-list-level={b.list?.level ?? 0} data-heading={b.headingLevel ?? undefined} style={b.list ? { paddingLeft: Math.max(0, b.list.level ?? 0) * 18 } : undefined} onMouseDown={() => setDocxSelectedIndex(b.paragraphIndex)}>
+          {b.list ? <span className="m3-docx-list-marker" aria-hidden="true">{listMarkers.get(b.paragraphIndex) ?? "•"}</span> : null}
           <div
             className="m3-docx-editable"
             contentEditable={state.session?.editable ?? false}

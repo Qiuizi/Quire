@@ -40,9 +40,17 @@
 button.m3-save-pill { border: 1px solid var(--border-subtle); cursor: pointer; font-family: inherit; line-height: 1.25; height: 26px; }
 button.m3-save-pill:hover { background: var(--accent-subtle); color: var(--text-primary); }
 .m3-save-pill[data-state="failed"] { color: #B45309; }
-.m3-docx-editor { max-width: 760px; margin: 32px auto; padding: 36px 44px; background: var(--paper-bg); box-shadow: 0 2px 18px rgba(20,34,68,.08); }
-.m3-docx-block { margin: 0 0 10px; line-height: 1.6; }
-.m3-docx-editable:focus { outline: 2px solid var(--accent-subtle); border-radius: 2px; }
+.m3-docx-editor { max-width: 760px; margin: 32px auto; padding: 36px 44px; background: #ffffff; color: #1a2333; color-scheme: light; box-shadow: 0 2px 18px rgba(20,34,68,.08); }
+.m3-docx-block { margin: 0 0 10px; line-height: 1.6; color: #1a2333; }
+.m3-docx-block.has-list { display: flex; align-items: baseline; gap: 6px; }
+.m3-docx-list-marker { flex: 0 0 auto; min-width: 1.5em; text-align: right; color: #1f2937; font-weight: 600; user-select: none; }
+.m3-docx-editable { flex: 1 1 auto; min-width: 0; color: #1a2333; white-space: pre-wrap; caret-color: #1a2333; }
+.m3-docx-editable:focus { outline: 2px solid #93b4f5; border-radius: 2px; }
+.m3-docx-block.is-selected { background: rgba(37, 99, 235, 0.10); border-radius: 4px; }
+.m3-docx-block[data-heading="1"] { font-size: 22px; font-weight: 700; }
+.m3-docx-block[data-heading="2"] { font-size: 18px; font-weight: 700; }
+.m3-docx-block[data-heading="3"] { font-size: 15.5px; font-weight: 600; }
+.m3-docx-locked, .m3-docx-editor .docx-editor-loading { color: #1a2333; }
 .m3-docx-lock { position: relative; border: 1px dashed var(--border-subtle); }
 .m3-docx-lock-corner { position: absolute; top: 2px; right: 4px; font-size: 10px; opacity: .6; line-height: 1; }
 .m3-docx-lock-hint { position: absolute; top: -28px; right: 0; padding: 4px 8px; border-radius: 8px; font-size: 11px; white-space: nowrap; z-index: 10; }
@@ -101,7 +109,7 @@ button.m3-save-pill:hover { background: var(--accent-subtle); color: var(--text-
 .m3-btn-primary:disabled { opacity: .45; cursor: default; }
 .m3-code-lang { font-size: 11px; padding: 2px 8px; border-radius: 9px; background: var(--surface-segment); color: var(--text-secondary); white-space: nowrap; }
 .m3-code-toolbar { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1 1 auto; }
-.m3-docx-block.is-selected { background: color-mix(in srgb, var(--accent-subtle) 55%, transparent); border-radius: 4px; }
+.m3-docx-block.is-selected { background: rgba(37, 99, 235, 0.10); border-radius: 4px; }
 .wb-more-menu { min-width: 190px; padding: 5px; border-radius: 12px; background: var(--glass-bg, rgba(255,255,255,.92)); border: 1px solid var(--glass-border, rgba(0,0,0,.08)); box-shadow: 0 10px 30px rgba(15,23,42,.16); backdrop-filter: blur(18px) saturate(1.4); display: flex; flex-direction: column; gap: 2px; }
 .wb-more-menu button { display: flex; align-items: center; justify-content: space-between; gap: 14px; border: 0; background: transparent; color: var(--text-primary); font-size: 12.5px; padding: 7px 9px; border-radius: 8px; cursor: pointer; text-align: left; white-space: nowrap; }
 .wb-more-menu button:hover { background: var(--surface-segment); }
@@ -166,7 +174,8 @@ a.md-link-quire { color: var(--accent-primary); text-decoration: underline; text
 .m3-code-replace-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--border-subtle); background: rgba(224,168,92,.14); font-size: 12px; color: var(--text-primary); }
 .m3-code-replace-banner button { height: 24px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--border-subtle); background: var(--surface-segment); color: var(--text-primary); cursor: pointer; font-size: 12px; }
 
-::highlight(docx-links) { color: #2f6fd0; text-decoration: underline; text-decoration-color: currentColor; }
+::highlight(docx-links) { color: #0563C1; text-decoration: underline; text-decoration-color: currentColor; background-color: transparent; }
+.m3-docx-editor a, .m3-docx-editor .m3-docx-link { color: #0563C1; text-decoration: underline; }
 .m3-link-dialog { display: flex; flex-direction: column; gap: 10px; min-width: 360px; }
 .m3-link-dialog label { display: flex; flex-direction: column; gap: 4px; }
 .m3-link-modes { display: flex; gap: 16px; }
@@ -203,9 +212,54 @@ a.md-link-quire { color: var(--accent-primary); text-decoration: underline; text
 .xlsx-formula-suggest > div.is-active { background: var(--hover-bg, rgba(0,0,0,.06)); }
 .xlsx-formula-hint, .xlsx-formula-typo { position: absolute; top: 30px; left: 178px; font-size: 12px; z-index: 45; }
 
-.m3-print-dialog { max-height: 86vh; overflow: auto; }
-.m3-print-preview { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.m3-print-preview .m3-print-page { min-height: 520px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-raised, #fff); color: var(--text-secondary, var(--text-primary)); }
-.m3-print-iframe { display: block; width: 100%; height: 540px; flex: 1; min-height: 420px; border: 1px solid var(--border-subtle); border-radius: 10px; background: #fff; }
-.m3-print-thumbs { display: flex; flex-wrap: wrap; gap: 6px; }
-.m3-print-thumbs span { min-width: 26px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border-subtle); text-align: center; font-size: 12px; }
+.wb-dialog.m3-print-dialog {
+  width: min(1180px, calc(100vw - 48px));
+  max-width: none;
+  height: min(800px, calc(100vh - 48px));
+  max-height: none;
+  padding: 18px 22px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+.m3-print-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex: 0 0 auto; }
+.m3-print-head h3 { margin: 0; font-size: 16px; }
+.m3-print-subtitle { display: block; margin-top: 2px; font-size: 12px; color: var(--text-secondary); max-width: 720px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m3-print-close { border: none; background: transparent; color: var(--text-secondary); font-size: 22px; line-height: 1; padding: 2px 8px; border-radius: 8px; cursor: pointer; }
+.m3-print-close:hover { background: var(--glass-well-bg, rgba(0,0,0,.06)); }
+.m3-print-body { flex: 1; min-height: 0; display: flex; gap: 18px; align-items: stretch; }
+.m3-print-side { flex: 0 0 232px; display: flex; flex-direction: column; gap: 9px; overflow: auto; padding-right: 4px; font-size: 12.5px; }
+.m3-print-side label { display: flex; flex-direction: column; gap: 4px; }
+.m3-print-side .m3-print-check { flex-direction: row; align-items: center; gap: 6px; }
+.m3-print-side select, .m3-print-side input:not([type=checkbox]) { width: 100%; }
+.m3-print-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 9px; }
+.m3-print-preview { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; position: relative; }
+.m3-print-preview .m3-print-page { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-raised, #fff); color: var(--text-secondary, var(--text-primary)); }
+.m3-print-iframe { display: block; width: 100%; height: 100%; flex: 1; min-height: 0; border: 1px solid var(--border-subtle); border-radius: 10px; background: #fff; }
+.m3-print-progress { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+.m3-print-progress-track { flex: 1; height: 5px; border-radius: 999px; background: var(--surface-segment, rgba(120,130,150,.18)); overflow: hidden; }
+.m3-print-progress-fill { height: 100%; border-radius: 999px; background: var(--accent, #5B7CFA); transition: width 160ms ease; }
+.m3-print-strip { flex: 0 0 auto; }
+.m3-print-thumbs { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 4px; min-height: 64px; align-items: stretch; }
+.m3-print-thumb { flex: 0 0 auto; width: 58px; height: 68px; padding: 3px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface-raised, #fff); color: var(--text-secondary); display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2px; font-size: 10px; cursor: pointer; }
+.m3-print-thumb img { width: 100%; flex: 1; min-height: 0; object-fit: contain; display: block; background: #fff; }
+.m3-print-thumb.is-active { outline: 2px solid var(--accent, #5B7CFA); outline-offset: -1px; }
+.m3-print-thumb.is-placeholder { justify-content: center; font-size: 12px; opacity: .6; cursor: default; }
+.m3-print-thumb-more { align-self: center; font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
+.m3-print-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; }
+.m3-print-run-btn { min-width: 88px; padding: 6px 16px; border-radius: 9px; border: 1px solid var(--border-subtle); background: var(--surface-raised, #fff); color: var(--text-primary); font-weight: 600; cursor: pointer; }
+.m3-print-run-btn:disabled { opacity: .45; cursor: default; }
+.m3-print-pageinfo { font-size: 12px; color: var(--text-secondary); }
+.m3-print-export-progress { font-size: 12px; color: var(--accent, #5B7CFA); }
+.m3-print-savebar { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.m3-print-savebar label { flex: 0 0 auto; color: var(--text-secondary); }
+.m3-print-target { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface-sunken, rgba(255,255,255,.6)); color: var(--text-primary); font-size: 12.5px; }
+.m3-print-footer { flex: 0 0 auto; display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding-top: 2px; }
+.m3-print-footer button { padding: 6px 14px; border-radius: 9px; border: 1px solid var(--border-subtle); background: var(--surface-raised, #fff); color: var(--text-primary); cursor: pointer; }
+.m3-print-footer button.m3-btn-primary { border-color: transparent; }
+.m3-print-note { font-size: 11px; color: var(--text-secondary); line-height: 1.5; }
+@media (max-width: 860px) {
+  .m3-print-body { flex-direction: column; }
+  .m3-print-side { flex: 0 0 auto; max-height: 150px; }
+}

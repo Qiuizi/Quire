@@ -19,18 +19,29 @@ import {
   xlsxCommitEdit,
   xlsxCopySelected,
   xlsxDiscardChanges,
+  xlsxInsertFormulaReference,
+  xlsxMoveFormulaRef,
   xlsxMoveSelection,
   xlsxPasteToSelected,
   xlsxRedo,
   xlsxSelectCell,
+  xlsxSetFormulaCaret,
   xlsxUndo,
   xlsxUpdateDraft,
 } from "./xlsxEditModel";
+import { FORMULA_REF_COLORS, colLetters, normalizeRange, parseFormulaRefs, type ArrowKey } from "./xlsxFormulaRefs";
 
 interface Rect { x: number; y: number; w: number; h: number }
-interface Geom { active: Rect | null; headW: number; headH: number; changed: Array<{ key: string; rect: Rect; cell: XlsxCellM2; address: string }> }
+interface Geom {
+  active: Rect | null;
+  headW: number;
+  headH: number;
+  changed: Array<{ key: string; rect: Rect; cell: XlsxCellM2; address: string; dirty: boolean }>;
+  refs: Array<{ key: string; rect: Rect; colorIndex: number }>;
+  dragRect: Rect | null;
+}
 
-const EMPTY_GEOM: Geom = { active: null, headW: 50, headH: 22, changed: [] };
+const EMPTY_GEOM: Geom = { active: null, headW: 50, headH: 22, changed: [], refs: [], dragRect: null };
 
 function cellDisplay(cell: XlsxCellM2): string {
   if (cell.formula) return cell.display || `=${cell.formula}`;
@@ -53,6 +64,8 @@ export default function XlsxCellSelection({
   const [geom, setGeom] = useState<Geom>(EMPTY_GEOM);
   const stateRef = useRef(m);
   stateRef.current = m;
+  const dragPreviewRef = useRef<{ r1: number; c1: number; r2: number; c2: number } | null>(null);
+  const dragRef = useRef<{ start: { row: number; col: number }; current: { row: number; col: number } } | null>(null);
   const active = m.editing && !!m.session;
 
   /* Geometry follows scroll/zoom/resize; capped changed-cell overlays keep the frame cheap. */
@@ -80,8 +93,9 @@ export default function XlsxCellSelection({
       const activeRect = rectOf(cur.activeCell);
       const changed: Geom["changed"] = [];
       let n = 0;
-      for (const [key, cell] of Object.entries(cur.changedCells)) {
-        if (n >= 160) break;
+      const shown: Record<string, XlsxCellM2> = { ...cur.overrideCells, ...cur.changedCells };
+      for (const [key, cell] of Object.entries(shown)) {
+        if (n >= 400) break;
         const i = key.indexOf(":");
         if (Number(key.slice(0, i)) !== cur.activeSheet) continue;
         const address = key.slice(i + 1);
@@ -89,10 +103,35 @@ export default function XlsxCellSelection({
         const rect = rectOf(address);
         if (!rect) continue;
         if (rect.x + rect.w <= headW || rect.y + rect.h <= headH || rect.x > cRect.width || rect.y > cRect.height) continue;
-        changed.push({ key, rect, cell, address });
+        changed.push({ key, rect, cell, address, dirty: Boolean(cur.changedCells[key]) });
         n += 1;
       }
-      const next: Geom = { active: activeRect, headW, headH, changed };
+      const refs: Geom["refs"] = [];
+      if (cur.editingCell && cur.draft.startsWith("=")) {
+        const spans = parseFormulaRefs(cur.draft.slice(1));
+        spans.forEach((span, idx) => {
+          const a = rectOf(`${colLetters(span.range.c1)}${span.range.r1}`);
+          const b = rectOf(`${colLetters(span.range.c2)}${span.range.r2}`);
+          if (!a || !b) return;
+          const x = Math.min(a.x, b.x);
+          const y = Math.min(a.y, b.y);
+          const w = Math.max(a.x + a.w, b.x + b.w) - x;
+          const h = Math.max(a.y + a.h, b.y + b.h) - y;
+          refs.push({ key: `${span.start}-${span.end}`, rect: { x, y, w, h }, colorIndex: idx % FORMULA_REF_COLORS.length });
+        });
+      }
+      let dragRect: Rect | null = null;
+      const dp = dragPreviewRef.current;
+      if (dp) {
+        const a = rectOf(`${colLetters(dp.c1)}${dp.r1}`);
+        const b = rectOf(`${colLetters(dp.c2)}${dp.r2}`);
+        if (a && b) {
+          const x = Math.min(a.x, b.x);
+          const y = Math.min(a.y, b.y);
+          dragRect = { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+        }
+      }
+      const next: Geom = { active: activeRect, headW, headH, changed, refs, dragRect };
       const sig = JSON.stringify(next);
       if (sig !== last) { last = sig; setGeom(next); }
       raf = requestAnimationFrame(measure);
@@ -110,6 +149,7 @@ export default function XlsxCellSelection({
     try { el.setSelectionRange(len, len); } catch { /* ignore */ }
   }, [active, m.editingCell, m.editFocus, m.activeCell]);
 
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   /* Pointer + keyboard capture inside this document pane only (no interference with toolbars/modals). */
   useEffect(() => {
     if (!active || !viewer) return;
@@ -120,12 +160,66 @@ export default function XlsxCellSelection({
       return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
     };
     const modalOpen = (): boolean => !!document.querySelector(".m2-modal-backdrop, .wb-dialog, .wb-modal-backdrop");
+    const startRefDrag = (e: PointerEvent, hit: { row: number; col: number }) => {
+      dragCleanupRef.current?.();
+      dragRef.current = { start: { row: hit.row, col: hit.col }, current: { row: hit.row, col: hit.col } };
+      dragPreviewRef.current = { r1: hit.row, c1: hit.col, r2: hit.row, c2: hit.col };
+      const onMove = (ev: PointerEvent) => {
+        const curDrag = dragRef.current;
+        if (!curDrag) return;
+        const h = viewer.getCellAt?.(ev.clientX, ev.clientY);
+        if (!h) return;
+        curDrag.current = { row: h.row, col: h.col };
+        const range = normalizeRange(curDrag.start, curDrag.current);
+        dragPreviewRef.current = range;
+      };
+      const finish = (commit: boolean) => {
+        dragCleanupRef.current?.();
+        dragCleanupRef.current = null;
+        const curDrag = dragRef.current;
+        dragRef.current = null;
+        dragPreviewRef.current = null;
+        if (commit && curDrag) {
+          const range = normalizeRange(curDrag.start, curDrag.current);
+          xlsxInsertFormulaReference(tabId, range);
+        }
+        requestAnimationFrame(() => {
+          if (stateRef.current.editFocus === "cell") cellInputRef.current?.focus({ preventScroll: true });
+        });
+      };
+      const onUp = (ev: PointerEvent) => {
+        const curDrag = dragRef.current;
+        if (curDrag) {
+          const h = viewer.getCellAt?.(ev.clientX, ev.clientY);
+          if (h) curDrag.current = { row: h.row, col: h.col };
+        }
+        finish(true);
+      };
+      const onCancel = () => finish(false);
+      window.addEventListener("pointermove", onMove, true);
+      window.addEventListener("pointerup", onUp, true);
+      window.addEventListener("pointercancel", onCancel, true);
+      dragCleanupRef.current = () => {
+        window.removeEventListener("pointermove", onMove, true);
+        window.removeEventListener("pointerup", onUp, true);
+        window.removeEventListener("pointercancel", onCancel, true);
+      };
+    };
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0 || modalOpen() || !inRoot(e.clientX, e.clientY)) return;
       const t = e.target as HTMLElement | null;
-      if (t?.closest(".xlsx-cell-input, .m2-confirm-bar, .m2-modal-backdrop, .xlsx-conflict-banner")) return;
-      e.stopPropagation();
+      if (t?.closest(".xlsx-cell-input, .m2-confirm-bar, .m2-modal-backdrop, .xlsx-conflict-banner, .xlsx-filter-mask, .xlsx-filter-btn, .xlsx-filter-popover")) return;
       const cur = stateRef.current;
+      if (cur.editingCell && cur.draft.startsWith("=")) {
+        const hit = viewer.getCellAt?.(e.clientX, e.clientY);
+        if (hit) {
+          e.preventDefault();
+          e.stopPropagation();
+          startRefDrag(e, hit);
+          return;
+        }
+      }
+      e.stopPropagation();
       if (cur.editingCell) void xlsxCommitEdit(tabId);
       const hit = viewer.getCellAt?.(e.clientX, e.clientY);
       if (hit) {
@@ -185,18 +279,37 @@ export default function XlsxCellSelection({
     window.addEventListener("dblclick", onDblClick, true);
     window.addEventListener("keydown", onKey, true);
     return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+      dragRef.current = null;
+      dragPreviewRef.current = null;
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("dblclick", onDblClick, true);
       window.removeEventListener("keydown", onKey, true);
     };
   }, [active, viewer, tabId]);
 
+  /* Keep the caret synced when formula actions (ref insert / arrow move) rewrite the draft. */
+  useEffect(() => {
+    if (!active || !m.editingCell || m.editFocus !== "cell") return;
+    const el = cellInputRef.current;
+    if (!el) return;
+    if (document.activeElement !== el) el.focus({ preventScroll: true });
+    const pos = Math.max(0, Math.min(m.formulaCaret, el.value.length));
+    try {
+      if (el.selectionStart !== pos || el.selectionEnd !== pos) el.setSelectionRange(pos, pos);
+    } catch { /* ignore */ }
+  }, [active, m.editingCell, m.editFocus, m.draft, m.formulaCaret]);
+
   const fileName = useMemo(() => baseFileName(adapter.handle.path), [adapter.handle.path]);
   if (!active) return null;
 
   const a = geom.active;
+  const formulaEditing = m.editingCell && m.draft.startsWith("=");
   const editingStyle: CSSProperties | undefined = a && m.editingCell ? {
-    left: a.x, top: a.y, width: Math.max(a.w, 48), height: Math.max(a.h, 18),
+    left: a.x, top: a.y,
+    width: Math.max(a.w, 48, formulaEditing ? Math.min(620, Math.max(140, m.draft.length * 8 + 30)) : 48),
+    height: Math.max(a.h, 18),
   } : undefined;
   const align = m.cell?.style?.horizontalAlign ?? "left";
   const readOnlyBanner = m.readOnly ? (m.readOnlyReason || "此工作簿已设为只读锁定") : null;
@@ -213,6 +326,13 @@ export default function XlsxCellSelection({
       })();
       rootRef.current?.focus({ preventScroll: true });
       return;
+    }
+    const arrowKeys: ArrowKey[] = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+    if ((arrowKeys as string[]).includes(e.key) && m.draft.startsWith("=")) {
+      if (xlsxMoveFormulaRef(tabId, e.key as ArrowKey)) {
+        e.preventDefault();
+        return;
+      }
     }
     if (e.key === "Enter") {
       e.preventDefault();
@@ -245,23 +365,48 @@ export default function XlsxCellSelection({
           <div className={`xlsx-cell-box${m.editingCell ? " is-editing" : ""}`} style={{ left: a.x, top: a.y, width: a.w, height: a.h }} />
         </>
       ) : null}
-      {geom.changed.map(({ key, rect, cell }) => (
+      {geom.changed.map(({ key, rect, cell, dirty }) => {
+        const isError = cell.valueType === "error";
+        const isUnsupported = Boolean(cell.unsupported) || cell.recalcState === "unsupported";
+        return (
+          <div
+            key={key}
+            className="xlsx-cell-changed"
+            title={isError ? `公式错误：${cell.display || String(cell.value ?? "错误")}` : isUnsupported ? `不支持的函数：${cell.display || cell.formula || ""}` : undefined}
+            style={{
+              left: rect.x, top: rect.y, width: rect.w, height: rect.h,
+              textAlign: (cell.style?.horizontalAlign as CSSProperties["textAlign"]) ?? "left",
+              background: cell.style?.fillColor ?? "#ffffff",
+              color: isError ? "#dc2626" : cell.style?.fontColor ?? "#111827",
+              fontWeight: cell.style?.bold || isError ? 600 : 400,
+              fontStyle: cell.style?.italic ? "italic" : "normal",
+            }}
+          >
+            <span>{cellDisplay(cell)}</span>
+            {dirty ? <i className="xlsx-cell-triangle" aria-hidden="true" /> : null}
+            {isError ? <span className="xlsx-cell-badge is-error" title="公式错误">!</span> : null}
+            {!isError && isUnsupported ? <span className="xlsx-cell-badge is-unsupported" title="不支持的函数">?</span> : null}
+          </div>
+        );
+      })}
+      {geom.refs.map(({ key, rect, colorIndex }) => {
+        const color = FORMULA_REF_COLORS[colorIndex] ?? FORMULA_REF_COLORS[0];
+        return (
+          <div
+            key={`ref-${key}`}
+            className="xlsx-ref-outline"
+            aria-hidden="true"
+            style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, borderColor: color, background: `${color}14` }}
+          />
+        );
+      })}
+      {geom.dragRect ? (
         <div
-          key={key}
-          className="xlsx-cell-changed"
-          style={{
-            left: rect.x, top: rect.y, width: rect.w, height: rect.h,
-            textAlign: (cell.style?.horizontalAlign as CSSProperties["textAlign"]) ?? "left",
-            background: cell.style?.fillColor ?? "#ffffff",
-            color: cell.style?.fontColor ?? "#111827",
-            fontWeight: cell.style?.bold ? 600 : 400,
-            fontStyle: cell.style?.italic ? "italic" : "normal",
-          }}
-        >
-          <span>{cellDisplay(cell)}</span>
-          <i className="xlsx-cell-triangle" aria-hidden="true" />
-        </div>
-      ))}
+          className="xlsx-ref-outline is-dragging"
+          aria-hidden="true"
+          style={{ left: geom.dragRect.x, top: geom.dragRect.y, width: geom.dragRect.w, height: geom.dragRect.h, borderColor: "#2563EB", background: "rgba(37,99,235,0.12)" }}
+        />
+      ) : null}
       {a && m.editingCell ? (
         <input
           ref={cellInputRef}
@@ -275,7 +420,13 @@ export default function XlsxCellSelection({
           value={m.draft}
           spellCheck={false}
           aria-label={`编辑单元格 ${m.activeCell}`}
-          onChange={(e) => xlsxUpdateDraft(tabId, e.target.value)}
+          onChange={(e) => xlsxUpdateDraft(tabId, e.target.value, e.target.selectionStart ?? e.target.value.length)}
+          onSelect={(e) => xlsxSetFormulaCaret(tabId, e.currentTarget.selectionStart ?? 0)}
+          onKeyUp={(e) => {
+            if (e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End") {
+              xlsxSetFormulaCaret(tabId, e.currentTarget.selectionStart ?? 0);
+            }
+          }}
           onKeyDown={onCellKey}
           onBlur={() => { /* keep draft until explicit commit/cancel/select */ }}
         />

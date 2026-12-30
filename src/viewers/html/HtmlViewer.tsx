@@ -24,6 +24,14 @@ export function blockedPillText(p: Pick<HtmlPreview, "blockedExternal" | "stripp
   if (p.strippedScripts) parts.push("已移除脚本");
   return parts.join(" · ");
 }
+export function injectBaseHref(html: string, baseUrl: string): string {
+  const tag = `<base href="${baseUrl.replace(/"/g, "&quot;")}">`;
+  if (/<base\b/i.test(html)) return html;
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => `${m}${tag}`);
+  if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => `${m}<head>${tag}</head>`);
+  return `${tag}${html}`;
+}
+
 export function classifyLink(href: string, basePath: string): { kind: "anchor" | "external" | "local"; target: string } {
   const h = href.trim();
   if (h.startsWith("#")) return { kind: "anchor", target: h };
@@ -53,6 +61,21 @@ export default function HtmlViewer() {
   const [pillOpen, setPillOpen] = useState(false);
   const [pendingDraft, setPendingDraft] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [docHtml, setDocHtml] = useState<string | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const frameCleanupRef = useRef<(() => void) | null>(null);
+
+  /* Load the sanitized preview HTML so the sandboxed iframe can stay same-origin (no scripts) and links can be intercepted. */
+  useEffect(() => {
+    let alive = true;
+    if (!preview?.url) { setDocHtml(null); return; }
+    if (!isTauri || preview.url === "about:blank") { setDocHtml(null); return; }
+    void fetch(preview.url)
+      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
+      .then((html) => { if (alive) setDocHtml(injectBaseHref(html, preview.url)); })
+      .catch(() => { if (alive) setDocHtml(null); });
+    return () => { alive = false; };
+  }, [preview?.url]);
 
 
   const prepare = async () => {
@@ -129,12 +152,32 @@ export default function HtmlViewer() {
       else if (d.cmd === "save-as") void save(true);
       else if (d.cmd === "open-browser") void openInBrowser();
     };
-    const onLink = async (e: MouseEvent) => {
+    const onOpen = async () => { await prepare(); };
+    window.addEventListener("quire:html-command", onCmd);
+    window.addEventListener("quire:html-refresh", onOpen as EventListener);
+    return () => { window.removeEventListener("quire:html-command", onCmd); window.removeEventListener("quire:html-refresh", onOpen as EventListener); };
+  }, [stateKey, file, text, path, docId, rev]);
+
+  /* Attach click interception inside the same-origin srcDoc iframe (scripts remain disabled by sandbox). */
+  const bindFrameLinks = () => {
+    frameCleanupRef.current?.();
+    frameCleanupRef.current = null;
+    let doc: Document | null = null;
+    try { doc = iframeRef.current?.contentDocument ?? null; } catch { doc = null; }
+    if (!doc) return;
+    const onClick = async (e: MouseEvent) => {
       const a = (e.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || !a.closest(".html-frame")) return;
-      e.preventDefault(); e.stopPropagation();
+      if (!a) return;
+      e.preventDefault();
+      e.stopPropagation();
       const info = classifyLink(a.getAttribute("href") ?? "", path);
-      if (info.kind === "anchor") { const inner = a.ownerDocument.querySelector(info.target); inner?.scrollIntoView(); return; }
+      if (info.kind === "anchor") {
+        let id = info.target.slice(1);
+        try { id = decodeURIComponent(id); } catch { /* keep raw id */ }
+        const target = (id ? doc?.getElementById(id) : null) ?? doc?.querySelector(`a[name="${id.replace(/"/g, "\\\"")}"]`) ?? null;
+        try { target?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { /* ignore */ }
+        return;
+      }
       if (info.kind === "external") {
         if (!window.confirm(`将在系统浏览器中打开 ${info.target}？`)) return;
         await systemApi.openExternal(info.target).catch(() => toast("无法打开系统浏览器"));
@@ -143,12 +186,14 @@ export default function HtmlViewer() {
         window.dispatchEvent(new CustomEvent("quire:open-local-link", { detail: { path: info.target } }));
       }
     };
-    const onOpen = async () => { await prepare(); };
-    window.addEventListener("quire:html-command", onCmd);
-    document.addEventListener("click", onLink, true);
-    window.addEventListener("quire:html-refresh", onOpen as EventListener);
-    return () => { window.removeEventListener("quire:html-command", onCmd); document.removeEventListener("click", onLink, true); window.removeEventListener("quire:html-refresh", onOpen as EventListener); };
-  }, [stateKey, file, text, path, docId, rev]);
+    const onSubmit = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+    doc.addEventListener("click", onClick, true);
+    doc.addEventListener("submit", onSubmit, true);
+    frameCleanupRef.current = () => {
+      try { doc?.removeEventListener("click", onClick, true); doc?.removeEventListener("submit", onSubmit, true); } catch { /* ignore */ }
+    };
+  };
+  useEffect(() => () => { frameCleanupRef.current?.(); }, []);
 
   const openInBrowser = async () => {
     if (!preview) return;
@@ -163,7 +208,7 @@ export default function HtmlViewer() {
     <div className="html-viewer" data-view={view} data-editing={editing ? "true" : "false"} style={{ height: "100%", width: "100%", position: "relative", display: "flex", flexDirection: editing ? "row" : "column" }}>
       {pendingDraft ? <div className="m3-code-draft-banner">发现未保存草稿 · 恢复 / 丢弃<button onClick={() => { setView("source"); setPendingDraft(false); }}>恢复</button></div> : null}
       <div className="html-preview-wrap" style={{ flex: 1, minHeight: 0, position: "relative", display: view === "preview" || editing ? "block" : "none" }}>
-        {preview ? <iframe className="html-frame" title={preview.title ?? "HTML 安全预览"} src={preview.url} sandbox="" referrerPolicy="no-referrer" style={{ width: "100%", height: "100%", border: 0, background: "#fff" }} /> : <div className="html-empty">尚无安全预览，保存源码后将刷新。</div>}
+        {preview ? <iframe ref={iframeRef} className="html-frame" title={preview.title ?? "HTML 安全预览"} srcDoc={docHtml ?? undefined} src={docHtml ? undefined : preview.url} sandbox="allow-same-origin" referrerPolicy="no-referrer" onLoad={bindFrameLinks} style={{ width: "100%", height: "100%", border: 0, background: "#fff" }} /> : <div className="html-empty">尚无安全预览，保存源码后将刷新。</div>}
         {pill ? (
           <button type="button" className="html-pill" aria-expanded={pillOpen} onClick={() => setPillOpen((v) => !v)} style={{ position: "absolute", right: 16, bottom: 16 }}>{pill}</button>
         ) : null}

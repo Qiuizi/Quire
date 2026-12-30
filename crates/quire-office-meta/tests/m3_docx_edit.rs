@@ -1163,6 +1163,10 @@ fn v040_b6_hyperlink_patch_roundtrip_and_safety() {
     assert!(rels.contains("https://example.com/a?b=1"));
     assert!(rels.contains("https://new.example"));
     assert!(rels.contains("TargetMode=\"External\""));
+    let mut doc_saved = String::new();
+    a.by_name("word/document.xml").unwrap().read_to_string(&mut doc_saved).unwrap();
+    assert!(doc_saved.contains("<w:color w:val=\"0563C1\"/>"), "saved docx link run should carry blue color: {doc_saved}");
+    assert!(doc_saved.contains("<w:u w:val=\"single\"/>"), "saved docx link run should carry underline: {doc_saved}");
 
     // 移除链接：外壳消失、文字与格式保留、不再被引用的关系被删除。
     let res = store
@@ -1193,6 +1197,11 @@ fn v040_b6_hyperlink_patch_roundtrip_and_safety() {
     let mut doc2 = String::new();
     a.by_name("word/document.xml").unwrap().read_to_string(&mut doc2).unwrap();
     assert!(!doc2.contains("NewLink</w:t></w:r></w:hyperlink>"));
+    let nl_pos = doc2.find("NewLink").expect("unlinked text remains");
+    let run_start = doc2[..nl_pos].rfind("<w:r>").unwrap();
+    let unlinked_run = &doc2[run_start..nl_pos];
+    assert!(!unlinked_run.contains("0563C1"), "removing a hyperlink should strip link color from its run: {unlinked_run}");
+    assert!(!unlinked_run.contains("<w:u "), "removing a hyperlink should strip underline from its run: {unlinked_run}");
     // 重新打开后链接状态保留。
     let reopened = DocxEditStore::default();
     let info2 = reopened.open(key, &target2, &saved2, false, &limits).unwrap();

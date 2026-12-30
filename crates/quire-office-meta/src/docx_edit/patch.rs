@@ -1268,12 +1268,121 @@ fn remove_rel_by_id(rels: &mut Option<Vec<u8>>, id: &str) {
     }
 }
 
+fn remove_xml_tags(s: &str, tag: &str) -> String {
+    let prefix = format!("<{tag}");
+    let close = format!("</{tag}>");
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(pos) = rest.find(&prefix) {
+        let after = &rest[pos + prefix.len()..];
+        let next = after.chars().next().unwrap_or(' ');
+        if !(next == ' ' || next == '/' || next == '>') {
+            out.push_str(&rest[..pos + prefix.len()]);
+            rest = after;
+            continue;
+        }
+        out.push_str(&rest[..pos]);
+        let Some(gt_rel) = after.find('>') else { return out; };
+        let gt = pos + prefix.len() + gt_rel;
+        if rest[..=gt].ends_with("/>") {
+            rest = &rest[gt + 1..];
+        } else if let Some(cpos) = rest[gt + 1..].find(&close) {
+            rest = &rest[gt + 1 + cpos + close.len()..];
+        } else {
+            rest = &rest[gt + 1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// 为超链接内的每个 run 显式写入蓝色 + 下划线，阅读视图（只读预览渲染器）无需依赖 styles.xml 的 Hyperlink 样式。
+fn style_run_xml(run: &str) -> String {
+    let Some(open_end) = run.find('>') else { return run.to_string(); };
+    if run[..open_end].ends_with('/') { return run.to_string(); }
+    let Some(close_at) = run.rfind("</w:r>") else { return run.to_string(); };
+    let open = &run[..=open_end];
+    let body = &run[open_end + 1..close_at];
+    let tail = &run[close_at..];
+    let link_props = "<w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/>";
+    let styled_body = if let Some(s) = body.find("<w:rPr>") {
+        if let Some(e) = body[s + 7..].find("</w:rPr>") {
+            let inner = remove_xml_tags(&remove_xml_tags(&body[s + 7..s + 7 + e], "w:color"), "w:u");
+            format!("{}<w:rPr>{}{}</w:rPr>{}", &body[..s], inner, link_props, &body[s + 7 + e + 8..])
+        } else {
+            format!("{}{}{}", &body[..s], format!("<w:rPr>{}</w:rPr>", link_props), &body[s..])
+        }
+    } else if let Some(pos) = body.find("<w:rPr/>") {
+        format!("{}<w:rPr>{}</w:rPr>{}", &body[..pos], link_props, &body[pos + 8..])
+    } else {
+        format!("<w:rPr>{}</w:rPr>{}", link_props, body)
+    };
+    format!("{}{}{}", open, styled_body, tail)
+}
+
+fn style_hyperlink_runs(inner: &str) -> String {
+    let mut out = String::with_capacity(inner.len() + 64);
+    let mut rest = inner;
+    while let Some(pos) = rest.find("<w:r") {
+        let after = &rest[pos + 4..];
+        let next = after.chars().next().unwrap_or(' ');
+        if !(next == ' ' || next == '>' || next == '/') {
+            out.push_str(&rest[..pos + 4]);
+            rest = after;
+            continue;
+        }
+        let Some(close_rel) = rest[pos..].find("</w:r>") else { break; };
+        let end = pos + close_rel + 6;
+        out.push_str(&rest[..pos]);
+        out.push_str(&style_run_xml(&rest[pos..end]));
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn style_paragraph_hyperlinks(para: &[u8]) -> Vec<u8> {
+    let s = String::from_utf8_lossy(para).into_owned();
+    let mut out = String::with_capacity(s.len() + 128);
+    let mut rest = s.as_str();
+    while let Some(pos) = rest.find("<w:hyperlink") {
+        let after = &rest[pos + "<w:hyperlink".len()..];
+        let next = after.chars().next().unwrap_or(' ');
+        if !(next == ' ' || next == '>' || next == '/') {
+            out.push_str(&rest[..pos + "<w:hyperlink".len()]);
+            rest = after;
+            continue;
+        }
+        let Some(open_rel) = after.find('>') else { break; };
+        let open_end = pos + "<w:hyperlink".len() + open_rel;
+        if rest[..=open_end].ends_with("/>") {
+            out.push_str(&rest[..=open_end]);
+            rest = &rest[open_end + 1..];
+            continue;
+        }
+        let Some(close_rel) = rest[open_end + 1..].find("</w:hyperlink>") else { break; };
+        let close_at = open_end + 1 + close_rel;
+        out.push_str(&rest[..=open_end]);
+        out.push_str(&style_hyperlink_runs(&rest[open_end + 1..close_at]));
+        out.push_str("</w:hyperlink>");
+        rest = &rest[close_at + "</w:hyperlink>".len()..];
+    }
+    out.push_str(rest);
+    out.into_bytes()
+}
+
 fn strip_hyperlink_style(inner: &[u8]) -> Vec<u8> {
     let s = String::from_utf8_lossy(inner).into_owned();
     let mut out = s
         .replace("<w:rStyle w:val=\"Hyperlink\"/>", "")
         .replace("<w:rStyle w:val=\"Hyperlink\" />", "")
         .replace("<w:rStyle w:val='Hyperlink'/>", "");
+    out = out
+        .replace("<w:color w:val=\"0563C1\"/>", "")
+        .replace("<w:color w:val=\"0563C1\" />", "")
+        .replace("<w:u w:val=\"single\"/>", "")
+        .replace("<w:u w:val=\"single\" />", "");
+    out = out.replace("<w:rPr></w:rPr>", "<w:rPr/>");
     // 若 rPr 因此变空，保持空 rPr 也合法，无需处理。
     out.shrink_to_fit();
     out.into_bytes()
@@ -1382,7 +1491,8 @@ fn apply_hyperlink_patch(
                     let run = build_run(b"<w:r>", &rpr, new_text);
                     edits.push((h.open_end, h.close_start, run));
                 }
-                apply_edits(para, edits)
+                let styled = apply_edits(para, edits);
+                style_paragraph_hyperlinks(&styled)
             } else {
                 if detail
                     .hyperlinks
@@ -1455,7 +1565,8 @@ fn apply_hyperlink_patch(
                 replacement.extend_from_slice(&mid_bytes);
                 replacement.extend_from_slice(b"</w:hyperlink>");
                 replacement.extend_from_slice(&after_bytes);
-                apply_edits(para, vec![(fs, le, replacement)])
+                let styled = apply_edits(para, vec![(fs, le, replacement)]);
+                style_paragraph_hyperlinks(&styled)
             }
         }
         DocxPatch::RemoveHyperlink {

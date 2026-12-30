@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockedPillText, classifyLink } from "./HtmlViewer";
+import { blockedPillText, classifyLink, injectBaseHref } from "./HtmlViewer";
 import { contractKind, canonicalKind } from "../../lib/kind";
 
 describe("F safe HTML preview helpers", () => {
@@ -15,10 +15,18 @@ describe("F safe HTML preview helpers", () => {
     expect(classifyLink("mailto:a@b.c", "C:\\docs\\a.html").kind).toBe("external");
     expect(classifyLink("sub/b.html", "C:\\docs\\a.html")).toEqual({ kind: "local", target: "C:\\docs\\sub\\b.html" });
   });
-  it("routes .html/.htm to html kind", () => {
+  it("routes .html/.htm to html kind and image extensions to image kind", () => {
     expect(contractKind("html")).toBe("html");
     expect(contractKind("htm")).toBe("html");
     expect(canonicalKind("html")).toBe("html");
+    for (const ext of ["png", "jpg", "jpeg", "webp", "gif", "svg", "bmp"]) expect(canonicalKind(ext)).toBe("image");
+  });
+  it("injects a base href so srcDoc previews keep relative resources working", () => {
+    const html = injectBaseHref("<!doctype html><html><head><meta charset='utf-8'></head><body><img src='a.png'></body></html>", "http://quire-asset.localhost/html/1/1");
+    expect(html).toContain('<head><base href="http://quire-asset.localhost/html/1/1">');
+    expect(injectBaseHref("<p>x</p>", "http://quire-asset.localhost/html/1/1")).toBe('<base href="http://quire-asset.localhost/html/1/1"><p>x</p>');
+    const existing = '<html><head><base href="/x/"></head></html>';
+    expect(injectBaseHref(existing, "http://quire-asset.localhost/html/1/1")).toBe(existing);
   });
 });
 

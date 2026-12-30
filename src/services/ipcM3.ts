@@ -218,6 +218,12 @@ export const ipcM3 = {
   printExportCancel(requestId: string): Promise<{ cancelled: boolean }> {
     return invoke("print_export_cancel", { requestId });
   },
+  printExportThumbnails(exportId: string, maxPages?: number | null): Promise<import("./contractM3").PrintThumbnail[]> {
+    return invoke("print_export_thumbnails", { exportId, maxPages: maxPages ?? null });
+  },
+  printExportPrint(exportId: string): Promise<void> {
+    return invoke("print_export_print", { exportId });
+  },
 };
 
 /** Subscribe to PDF export progress. Returns an unlisten function. */

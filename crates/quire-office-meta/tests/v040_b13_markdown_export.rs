@@ -129,6 +129,53 @@ fn golden_epub() {
 }
 
 #[test]
+fn b13_epub_svg_image_and_docx_vml_alternatecontent_images() {
+    // EPUB: SVG <image xlink:href> and an image inside a table cell must both export as image tokens.
+    let opf = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:t</dc:identifier><dc:title>书</dc:title></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="ch1" href="Text/ch1.xhtml" media-type="application/xhtml+xml"/><item id="vec" href="Images/vec.svg" media-type="image/svg+xml"/></manifest><spine><itemref idref="ch1"/></spine></package>"#;
+    let nav = r#"<html xmlns="http://www.w3.org/1999/xhtml"><body><nav><ol><li><a href="Text/ch1.xhtml">章</a></li></ol></nav></body></html>"#;
+    let ch = r#"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:xlink="http://www.w3.org/1999/xlink"><body><h1>图章</h1><p><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image xlink:href="../Images/vec.svg" width="10" height="10"/></svg></p><table><tr><td>单元格图</td><td><img src="../Images/vec.svg" alt="小图"/></td></tr></table></body></html>"#;
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>"#;
+    let epub = zip_bytes(&[
+        ("mimetype", b"application/epub+zip"),
+        ("META-INF/container.xml", br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#),
+        ("OEBPS/content.opf", opf.as_bytes()),
+        ("OEBPS/nav.xhtml", nav.as_bytes()),
+        ("OEBPS/Text/ch1.xhtml", ch.as_bytes()),
+        ("OEBPS/Images/vec.svg", svg),
+    ]);
+    let conv = convert_epub(&epub, &OfficeLimits::default()).unwrap();
+    assert!(conv.markdown.contains("图章"), "md={}", conv.markdown);
+    assert_eq!(conv.images.len(), 2, "md={}", conv.markdown);
+    assert!(conv.images.iter().all(|i| i.name.ends_with(".svg")), "images={:?}", conv.images.iter().map(|i| &i.name).collect::<Vec<_>>());
+    assert!(!conv.images.is_empty());
+    assert!(conv.markdown.matches("quire-image-export:").count() >= 2, "md={}", conv.markdown);
+
+    // DOCX: VML pict imagedata, AlternateContent Choice drawing + Fallback pict (dedup to one), and table image.
+    let ct = r#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/></Types>"#;
+    let rels = r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
+    let doc_rels = r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/></Relationships>"#;
+    let doc = r##"<?xml version="1.0"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+<w:body>
+<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><a:blip r:embed="rIdImg"/></w:drawing></mc:Choice><mc:Fallback><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:imagedata r:id="rIdImg"/></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>
+<w:p><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:imagedata r:id="rIdImg"/></v:shape></w:pict></w:r></w:p>
+<w:tbl><w:tr><w:tc><w:p><w:r><w:t>表格</w:t></w:r><w:r><w:drawing><a:blip r:embed="rIdImg"/></w:drawing></w:r></w:p></w:tc></w:tr></w:tbl>
+</w:body></w:document>"##;
+    let docx = zip_bytes(&[
+        ("[Content_Types].xml", ct.as_bytes()),
+        ("_rels/.rels", rels.as_bytes()),
+        ("word/document.xml", doc.as_bytes()),
+        ("word/_rels/document.xml.rels", doc_rels.as_bytes()),
+        ("word/media/image1.png", PNG),
+    ]);
+    let conv = convert_docx(&docx, &OfficeLimits::default()).unwrap();
+    assert_eq!(conv.images.len(), 3, "md={} images={}", conv.markdown, conv.images.len());
+    assert_eq!(conv.images.iter().filter(|i| i.bytes == PNG).count(), 3);
+    assert!(conv.markdown.matches("quire-image-export:").count() >= 3, "md={}", conv.markdown);
+    assert!(conv.markdown.contains("表格") || conv.markdown.contains("表格"), "table text preserved: {}", conv.markdown);
+}
+
+#[test]
 fn golden_xlsx_csv_pptx() {
     // XLSX：内联字符串 + 数字
     let ct = r#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>"#;
