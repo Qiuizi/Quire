@@ -252,6 +252,7 @@ pub fn run() {
             commands_v40_image::image_info,
             commands_v40_image::image_list_siblings,
             commands_v40_image::image_open_sibling,
+            commands_v40_image::image_sibling_thumb,
             commands_v40_md::document_export_markdown,
             commands_v40_md::document_export_markdown_cancel,
             commands_v40_pdf::print_export_prepare,

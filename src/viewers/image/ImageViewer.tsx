@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCurrentAdapter } from "../AdapterContext";
-import { imageAssetUrl } from "../../services/assetProtocol";
+import { resolveImageSrc } from "../../services/assetProtocol";
 import { ipcV040 } from "../../services/ipcV040";
 import { isTauri } from "../../services/env";
 import { openPath } from "../../stores/workspaceStore";
@@ -27,6 +27,7 @@ export default function ImageViewer() {
   const [original, setOriginal] = useState(false);
   const [stripOpen, setStripOpen] = useState(true);
   const [box, setBox] = useState({ w: 0, h: 0 });
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const dragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
   useEffect(() => {
@@ -45,6 +46,26 @@ export default function ImageViewer() {
     }).then((s) => { if (alive && s) setSiblings(s); }).catch((e) => { if (alive) { const err = toAppError(e); setError({ ...err, message: imageErrorText(err.code) }); } });
     return () => { alive = false; };
   }, [docId, rev]);
+
+  useEffect(() => {
+    if (!isTauri || !siblings || siblings.warnings.length > 0) return;
+    let alive = true;
+    const created: string[] = [];
+    const targets = siblings.items.filter((it) => it.path !== path);
+    void (async () => {
+      for (const it of targets) {
+        if (!alive) break;
+        try {
+          const bytes = await ipcV040.imageSiblingThumb(it.path);
+          if (!alive) break;
+          const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
+          created.push(url);
+          setThumbs((prev) => ({ ...prev, [it.path]: url }));
+        } catch { /* keep filename fallback when a thumbnail cannot be produced */ }
+      }
+    })();
+    return () => { alive = false; created.forEach((u) => URL.revokeObjectURL(u)); };
+  }, [siblings, path, docId, rev]);
 
   useEffect(() => {
     const el = boxRef.current;
@@ -158,7 +179,10 @@ export default function ImageViewer() {
     : info.animated && playing ? (info.rawUrl ?? info.displayUrl)
     : info.animated && !playing ? `/image/${docId}/${rev}/frame/0`
     : info.displayUrl;
-  const src = isTauri && srcRoute ? imageAssetUrl(srcRoute) : "";
+  // Backend image URLs (displayUrl / screenUrl / thumbUrl) are already absolute quire-asset URLs;
+  // only relative routes may be prefixed. This fixes the double-prefix 400 regression.
+  const src = isTauri && srcRoute ? resolveImageSrc(srcRoute) : "";
+  const currentThumb = isTauri && info.thumbUrl ? resolveImageSrc(info.thumbUrl) : "";
   const deg = rotation * 90;
   const w = Math.max(1, (rotated ? info.height : info.width) * zoom);
   const h = Math.max(1, (rotated ? info.width : info.height) * zoom);
@@ -186,9 +210,14 @@ export default function ImageViewer() {
         <button type="button" className="image-strip-toggle" aria-label={stripOpen ? "收起胶片栏" : "展开胶片栏"} title={stripOpen ? "收起胶片栏" : "展开胶片栏"} onClick={() => setStripOpen((v) => !v)}>{stripOpen ? "▾" : "▴"}</button>
         {stripOpen && siblings && siblings.items.length > 0 ? (
           <div className="image-strip" style={{ display: "flex", overflowX: "auto", gap: 6, flex: 1 }}>
-            {siblings.items.map((it, i) => (
-              <button key={it.path} type="button" className={`image-strip-item${i === currentIndex ? " is-current" : ""}`} title={it.name} disabled={siblings.warnings.length > 0} onClick={() => void switchSibling(i)}>{it.name}</button>
-            ))}
+            {siblings.items.map((it, i) => {
+              const thumb = i === currentIndex ? currentThumb : thumbs[it.path];
+              return (
+                <button key={it.path} type="button" className={`image-strip-item${i === currentIndex ? " is-current" : ""}`} title={it.name} aria-label={it.name} disabled={siblings.warnings.length > 0} onClick={() => void switchSibling(i)}>
+                  {thumb ? <img className="image-strip-thumb" src={thumb} alt={it.name} draggable={false} /> : <span className="image-strip-name">{it.name}</span>}
+                </button>
+              );
+            })}
           </div>
         ) : null}
       </div>

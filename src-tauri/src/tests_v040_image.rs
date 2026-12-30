@@ -368,7 +368,7 @@ fn siblings_natural_sort_open_sibling_and_library_cover() {
         .block_on(commands_v40_image::image_open_sibling_impl(
             ctx.clone(),
             m2.clone(),
-            listed_img10,
+            listed_img10.clone(),
             "tab-image".to_string(),
         ))
         .unwrap();
@@ -416,4 +416,21 @@ fn siblings_natural_sort_open_sibling_and_library_cover() {
         .unwrap();
     let image_docs = docs.iter().filter(|d| d.kind == "image").count();
     assert_eq!(image_docs, 2, "当前图与同目录打开的图都应登记为 image");
+
+    // 胶片栏真实缩略图：同目录图片返回 96px PNG，允许列表之外拒绝
+    let thumb = runtime()
+        .block_on(commands_v40_image::image_sibling_thumb_impl(
+            ctx.clone(),
+            listed_img10.clone(),
+        ))
+        .expect("同目录图片应能生成缩略图");
+    assert_eq!(&thumb[..8], b"\x89PNG\r\n\x1a\n");
+    let denied = runtime()
+        .block_on(commands_v40_image::image_sibling_thumb_impl(
+            ctx.clone(),
+            outside.clone(),
+        ))
+        .unwrap_err();
+    assert_eq!(denied.code(), ErrorCode::InvalidArgument);
+    assert_eq!(denied.to_payload().details.unwrap()["reason"], "pathNotAllowed");
 }

@@ -177,9 +177,30 @@ export async function fetchRawBytes(
   if (!res.ok) throw await readErrorBody(res);
   return res.arrayBuffer();
 }
-/** B12 image protocol route (`/image/{docId}/{rev}/...`) through quire-asset. */
+/**
+ * B12 image protocol route (`/image/{docId}/{rev}/...`) through quire-asset.
+ * Backend image routes may already be absolute quire-asset URLs (e.g. displayUrl/thumbUrl);
+ * never prefix those a second time.
+ */
 export function imageAssetUrl(route: string): string {
-  const [path, query] = route.replace(/^\/+/, "").split("?", 2);
+  const trimmed = route.trim();
+  if (!trimmed) return "";
+  const nested = trimmed.match(/^(?:https?:\/\/[^/]+|quire-asset:\/\/[^/]+)\/(https?%3A.*)$/i);
+  if (nested) {
+    try { return decodeURIComponent(nested[1]); } catch { /* fall through */ }
+  }
+  if (/^(?:https?:|quire-asset:|asset:)/i.test(trimmed)) return trimmed;
+  // Defensive: recover a URL that was already prefixed once and percent-encoded as a path segment.
+  if (/^https?%3A/i.test(trimmed)) {
+    try { return decodeURIComponent(trimmed); } catch { /* fall through */ }
+  }
+  const [path, query] = trimmed.replace(/^\/+/, "").split("?", 2);
   const base = quireAssetUrl(path);
   return query ? `${base}?${query}` : base;
+}
+
+/** Resolve an image route/URL returned by the backend without double-prefixing absolute URLs. */
+export function resolveImageSrc(route: string | null | undefined): string {
+  if (!route) return "";
+  return imageAssetUrl(route);
 }

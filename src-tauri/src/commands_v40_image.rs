@@ -354,6 +354,36 @@ pub async fn image_open_sibling_impl(
     Ok(opened)
 }
 
+/// 胶片栏真实缩略图：仅允许最近一次 `image_list_siblings` 返回的同目录图片，返回 96px PNG 字节。
+pub async fn image_sibling_thumb_impl(ctx: AppCtx, path: String) -> Result<Vec<u8>, AppError> {
+    let allowed = {
+        let guard = ctx
+            .image_sibling_allowlist
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        guard.contains(&path)
+    };
+    if !allowed {
+        return Err(AppError::invalid_argument_reason(
+            "只能读取最近一次 image_list_siblings 返回的同目录图片",
+            "pathNotAllowed",
+        ));
+    }
+    tokio::task::spawn_blocking(move || {
+        let p = Path::new(&path);
+        let format = ImageKind::from_path(p)
+            .ok_or_else(|| AppError::unsupported_format("不是支持的图片格式"))?;
+        let meta = std::fs::metadata(p).map_err(|_| AppError::not_found("图片文件不存在"))?;
+        if meta.len() > quire_image::MAX_IMAGE_BYTES {
+            return Err(AppError::file_too_large(meta.len(), quire_image::MAX_IMAGE_BYTES));
+        }
+        let bytes = std::fs::read(p).map_err(|e| AppError::io(format!("无法读取图片：{e}")))?;
+        quire_image::thumb_png(&bytes, Some(format.as_str()), 96)
+    })
+    .await
+    .map_err(|e| AppError::parse_failed(format!("缩略图任务异常：{e}")))?
+}
+
 #[tauri::command]
 pub async fn image_info(
     state: State<'_, AppState>,
@@ -381,4 +411,12 @@ pub async fn image_open_sibling(
     tab_id: String,
 ) -> Result<OpenedDocument, AppError> {
     image_open_sibling_impl(state.ctx(), m2.backend()?, path, tab_id).await
+}
+
+#[tauri::command]
+pub async fn image_sibling_thumb(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Vec<u8>, AppError> {
+    image_sibling_thumb_impl(state.ctx(), path).await
 }

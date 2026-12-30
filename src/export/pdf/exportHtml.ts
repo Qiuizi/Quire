@@ -10,6 +10,10 @@ img{max-width:100%}pre{white-space:pre-wrap}blockquote{margin:0;padding-left:10p
 .pdf-annotation{background:rgba(255,221,120,.35);border-bottom:1pt solid #d6a53a}
 .pdf-annotation-note{font-size:9pt;color:#555;margin:2pt 0 8pt 12pt}
 .sheet-break{break-before:page}
+a{color:#1a5fb4;text-decoration:underline}
+.docx-list-item{margin:0 0 4pt}
+.docx-list-level-1{padding-left:16pt}.docx-list-level-2{padding-left:32pt}.docx-list-level-3{padding-left:48pt}
+.docx-table{margin:6pt 0}.sheet-empty{color:#666}
 `;
 export function renderAnnotationsHtml(annotations: ExportAnnotation[] | undefined): string {
   if (!annotations?.length) return "";

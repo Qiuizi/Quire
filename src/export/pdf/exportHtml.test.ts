@@ -36,6 +36,27 @@ describe("N print preview and export HTML", () => {
     expect(html).toContain("sheet-break");
     expect(html.match(/class="sheet-section sheet-break"/g)).toHaveLength(1);
   });
+  it("renders DOCX tables, lists and hyperlinks and repeats frozen sheet header rows", () => {
+    const base = { headingLevel: null, styleId: null, textHash: "h", editable: true, readOnlyReasons: [], runs: [] };
+    const blocks = [
+      { ...base, paragraphIndex: 0, kind: "paragraph", text: "链接", table: null, hyperlinks: [{ charStart: 0, charEnd: 2, target: { kind: "external", url: "https://example.com" } }] },
+      { ...base, paragraphIndex: 1, kind: "paragraph", text: "第一条", table: null, list: { numId: "1", level: 0, listKind: "numbered" } },
+      { ...base, paragraphIndex: 2, kind: "paragraph", text: "第二条", table: null, list: { numId: "1", level: 0, listKind: "numbered" } },
+      { ...base, paragraphIndex: 3, kind: "tableCell", text: "单元A", table: { tableIndex: 0, row: 0, col: 0 } },
+      { ...base, paragraphIndex: 4, kind: "tableCell", text: "单元B", table: { tableIndex: 0, row: 0, col: 1 } },
+    ] as DocxBlock[];
+    const html = docxBlocksToHtml("T", blocks);
+    expect(html).toContain('<a href="https://example.com">链接</a>');
+    expect(html).toContain("1. 第一条");
+    expect(html).toContain("2. 第二条");
+    expect(html).toContain("<table class=\"docx-table\"><tbody><tr><td>单元A</td><td>单元B</td></tr></tbody></table>");
+    const sheetHtml = sheetsToHtml("T", [{ name: "S", headerRows: 2, rows: [["标题", "值"], ["冻结", "行"], ["a", "1"], ["b", "2"]] }]);
+    const thead = sheetHtml.match(/<thead>(.*?)<\/thead>/)?.[1] ?? "";
+    expect(thead).toContain("<th>标题</th>");
+    expect(thead).toContain("<th>冻结</th>");
+    expect(thead).not.toContain("<th>a</th>");
+    expect(sheetHtml).toContain("<td>a</td>");
+  });
   it("maps export errors and marks PPTX unsupported", () => {
     expect(pdfExportErrorMessage({ code: "INVALID_ARGUMENT", details: { reason: "invalidPageRange" } })).toBe("页码范围无效或超出页数");
     expect(pdfExportErrorMessage({ code: "RENDER_CANCELLED" })).toBe("已取消导出");

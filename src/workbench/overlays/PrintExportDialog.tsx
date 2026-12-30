@@ -7,8 +7,11 @@ import { baseFileName } from "../../services/exportNaming";
 import type { PdfExportOptions, PrintExportPrepareResult } from "../../services/contractM3";
 import { createNativeExportTask as createExportTask, updateNativeExportTask as updateExportTask } from "../../stores/nativePdfTaskStore";
 import { toast } from "../../stores/notificationStore";
-import { markdownExportHtml } from "../../export/pdf/docxExportHtml";
 import { ipcM2 } from "../../services/ipcM2";
+import { loadDocxBlocksForExport, loadXlsxExportSheets } from "../../export/pdf/exportSources";
+import { docxBlocksToHtml } from "../../export/pdf/docxExportHtml";
+import { sheetsToHtml, csvToSheet } from "../../export/pdf/sheetExportHtml";
+import type { OfficeLocation } from "../../lib/officePosition";
 
 export function pdfExportErrorMessage(e: unknown): string {
   const err = e as { code?: string; details?: { reason?: string } };
@@ -45,15 +48,43 @@ export default function PrintExportDialog({ adapter, title, onClose }: { adapter
     includeAnnotations, fitPdfToPaper: fitPdf,
   });
 
+  const currentSheetName = (): string | null => {
+    const loc = (adapter as unknown as { getLastLocation?: () => OfficeLocation | null }).getLastLocation?.();
+    return loc && loc.kind === "xlsx" ? loc.sheet : null;
+  };
+
   const generateHtml = async (): Promise<string | null> => {
     if (!isDocxLike) return null;
     if (kind === "docx") {
-      const { getDocxEdit } = await import("../../stores/docxEditStore");
-      const st = getDocxEdit();
-      if (st.blocks.length) { const { docxBlocksToHtml } = await import("../../export/pdf/docxExportHtml"); return docxBlocksToHtml(title, st.blocks, includeAnnotations); }
+      try {
+        const blocks = await loadDocxBlocksForExport(adapter.handle.docId, adapter.handle.rev, adapter.handle.tabId);
+        if (!blocks.length) throw new Error("DOCX 未返回可渲染内容");
+        return docxBlocksToHtml(title, blocks, includeAnnotations);
+      } catch (e) {
+        throw new Error(`DOCX 渲染失败：${e instanceof Error ? e.message : String(e)}`);
+      }
     }
-    try { const f = await ipcM2.readTextForEdit(adapter.handle.docId, adapter.handle.rev); if (kind === "csv" ) { const { sheetsToHtml, csvToSheet } = await import("../../export/pdf/sheetExportHtml"); return sheetsToHtml(title, [csvToSheet(title, f.text)]); } return markdownExportHtml(title, f.text); }
-    catch { return null; }
+    if (kind === "xlsx") {
+      try {
+        const sheets = await loadXlsxExportSheets(adapter.handle.docId, adapter.handle.rev, {
+          allSheets: rangeKind !== "current",
+          currentSheetName: currentSheetName(),
+        });
+        if (!sheets.length) throw new Error("XLSX 未返回工作表数据");
+        return sheetsToHtml(title, sheets);
+      } catch (e) {
+        throw new Error(`XLSX 渲染失败：${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    if (kind === "csv") {
+      try {
+        const f = await ipcM2.readTextForEdit(adapter.handle.docId, adapter.handle.rev);
+        return sheetsToHtml(title, [csvToSheet(title, f.text)]);
+      } catch (e) {
+        throw new Error(`CSV 读取失败：${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    return null;
   };
 
   const prepare = async () => {
@@ -64,7 +95,7 @@ export default function PrintExportDialog({ adapter, title, onClose }: { adapter
       const p = await ipcM3.printExportPrepare(adapter.handle.docId, adapter.handle.rev, html, rangeKind === "sheets" ? [0] : null);
       setPrepared(p);
       schedulePreview(p.exportId);
-    } catch (e) { setError(pdfExportErrorMessage(e)); }
+    } catch (e) { setError(e instanceof Error && e.message ? e.message : pdfExportErrorMessage(e)); }
   };
   const schedulePreview = (exportId: string) => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
