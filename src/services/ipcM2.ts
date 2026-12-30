@@ -141,6 +141,9 @@ export const ipcM2 = {
   draftDelete(docKey: string): Promise<void> {
     return invoke<void>("draft_delete", { docKey });
   },
+  draftResidueCleanup(): Promise<import("./contractM2").DraftResidueReport> {
+    return invoke<import("./contractM2").DraftResidueReport>("draft_residue_cleanup", {});
+  },
   watchDocument(docId: number, rev: number): Promise<void> {
     return invoke<void>("watch_document", { docId, rev });
   },

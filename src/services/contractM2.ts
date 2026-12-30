@@ -362,3 +362,10 @@ export interface XlsxSaveResultM2 {
   validated: boolean;
   warnings: string[];
 }
+
+export interface DraftResidueReport {
+  migrated: number;
+  removed: number;
+  skipped: number;
+  items: { sourcePath: string; action: "migrated" | "removed" | "skipped" }[];
+}

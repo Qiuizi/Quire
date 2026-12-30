@@ -139,3 +139,5 @@ a.md-link-quire { color: var(--accent-primary); text-decoration: underline; text
   18% { box-shadow: 0 0 0 3px rgba(201, 138, 46, .55), inset 0 0 0 9999px rgba(201, 138, 46, .10); }
   100% { box-shadow: 0 0 0 0 rgba(201, 138, 46, 0), inset 0 0 0 9999px rgba(201, 138, 46, 0); }
 }
+.m3-code-draft-banner { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--border-subtle); font-size: 12px; background: color-mix(in srgb, var(--accent-subtle) 60%, transparent); }
+.m3-code-draft-banner button { height: 24px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--border-subtle); background: var(--surface-segment); color: var(--text-primary); cursor: pointer; font-size: 12px; }

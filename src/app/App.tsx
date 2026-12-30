@@ -27,8 +27,10 @@ import {
 import { setXlsxEditing, saveXlsxAs } from "../viewers/office/xlsxEditModel";
 import type { FileChangedEventM2 } from "../services/contractM2";
 import { ipcM3 } from "../services/ipcM3";
+import { ipcM2 } from "../services/ipcM2";
 import { mountOpenFilesRouter } from "../workbench/desktop/openFilesRouter";
-import { toast } from "../stores/notificationStore";
+import { showDialog, toast } from "../stores/notificationStore";
+import { draftResidueNotice } from "../lib/draftCleanup";
 import DropImportOverlay from "../workbench/overlays/DropImportOverlay";
 import { runPrintForTab } from "../workbench/print/printMenu";
 import { setDocxEditing, getDocxEdit } from "../stores/docxEditStore";
@@ -49,6 +51,18 @@ export default function App() {
     if (libraryStore.get().query) setLibraryQuery("");
     void loadEditSettings();
     if (!isTauri) return;
+    void ipcM2.draftResidueCleanup().then((report) => {
+      const notice = draftResidueNotice(report);
+      if (!notice) return;
+      toast(notice.message, {
+        actionLabel: "查看",
+        onAction: () => showDialog({
+          title: "旧版草稿残留",
+          description: notice.paths.join("\n") || "没有可显示的路径",
+          buttons: [{ label: "知道了", primary: true }],
+        }),
+      });
+    }).catch(() => undefined);
     let unlisten: (() => void) | null = null;
     let disposed = false;
     void import("@tauri-apps/api/event").then(({ listen }) =>
@@ -283,3 +297,4 @@ export default function App() {
 }
 
 export { ACCEPT };
+

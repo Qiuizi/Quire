@@ -6,6 +6,8 @@ import { isTauri } from "../../services/env";
 import { pickSavePath } from "../../services/system";
 import { toast } from "../../stores/notificationStore";
 import type { CodeDetectResult } from "../../services/contractM3";
+import type { DraftM2 } from "../../services/contractM2";
+import { deleteCodeDraft, getCodeDraft, putCodeDraft } from "./codeDraft";
 import { tokenizeCodeLine } from "./syntax";
 import {
   codeToolbarKey,
@@ -27,6 +29,8 @@ export default function CodeViewer() {
   const [draft, setDraft] = useState("");
   const [status, setStatus] = useState("只读预览");
   const [dirty, setDirty] = useState(false);
+  const [docKey, setDocKey] = useState("");
+  const [pendingDraft, setPendingDraft] = useState<DraftM2 | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const stateKey = codeToolbarKey(adapter.handle.path);
 
@@ -43,7 +47,14 @@ export default function CodeViewer() {
         const det = await ipcM3.codeDetect(adapter.handle.docId, adapter.handle.rev);
         if (!alive) return;
         setDetect(det);
-        if (det.largeFile || !det.editable) { setStatus(det.largeFile ? "只读锁定（大文件）" : "只读"); return; }
+        if (det.largeFile || !det.editable) {
+          setStatus(det.largeFile ? "只读锁定（大文件）" : "只读");
+          try {
+            const identity = await ipcM2.documentResolve(adapter.handle.docId, adapter.handle.rev);
+            if (alive) setDocKey(identity.docKey);
+          } catch { /* docKey only needed for draft editing */ }
+          return;
+        }
         const f = await ipcM2.readTextForEdit(adapter.handle.docId, adapter.handle.rev);
         if (!alive) return;
         setText(f.text);
@@ -51,6 +62,9 @@ export default function CodeViewer() {
         setBom(f.bom);
         setEncoding(f.encoding);
         setNewline(f.newline === "crlf" ? "\r\n" : f.newline === "cr" ? "\r" : "\n");
+        setDocKey(f.docKey);
+        const savedDraft = await getCodeDraft(ipcM2, f.docKey);
+        if (alive && savedDraft && savedDraft.content !== f.text) setPendingDraft(savedDraft);
       } catch {
         toast("代码文件读取失败");
       }
@@ -68,7 +82,8 @@ export default function CodeViewer() {
       setEditing(true);
       setStatus("编辑中");
       adapter.setMode("edit");
-      try { if (isTauri) await ipcM2.draftPut(adapter.handle.path, dirty ? draft : text, fingerprint); } catch { /* draft best effort */ }
+      const content = dirty ? draft : text;
+      try { if (isTauri) await putCodeDraft(ipcM2, docKey, content, fingerprint); } catch { /* draft best effort */ }
     } else {
       setEditing(false);
       adapter.setMode("read");
@@ -98,7 +113,7 @@ export default function CodeViewer() {
       }
       setText(savingText);
       setDirty(false);
-      try { await ipcM2.draftDelete(adapter.handle.path); } catch { /* ignore */ }
+      try { await deleteCodeDraft(ipcM2, docKey); } catch { /* ignore */ }
       setStatus("已保存");
       setEditing(false);
       adapter.setMode("read");
@@ -162,6 +177,35 @@ export default function CodeViewer() {
 
   return (
     <div className="m3-code-viewer" data-language={detect?.language ?? "plaintext"} data-large-file={detect?.largeFile ? "true" : "false"}>
+      {pendingDraft ? (
+        <div className="m3-code-draft-banner" role="status">
+          <span>发现未保存草稿 · 恢复 / 丢弃</span>
+          <button
+            type="button"
+            className="m3-btn-primary"
+            onClick={() => {
+              setDraft(pendingDraft.content);
+              const nextDirty = pendingDraft.content !== text;
+              setDirty(nextDirty);
+              setEditing(true);
+              adapter.setMode("edit");
+              setStatus(nextDirty ? "未保存" : "编辑中");
+              setPendingDraft(null);
+            }}
+          >
+            恢复
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void deleteCodeDraft(ipcM2, docKey);
+              setPendingDraft(null);
+            }}
+          >
+            丢弃
+          </button>
+        </div>
+      ) : null}
       {editing ? (
         <textarea
           ref={textareaRef}
@@ -174,6 +218,7 @@ export default function CodeViewer() {
             const nextDirty = v !== text;
             setDirty(nextDirty);
             setStatus(nextDirty ? "未保存" : "编辑中");
+            if (isTauri) void putCodeDraft(ipcM2, docKey, v, fingerprint);
           }}
         />
       ) : (
