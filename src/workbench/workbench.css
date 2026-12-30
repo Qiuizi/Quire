@@ -76,7 +76,14 @@ body.wb-resizing { cursor: col-resize; user-select: none; }
   transition: background 200ms var(--ease-spring);
 }
 .wb-brand:hover { background: var(--glass-well-bg); }
-.wb-brand-name { line-height: 1; }
+.wb-brand-name {
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  line-height: 1;
+  color: var(--text-primary);
+}
+.wb-brand-name svg { display: block; height: 15px; width: auto; color: var(--text-primary); }
 .wb-row1-drag { flex: 1 1 auto; align-self: stretch; min-width: 8px; }
 
 .wb-tabstrip {

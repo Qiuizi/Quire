@@ -1,4 +1,5 @@
 import Logo from "../components/Logo";
+import Wordmark from "../components/Wordmark";
 import FileIcon from "../components/FileIcon";
 import { IconClose, IconSearch } from "../components/icons";
 import { activateTab, closeTab, showLibrary, useWorkspace } from "../stores/workspaceStore";
@@ -16,9 +17,9 @@ export default function TitleTabBar() {
   return (
     <header className="wb-row1" data-tauri-drag-region>
       <div className="wb-row1-left" data-tauri-drag-region>
-        <button type="button" className="wb-brand" title="Quire · 返回书库" onClick={showLibrary}>
+        <button type="button" className="wb-brand" title="Quire · 返回书库" aria-label="Quire · 返回书库" onClick={showLibrary}>
           <Logo size={20} />
-          <span className="wb-brand-name">Quire</span>
+          <span className="wb-brand-name"><Wordmark height={15} /></span>
         </button>
       </div>
 
