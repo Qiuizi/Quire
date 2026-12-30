@@ -225,6 +225,7 @@ export default function Workbench() {
       </div>
 
       <SelectionToolbar tabId={activeId} />
+      {splitTab ? <SelectionToolbar key={splitTab.id} tabId={splitTab.id} /> : null}
       <PdfExportProgressToast adapter={adapter} />
       <UnsavedChangesDialog />
       <CommandPalette onOpenSettings={() => setSettingsOpen(true)} />

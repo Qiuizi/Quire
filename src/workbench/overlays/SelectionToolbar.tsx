@@ -5,6 +5,7 @@ import { setLastHighlightColor, resolveDocKey, restoreDocAnnotation, toBackendIn
 import { setSearch } from "../../stores/viewerStore";
 import { toast } from "../../stores/notificationStore";
 import { isTauri } from "../../services/env";
+import { beginSelectionEcho, commitSelectionEcho, selectionHostTab, useSelectionFocusEpoch } from "../../lib/selectionEcho";
 import AnnotationNoteCard from "./AnnotationNoteCard";
 import SelectionBarPopover from "./SelectionBarPopover";
 import {
@@ -42,6 +43,7 @@ export default function SelectionToolbar({ tabId }: { tabId: string | null }) {
   const [busy, setBusy] = useState(false);
   const [barSize, setBarSize] = useState({ w: 0, h: 36 });
   const lastColor = useLastHighlightColor();
+  const focusEpoch = useSelectionFocusEpoch();
   const barRef = useRef<HTMLDivElement>(null);
   const modeRef = useRef(mode);
   const noteRef = useRef(note);
@@ -84,9 +86,12 @@ export default function SelectionToolbar({ tabId }: { tabId: string | null }) {
       window.setTimeout(() => {
         void (async () => {
           const sel = window.getSelection();
-          if (sel && !sel.isCollapsed && sel.toString().trim() && isSelectionInVisibleCanvas(sel)) {
+          if (!tabId) return;
+          if (sel && !sel.isCollapsed && sel.toString().trim()) {
+            if (selectionHostTab(sel) !== tabId || !isSelectionInVisibleCanvas(sel, tabId)) return;
+            const token = beginSelectionEcho(tabId, sel);
             const info = adapter.getSelection();
-            if (info && info.rects.length > 0) showCreate(info);
+            if (commitSelectionEcho(tabId, token, window.getSelection(), selectionHostTab(window.getSelection()), info) && info) showCreate(info);
             return;
           }
           if (sel && sel.toString().trim()) return;
@@ -117,9 +122,10 @@ export default function SelectionToolbar({ tabId }: { tabId: string | null }) {
           if (modeRef.current?.kind === "create") setMode(null);
           return;
         }
-        if (!isSelectionInVisibleCanvas(sel)) return;
+        if (!tabId || selectionHostTab(sel) !== tabId || !isSelectionInVisibleCanvas(sel, tabId)) return;
+        const token = beginSelectionEcho(tabId, sel);
         const info = adapter.getSelection();
-        if (info && info.rects.length > 0) showCreate(info);
+        if (commitSelectionEcho(tabId, token, window.getSelection(), selectionHostTab(window.getSelection()), info) && info) showCreate(info);
       }, 0);
     };
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -133,8 +139,10 @@ export default function SelectionToolbar({ tabId }: { tabId: string | null }) {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "h") {
         const sel = window.getSelection();
         if (!sel || sel.isCollapsed || !sel.toString().trim()) return;
+        if (!tabId || selectionHostTab(sel) !== tabId) return;
+        const token = beginSelectionEcho(tabId, sel);
         const info = adapter.getSelection();
-        if (!info || info.rects.length === 0) return;
+        if (!info || !commitSelectionEcho(tabId, token, window.getSelection(), selectionHostTab(window.getSelection()), info)) return;
         e.preventDefault();
         showCreate(info);
         window.setTimeout(() => barRef.current?.querySelector<HTMLElement>("button")?.focus(), 0);
@@ -176,14 +184,19 @@ export default function SelectionToolbar({ tabId }: { tabId: string | null }) {
       window.clearTimeout(keyTimer.current);
       window.clearTimeout(flashTimer.current);
     };
-  }, [adapter, showCreate]);
+  }, [adapter, showCreate, tabId]);
 
-  /* Reset when switching tabs. */
+  /* Reset when switching tabs or focus pane (epoch guard). */
   useEffect(() => {
     setMode(null);
     setNote(null);
     setFlash(null);
   }, [tabId]);
+  useEffect(() => {
+    setMode(null);
+    setNote(null);
+    setFlash(null);
+  }, [focusEpoch]);
 
   useLayoutEffect(() => {
     if (!mode || !barRef.current) return;
@@ -195,7 +208,7 @@ export default function SelectionToolbar({ tabId }: { tabId: string | null }) {
 
   if (!adapter || !mode) return null;
 
-  const canvas = getCanvasRect();
+  const canvas = getCanvasRect(tabId);
   const anchor = mode.kind === "create" ? anchorOfSelection(mode.sel) : mode.rect;
   const estW = mode.kind === "create" ? 226 : 226;
   const width = barSize.w || estW;

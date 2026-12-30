@@ -20,8 +20,9 @@ export interface FloatingPosition {
   clampedX: boolean;
 }
 
-export function getCanvasRect(): DOMRect | null {
-  const el = document.querySelector<HTMLElement>(".wb-canvas");
+export function getCanvasRect(tabId?: string | null): DOMRect | null {
+  const host = tabId ? document.querySelector<HTMLElement>(`.canvas-host[data-tab-id="${CSS.escape(tabId)}"]`) : null;
+  const el = host || document.querySelector<HTMLElement>(".wb-canvas");
   return el ? el.getBoundingClientRect() : null;
 }
 
@@ -77,13 +78,15 @@ export function findAnnotationAtPoint(x: number, y: number): string | null {
   return bestId;
 }
 
-export function isSelectionInVisibleCanvas(sel: Selection): boolean {
+export function isSelectionInVisibleCanvas(sel: Selection, tabId?: string | null): boolean {
   const node = sel.anchorNode;
   const el = node && node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node?.parentElement ?? null;
   if (!el) return false;
   if (el.closest(OVERLAY_EXCLUDE_SELECTOR)) return false;
   const host = el.closest<HTMLElement>(".canvas-host");
-  return !!host && !host.hasAttribute("hidden");
+  if (!host || host.hasAttribute("hidden")) return false;
+  if (tabId && host.dataset.tabId !== tabId) return false;
+  return true;
 }
 
 export async function copyText(text: string): Promise<boolean> {

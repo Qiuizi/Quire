@@ -1,6 +1,7 @@
 //! M3-B split workspace store — single focus-driven Row 2, ratio clamp, narrow-window drawers snapshot.
 import { useSyncExternalStore } from "react";
 import type { PaneState, WorkspaceLayout } from "../services/contractM3";
+import { bumpSelectionFocusEpoch } from "../lib/selectionEcho";
 
 export type PaneId = "primary" | "secondary";
 export interface SplitWorkspaceState {
@@ -79,7 +80,11 @@ export function useSplitWorkspace(): SplitWorkspaceState {
   return useSyncExternalStore((fn) => { listeners.add(fn); return () => listeners.delete(fn); }, () => state, () => state);
 }
 export function getSplitWorkspace(): SplitWorkspaceState { return state; }
-export function focusPane(pane: PaneId): void { state = { ...state, focusedPane: pane }; emit(); }
+export function focusPane(pane: PaneId): void {
+  if (state.focusedPane !== pane) bumpSelectionFocusEpoch();
+  state = { ...state, focusedPane: pane };
+  emit();
+}
 export function toggleSplitFocus(): void { focusPane(nextFocusedPane(state.focusedPane)); }
 export function setSplitRatio(ratio: number): void { state = { ...state, ratio: clampRatio(ratio) }; emit(); }
 export function setSplitSyncScroll(on: boolean): void { state = { ...state, syncScroll: on }; emit(); }
