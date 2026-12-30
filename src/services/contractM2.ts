@@ -243,6 +243,7 @@ export interface TextForEditM2 {
   fingerprint: string;
   readOnly: boolean;
   hadReplacementChars: boolean;
+  readOnlyReason?: string | null;
 }
 export interface SaveResultM2 {
   fingerprint: string;
@@ -369,3 +370,4 @@ export interface DraftResidueReport {
   skipped: number;
   items: { sourcePath: string; action: "migrated" | "removed" | "skipped" }[];
 }
+

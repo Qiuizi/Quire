@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCurrentAdapter } from "../AdapterContext";
 import { ipcM2 } from "../../services/ipcM2";
 import { ipcM3 } from "../../services/ipcM3";
@@ -10,7 +10,7 @@ import { savedToast } from "../../lib/savePaneToast";
 import type { CodeDetectResult } from "../../services/contractM3";
 import type { DraftM2 } from "../../services/contractM2";
 import { deleteCodeDraft, getCodeDraft, putCodeDraft } from "./codeDraft";
-import { tokenizeCodeLine } from "./syntax";
+import CodeMirrorEditor from "./CodeMirrorEditor";
 import {
   codeToolbarKey,
   publishCodeToolbarState,
@@ -33,14 +33,15 @@ export default function CodeViewer() {
   const [dirty, setDirty] = useState(false);
   const [docKey, setDocKey] = useState("");
   const [pendingDraft, setPendingDraft] = useState<DraftM2 | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [hadReplacement, setHadReplacement] = useState(false);
+  const [showLineNumbers, setShowLineNumbers] = useState(true);
   const stateKey = codeToolbarKey(adapter.handle.path);
 
   useEffect(() => {
     let alive = true;
     void (async () => {
       if (!isTauri) {
-        setDetect({ language: "plaintext", languageName: "纯文本", sizeBytes: 0, lineCount: 3, largeFile: false, editable: true, readOnlyReason: null });
+        setDetect({ language: "rust", languageName: "Rust", sizeBytes: 0, lineCount: 4, largeFile: false, editable: true, readOnlyReason: null });
         setText("// 浏览器预览\nfn main() {\n    println!(\"Quire\");\n}");
         setStatus("只读预览");
         return;
@@ -49,8 +50,8 @@ export default function CodeViewer() {
         const det = await ipcM3.codeDetect(adapter.handle.docId, adapter.handle.rev);
         if (!alive) return;
         setDetect(det);
-        if (det.largeFile || !det.editable) {
-          setStatus(det.largeFile ? "只读锁定（大文件）" : "只读");
+        if (det.largeFile) {
+          setStatus("只读锁定（大文件）");
           try {
             const identity = await ipcM2.documentResolve(adapter.handle.docId, adapter.handle.rev);
             if (alive) setDocKey(identity.docKey);
@@ -65,8 +66,12 @@ export default function CodeViewer() {
         setEncoding(f.encoding);
         setNewline(f.newline === "crlf" ? "\r\n" : f.newline === "cr" ? "\r" : "\n");
         setDocKey(f.docKey);
+        const replacement = Boolean(f.hadReplacementChars || f.readOnlyReason === "replacementChars" || det.readOnlyReason === "replacementChars");
+        setHadReplacement(replacement);
+        if (replacement) setStatus("文件含无法识别的字符，为避免保存时损坏，已锁定为只读");
+        else if (!det.editable) setStatus("只读");
         const savedDraft = await getCodeDraft(ipcM2, f.docKey);
-        if (alive && savedDraft && savedDraft.content !== f.text) setPendingDraft(savedDraft);
+        if (alive && !replacement && savedDraft && savedDraft.content !== f.text) setPendingDraft(savedDraft);
       } catch {
         toast("代码文件读取失败");
       }
@@ -74,8 +79,8 @@ export default function CodeViewer() {
     return () => { alive = false; };
   }, [adapter]);
 
-  const lines = useMemo(() => text.split(/\r\n|\r|\n/), [text]);
-  const canEdit = Boolean(detect && detect.editable && !detect.largeFile);
+  const canEdit = Boolean(detect && detect.editable && !detect.largeFile && !hadReplacement);
+  const compact = (detect?.sizeBytes ?? 0) > 1024 * 1024;
 
   const toggleEdit = async () => {
     if (!canEdit) return;
@@ -122,8 +127,16 @@ export default function CodeViewer() {
       setEditing(false);
       adapter.setMode("read");
     } catch (e) {
-      setStatus("保存失败");
-      toast((e as { code?: string })?.code === "EDIT_LEASE_CONFLICT" ? "另一栏正在编辑此文档" : "保存失败，草稿已保留");
+      const reason = (e as { details?: { reason?: string } })?.details?.reason;
+      const code = (e as { code?: string })?.code;
+      if (code === "READ_ONLY" && reason === "replacementChars") {
+        setHadReplacement(true);
+        setStatus("文件含无法识别的字符，为避免保存时损坏，已锁定为只读");
+        toast("文件含无法识别的字符，已锁定为只读，请另存为 UTF-8 副本");
+      } else {
+        setStatus("保存失败");
+        toast(code === "EDIT_LEASE_CONFLICT" ? "另一栏正在编辑此文档" : "保存失败，草稿已保留");
+      }
     }
   };
 
@@ -144,7 +157,7 @@ export default function CodeViewer() {
     languageName: detect?.languageName ?? "代码",
     canEdit,
     editing,
-    status: canEdit ? status : (detect?.largeFile ? "只读锁定（大文件）" : status),
+    status: canEdit ? status : hadReplacement ? "只读锁定（替换字符）" : (detect?.largeFile ? "只读锁定（大文件）" : status),
     largeFile: Boolean(detect?.largeFile),
     dirty,
   };
@@ -161,7 +174,7 @@ export default function CodeViewer() {
     window.addEventListener("quire:code-state-request", onRequest);
     return () => window.removeEventListener("quire:code-state-request", onRequest);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stateKey, detect, canEdit, editing, status, dirty]);
+  }, [stateKey, detect, canEdit, editing, status, dirty, hadReplacement]);
 
   /* M3-Wire: Row 2 CodeEditToolbar drives this viewer through window commands; commands are path-targeted. */
   useEffect(() => {
@@ -181,8 +194,38 @@ export default function CodeViewer() {
     requestCodeToolbarState(stateKey);
   }, [stateKey]);
 
+  const saveUtf8Copy = async () => {
+    if (!isTauri) { toast("浏览器预览模式不会写入文件"); return; }
+    const base = (adapter.handle.path.split(/[\\/]/).pop() ?? "code.txt").replace(/\.[^.]+$/, "");
+    const target = await pickSavePath(`${base}-utf8-副本.txt`, [{ name: "UTF-8 副本", extensions: ["txt"] }]);
+    if (!target) return;
+    try {
+      await ipcM2.saveTextDocumentAs(adapter.handle.docId, adapter.handle.rev, target, text, {
+        encoding: "UTF-8", newline: newline === "\r\n" ? "crlf" : "lf", overwriteExisting: false,
+      });
+      toast("已另存为 UTF-8 副本（副本中无法识别的字节会变成替换字符 U+FFFD），原文件保持不变");
+    } catch (e) {
+      toast((e as { code?: string })?.code === "TARGET_EXISTS" ? "目标文件已存在，请换一个文件名" : "另存为 UTF-8 副本失败");
+    }
+  };
+
+  const onEditorChange = (v: string) => {
+    setDraft(v);
+    const nextDirty = v !== text;
+    setDirty(nextDirty);
+    setStatus(nextDirty ? "未保存" : "编辑中");
+    if (isTauri) void putCodeDraft(ipcM2, docKey, v, fingerprint);
+  };
+
   return (
     <div className="m3-code-viewer" data-language={detect?.language ?? "plaintext"} data-large-file={detect?.largeFile ? "true" : "false"}>
+      {hadReplacement ? (
+        <div className="m3-code-replace-banner" role="status">
+          <span>文件含无法识别的字符，为避免保存时损坏，已锁定为只读</span>
+          <button type="button" onClick={() => void saveUtf8Copy()}>另存为 UTF-8 副本</button>
+          <span>副本中无法识别的字节会变成替换字符 U+FFFD，原文件保持不变。</span>
+        </div>
+      ) : null}
       {pendingDraft ? (
         <div className="m3-code-draft-banner" role="status">
           <span>发现未保存草稿 · 恢复 / 丢弃</span>
@@ -201,42 +244,33 @@ export default function CodeViewer() {
           >
             恢复
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              void deleteCodeDraft(ipcM2, docKey);
-              setPendingDraft(null);
-            }}
-          >
+          <button type="button" onClick={() => { void deleteCodeDraft(ipcM2, docKey); setPendingDraft(null); }}>
             丢弃
           </button>
         </div>
       ) : null}
-      {editing ? (
-        <textarea
-          ref={textareaRef}
-          className="m3-code-textarea"
-          spellCheck={false}
-          value={draft}
-          onChange={(e) => {
-            const v = e.target.value;
-            setDraft(v);
-            const nextDirty = v !== text;
-            setDirty(nextDirty);
-            setStatus(nextDirty ? "未保存" : "编辑中");
-            if (isTauri) void putCodeDraft(ipcM2, docKey, v, fingerprint);
-          }}
-        />
-      ) : (
-        <pre className="m3-code-pre"><code>{lines.map((line, i) => (
-          <span key={i} className="m3-code-line">
-            <span className="m3-code-ln" aria-hidden="true">{i + 1}</span>
-            <span className="m3-code-src">{tokenizeCodeLine(line).map((t, j) => <span key={j} className={`tok-${t.cls}`}>{t.text}</span>)}</span>
-          </span>
-        ))}</code></pre>
-      )}
+      <div className="m3-code-bar">
+        <span className="m3-code-lang">{hadReplacement ? "只读锁定" : editing ? "编辑" : "阅读"}</span>
+        <button
+          type="button"
+          className="m3-code-aa"
+          title={showLineNumbers ? "隐藏行号" : "显示行号"}
+          aria-pressed={showLineNumbers}
+          onClick={() => setShowLineNumbers((v) => !v)}
+        >
+          Aa
+        </button>
+      </div>
+      <CodeMirrorEditor
+        value={editing ? draft : text}
+        language={detect?.language}
+        readOnly={!editing || !canEdit}
+        showLineNumbers={showLineNumbers}
+        compact={compact}
+        onChange={editing ? onEditorChange : undefined}
+        onSave={(saveAs) => { if (editing) void save(saveAs); }}
+      />
       {bom ? <span hidden data-bom="true" /> : null}
     </div>
   );
 }
-

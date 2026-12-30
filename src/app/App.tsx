@@ -200,6 +200,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return;
+      if (e.defaultPrevented) return;
       const mod = e.ctrlKey || e.metaKey;
       if (!mod || e.altKey) return;
       if (document.querySelector(".m2-modal-backdrop, .wb-dialog, .wb-modal-backdrop")) return;
@@ -297,4 +298,5 @@ export default function App() {
 }
 
 export { ACCEPT };
+
 

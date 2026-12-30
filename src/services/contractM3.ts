@@ -195,7 +195,7 @@ export interface CsvSaveResult {
   validated: true;
   warnings: string[];
 }
-export type CodeReadOnlyReason = "largeFile" | "attribute" | "permission" | null;
+export type CodeReadOnlyReason = "largeFile" | "attribute" | "permission" | "replacementChars" | "fileReadOnly" | null;
 export interface CodeDetectResult {
   language: string | null;
   languageName: string | null;
