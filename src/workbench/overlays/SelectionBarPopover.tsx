@@ -19,6 +19,7 @@ export interface SelectionBarPopoverProps {
   onQuote?: () => void;
   onSearch?: () => void;
   onDelete?: () => void;
+  onLink?: () => void;
 }
 
 /**
@@ -28,7 +29,7 @@ export interface SelectionBarPopoverProps {
 export default function SelectionBarPopover(props: SelectionBarPopoverProps) {
   const {
     mode, currentColor, currentKind, flash, busy, style, barRef,
-    onColor, onStrikeout, onNote, onCopy, onQuote, onSearch, onDelete,
+    onColor, onStrikeout, onNote, onCopy, onQuote, onSearch, onDelete, onLink,
   } = props;
   const [moreOpen, setMoreOpen] = useState(false);
   const isStrike = mode === "echo" && currentKind === "strikeout";
@@ -80,6 +81,9 @@ export default function SelectionBarPopover(props: SelectionBarPopoverProps) {
       <button type="button" className="wb-sel-btn" title={mode === "create" ? "复制" : "复制摘录"} aria-label="复制" onClick={onCopy}>
         {flash === "copy" ? <span className="wb-sel-check"><IconCheck size={15} /></span> : <IconCopy size={15} />}
       </button>
+      {onLink && mode === "create" ? (
+        <button type="button" className="wb-sel-btn" title="插入/编辑链接" aria-label="链接" disabled={busy} onClick={onLink}>链接</button>
+      ) : null}
       {onQuote ? (
         <button type="button" className="wb-sel-btn" title="引用到右侧笔记" aria-label="引用到右侧笔记" disabled={busy} onClick={onQuote}>
           <span className="wb-sel-quote-glyph" aria-hidden="true">❝</span>

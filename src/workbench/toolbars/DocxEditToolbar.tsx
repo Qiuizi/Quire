@@ -11,7 +11,7 @@ import type { AdapterRuntime } from "../../viewers/adapter";
  */
 export const DOCX_EDIT_TOOLBAR_CONTROLS = [
   "侧栏开关", "文件名", "撤销", "重做", "段落样式", "B", "I", "U", "S",
-  "对齐", "列表", "保存状态", "阅读/编辑", "检查器开关", "更多",
+  "对齐", "列表", "链接", "保存状态", "阅读/编辑", "检查器开关", "更多",
 ] as const;
 export const DOCX_EDIT_TOOLBAR_CONTROL_COUNT = DOCX_EDIT_TOOLBAR_CONTROLS.length;
 export const DOCX_PARAGRAPH_STYLES = [
@@ -42,6 +42,8 @@ export interface DocxToolbarActions {
   listKind?: "bullet" | "numbered" | "none";
   listDisabled?: boolean;
   onList?: (action: "bullet" | "numbered" | "none" | "restart" | "continue") => void;
+  onLink?: () => void;
+  linkDisabled?: boolean;
 }
 
 export default function DocxEditToolbar({ tabId, adapter, actions = {} }: { tabId: string; adapter: AdapterRuntime; actions?: DocxToolbarActions }) {
@@ -101,6 +103,7 @@ export default function DocxEditToolbar({ tabId, adapter, actions = {} }: { tabI
         <button type="button" className={`wb-tb-btn${actions.listKind && actions.listKind !== "none" ? " is-active" : ""}`} data-docx-control="列表" title="项目符号（Ctrl+Shift+8）" disabled={actions.listDisabled} onClick={() => actions.onList?.(actions.listKind === "numbered" ? "numbered" : "bullet")}>≡</button>
         <button ref={listRef} type="button" className="wb-tb-btn" title="列表选项" aria-label="列表选项" aria-expanded={listOpen} disabled={actions.listDisabled} onClick={() => setListOpen((v) => !v)}>▾</button>
       </div>
+      <button type="button" className="wb-tb-btn" data-docx-control="链接" title="插入/编辑链接（Ctrl+Shift+K）" disabled={actions.linkDisabled} onClick={() => actions.onLink?.()}>链接</button>
       <button
         type="button"
         className="m3-save-pill"
@@ -154,3 +157,4 @@ export default function DocxEditToolbar({ tabId, adapter, actions = {} }: { tabI
     </div>
   );
 }
+

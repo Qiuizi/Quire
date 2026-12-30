@@ -116,10 +116,10 @@ describe("M3-B split / lease / companion", () => {
 
 describe("M3-C DOCX / CSV / code editors", () => {
   const block: DocxBlock = { paragraphIndex: 0, kind: "paragraph", headingLevel: null, styleId: null, text: "hi", textHash: "h", table: null, editable: true, readOnlyReasons: [], runs: [] };
-  it("DOCX edit toolbar has 15 controls including list split after v0.4 H", () => {
-    expect(DOCX_EDIT_TOOLBAR_CONTROL_COUNT).toBe(15);
-    expect(DOCX_EDIT_TOOLBAR_CONTROLS).toHaveLength(15);
-    expect(DOCX_EDIT_TOOLBAR_CONTROLS).toContain("列表");
+  it("DOCX edit toolbar has 16 controls including list split after v0.4 H", () => {
+    expect(DOCX_EDIT_TOOLBAR_CONTROL_COUNT).toBe(16);
+    expect(DOCX_EDIT_TOOLBAR_CONTROLS).toHaveLength(16);
+    expect(DOCX_EDIT_TOOLBAR_CONTROLS).toContain("列表"); expect(DOCX_EDIT_TOOLBAR_CONTROLS).toContain("链接");
     const labels = [...DOCX_EDIT_TOOLBAR_CONTROLS, ...DOCX_PARAGRAPH_STYLES.map((x) => x.label), ...DOCX_ALIGN_OPTIONS.map((x) => x.label), ...DOCX_FORMAT_FIELD_LABELS].join(" ");
     expect(labels).not.toMatch(/页边距|页面方向/);
     expect(DOCX_FORMAT_FIELD_LABELS).toHaveLength(9);
@@ -277,5 +277,6 @@ describe("M3-Fix blockers", () => {
     expect(buildM3Filter({ starredOnly: false, selectedTagIds: [], tagMatch: "any", tagsExpanded: false }, "表", ["csv"]).kinds).toEqual(["csv"]);
   });
 });
+
 
 

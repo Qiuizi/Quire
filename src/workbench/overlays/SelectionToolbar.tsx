@@ -4,6 +4,7 @@ import { useWorkspace } from "../../stores/workspaceStore";
 import { setLastHighlightColor, resolveDocKey, restoreDocAnnotation, toBackendInput, useLastHighlightColor } from "../../stores/annotationStore";
 import { setSearch } from "../../stores/viewerStore";
 import { toast } from "../../stores/notificationStore";
+import { getDocxEdit } from "../../stores/docxEditStore";
 import { isTauri } from "../../services/env";
 import { beginSelectionEcho, commitSelectionEcho, selectionHostTab, useSelectionFocusEpoch } from "../../lib/selectionEcho";
 import AnnotationNoteCard from "./AnnotationNoteCard";
@@ -440,6 +441,7 @@ export default function SelectionToolbar({ tabId }: { tabId: string | null }) {
         onCopy={() => void onCopy()}
         onSearch={onSearch}
         onDelete={() => void onDelete()}
+        onLink={adapter.kind === "docx" && getDocxEdit().active && mode.kind === "create" ? () => { window.dispatchEvent(new CustomEvent("quire:docx-link-open", { detail: { tabId } })); setMode(null); } : undefined}
       />
       {note ? (
         <AnnotationNoteCard
@@ -456,3 +458,4 @@ export default function SelectionToolbar({ tabId }: { tabId: string | null }) {
 
 // Keep the palette color type referenced for consumers importing SelectionToolbar module types.
 export type { HighlightColor };
+

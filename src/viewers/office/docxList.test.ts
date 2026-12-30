@@ -8,7 +8,7 @@ const numbered = { ...block, paragraphIndex: 3, list: { numId: "3", level: 1, li
 
 describe("H DOCX list editing", () => {
   it("keeps DOCX edit Row 2 within budget with list split control", () => {
-    expect(DOCX_EDIT_TOOLBAR_CONTROL_COUNT).toBe(15);
+    expect(DOCX_EDIT_TOOLBAR_CONTROL_COUNT).toBe(16);
     expect(DOCX_EDIT_TOOLBAR_CONTROL_COUNT).toBeLessThanOrEqual(18);
   });
   it("builds setList/changeListLevel patches from DocxBlock.list", () => {
@@ -22,6 +22,7 @@ describe("H DOCX list editing", () => {
     expect(canRestartNumbering([block], 2)).toBe(false);
   });
 });
+
 
 
 

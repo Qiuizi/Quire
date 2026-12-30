@@ -165,3 +165,9 @@ a.md-link-quire { color: var(--accent-primary); text-decoration: underline; text
 .m3-code-aa { height: 24px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--border-subtle); background: var(--surface-segment); color: var(--text-primary); font-size: 12px; cursor: pointer; }
 .m3-code-replace-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--border-subtle); background: rgba(224,168,92,.14); font-size: 12px; color: var(--text-primary); }
 .m3-code-replace-banner button { height: 24px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--border-subtle); background: var(--surface-segment); color: var(--text-primary); cursor: pointer; font-size: 12px; }
+
+::highlight(docx-links) { color: #2f6fd0; text-decoration: underline; text-decoration-color: currentColor; }
+.m3-link-dialog { display: flex; flex-direction: column; gap: 10px; min-width: 360px; }
+.m3-link-dialog label { display: flex; flex-direction: column; gap: 4px; }
+.m3-link-modes { display: flex; gap: 16px; }
+.m3-link-error { color: #b5463b; font-size: 12px; }

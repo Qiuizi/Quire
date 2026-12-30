@@ -12,6 +12,7 @@ import type {
   CsvWindow,
   DocxDraft,
   DocxBlocksPage,
+  DocxBookmark,
   DocxEditSession,
   DocxPatch,
   DocxPatchResult,
@@ -104,6 +105,9 @@ export const ipcM3 = {
   },
   docxOverwrite(sessionId: string, expectedFingerprint: string, acknowledgeWarnings = false): Promise<DocxSaveResult> {
     return invoke<DocxSaveResult>("docx_overwrite", { sessionId, expectedFingerprint, acknowledgeWarnings });
+  },
+  docxListBookmarks(sessionId: string): Promise<DocxBookmark[]> {
+    return invoke<DocxBookmark[]>("docx_list_bookmarks", { sessionId });
   },
   docxEditClose(sessionId: string): Promise<void> {
     return invoke<void>("docx_edit_close", { sessionId });

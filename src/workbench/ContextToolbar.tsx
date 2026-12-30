@@ -60,6 +60,8 @@ export default function ContextToolbar({ tabId }: { tabId: string | null }) {
           listKind: selectedListKind(docxEdit.blocks, docxEdit.selectedIndex),
           listDisabled: docxEdit.session?.editable === false,
           onList: docxApplyList,
+          linkDisabled: docxEdit.session?.editable === false,
+          onLink: () => window.dispatchEvent(new CustomEvent("quire:docx-link-open", { detail: { tabId: effectiveTabId } })),
         }}
       />
     );
@@ -99,4 +101,5 @@ export default function ContextToolbar({ tabId }: { tabId: string | null }) {
     </div>
   );
 }
+
 
