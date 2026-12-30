@@ -4,8 +4,7 @@ import { normalizeKind as normalizeLegacyKind, splitPath } from "./recent";
 export { splitPath };
 export { formatTime } from "./recent";
 
-export const ASSOCIABLE = ["pdf", "docx", "pptx", "xlsx", "md", "txt"] as const;
-export type AssociableExt = (typeof ASSOCIABLE)[number];
+export type AssociableExt = string;
 
 export const KIND_META: Record<string, { label: string; cn: string }> = {
   pdf: { label: "PDF", cn: "PDF 文档" },
@@ -17,6 +16,7 @@ export const KIND_META: Record<string, { label: string; cn: string }> = {
   txt: { label: "TXT", cn: "纯文本" },
   text: { label: "TXT", cn: "纯文本" },
   html: { label: "HTML", cn: "网页文件" },
+  htm: { label: "HTML", cn: "网页文件" },
   epub: { label: "EPUB", cn: "电子书" },
   csv: { label: "CSV", cn: "CSV 表格" },
   tsv: { label: "TSV", cn: "TSV 表格" },
@@ -80,3 +80,68 @@ export function hexA(hex: string, alpha: number): string {
   const b = n & 255;
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
+
+/* v0.4.0 E: grouped default-app onboarding. ASSOCIABLE keeps the flat list of backend keys. */
+export interface AssociableItem { key: string; label: string; ext?: string; defaultOn: boolean; }
+export interface AssociableGroup { id: string; label: string; items: AssociableItem[]; expandable?: boolean; }
+export const CODE_ASSOCIABLE_EXTENSIONS = [
+  "rs", "py", "ts", "tsx", "js", "jsx", "mjs", "cjs", "go", "java", "kt", "c", "h", "cc", "cpp", "cxx",
+  "cs", "rb", "php", "swift", "json", "yaml", "yml", "toml", "xml", "css", "scss", "sh", "bash", "zsh", "ps1", "sql", "lua", "vue",
+];
+export const ASSOCIABLE_GROUPS: AssociableGroup[] = [
+  { id: "documents", label: "文档", items: [
+    { key: "pdf", label: "PDF", ext: "pdf", defaultOn: true },
+    { key: "docx", label: "DOCX", ext: "docx", defaultOn: true },
+    { key: "pptx", label: "PPTX", ext: "pptx", defaultOn: true },
+    { key: "xlsx", label: "XLSX", ext: "xlsx", defaultOn: false },
+  ] },
+  { id: "notes", label: "笔记与文本", items: [
+    { key: "md", label: "Markdown", ext: "md", defaultOn: true },
+    { key: "txt", label: "纯文本", ext: "txt", defaultOn: false },
+  ] },
+  { id: "ebooks", label: "电子书与网页", items: [
+    { key: "epub", label: "EPUB", ext: "epub", defaultOn: false },
+    { key: "html", label: "HTML", ext: "html", defaultOn: false },
+  ] },
+  { id: "tables", label: "数据表", items: [
+    { key: "csv", label: "CSV / TSV", ext: "csv", defaultOn: false },
+  ] },
+  { id: "code", label: "代码", expandable: true, items: [
+    { key: "code", label: "代码文件", defaultOn: false },
+  ] },
+];
+export const ASSOCIABLE = ASSOCIABLE_GROUPS.flatMap((g) => g.items.map((it) => it.key));
+export const DEFAULT_ASSOCIABLE = ["pdf", "docx", "pptx", "md"];
+export type AssociableKey = string;
+
+export function defaultAssociableSelected(): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const key of ASSOCIABLE) out[key] = DEFAULT_ASSOCIABLE.includes(key);
+  return out;
+}
+
+/** 读取旧设置：仅旧键存在时保留旧勾选，新键默认不勾；无旧设置时默认四项。 */
+export function loadAssociableSelected(storage?: Pick<Storage, "getItem">): Record<string, boolean> {
+  try {
+    const st = storage ?? (typeof localStorage !== "undefined" ? localStorage : undefined);
+    const raw = st?.getItem("quire.types.v1");
+    if (raw) {
+      const arr: unknown = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        const out: Record<string, boolean> = {};
+        for (const key of ASSOCIABLE) out[key] = arr.includes(key);
+        if (Object.values(out).some(Boolean)) return out;
+      }
+    }
+  } catch { /* ignore */ }
+  return defaultAssociableSelected();
+}
+
+export function groupSelectionState(group: AssociableGroup, selected: Record<string, boolean>): "checked" | "unchecked" | "indeterminate" {
+  const n = group.items.filter((it) => selected[it.key]).length;
+  if (n === 0) return "unchecked";
+  if (n === group.items.length) return "checked";
+  return "indeterminate";
+}
+
+

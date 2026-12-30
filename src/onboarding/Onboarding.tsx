@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ASSOCIABLE,
+  ASSOCIABLE_GROUPS,
+  CODE_ASSOCIABLE_EXTENSIONS,
+  groupSelectionState,
+  loadAssociableSelected,
   type ExtensionStatus,
   api,
   demoAdopt,
@@ -19,7 +23,6 @@ import {
   IconWin,
 } from "../components/icons";
 
-const DEFAULT_ON = new Set(["pdf", "docx", "pptx", "md"]);
 const TOTAL_STEPS = 4;
 
 type Props = {
@@ -52,22 +55,7 @@ const DISPLAY_LABEL: Record<ExtDisplay, string> = {
 };
 
 function loadSelected(): Record<string, boolean> {
-  try {
-    const raw = localStorage.getItem("quire.types.v1");
-    if (raw) {
-      const arr: unknown = JSON.parse(raw);
-      if (Array.isArray(arr)) {
-        const out: Record<string, boolean> = {};
-        ASSOCIABLE.forEach((e) => (out[e] = arr.includes(e)));
-        if (Object.values(out).some(Boolean)) return out;
-      }
-    }
-  } catch {
-    /* ignore */
-  }
-  const out: Record<string, boolean> = {};
-  ASSOCIABLE.forEach((e) => (out[e] = DEFAULT_ON.has(e)));
-  return out;
+  return loadAssociableSelected();
 }
 
 function saveSelected(enabled: string[]): void {
@@ -89,6 +77,7 @@ function saveSelected(enabled: string[]): void {
 export default function Onboarding({ onFinish, onSkip, embedded = false }: Props) {
   const [step, setStep] = useState(1);
   const [selected, setSelected] = useState<Record<string, boolean>>(loadSelected);
+  const [codeOpen, setCodeOpen] = useState(false);
   const [statuses, setStatuses] = useState<ExtensionStatus[]>([]);
   const [query, setQuery] = useState<QueryState>({ status: "idle" });
   const [registeredKey, setRegisteredKey] = useState<string | null>(null);
@@ -161,10 +150,25 @@ export default function Onboarding({ onFinish, onSkip, embedded = false }: Props
     statuses.forEach((s) => (m[s.ext] = s));
     return m;
   }, [statuses]);
+  const statusForKey = useCallback((key: string): ExtensionStatus | undefined => {
+    if (statusByExt[key]) return statusByExt[key];
+    const alias: Record<string, string[]> = {
+      html: ["html", "htm"], csv: ["csv", "tsv"], md: ["md", "markdown"], code: CODE_ASSOCIABLE_EXTENSIONS,
+    };
+    const members = (alias[key] ?? [key]).map((e) => statusByExt[e]).filter(Boolean) as ExtensionStatus[];
+    if (members.length === 0) return undefined;
+    return {
+      ext: key,
+      registered: members.some((s) => s.registered),
+      isQuire: members.every((s) => s.isQuire),
+      progId: members.find((s) => s.progId)?.progId ?? "",
+      current: members.find((s) => s.current)?.current ?? "",
+    };
+  }, [statusByExt]);
 
   const adopted = useMemo(
-    () => enabled.filter((e) => statusByExt[e]?.isQuire),
-    [enabled, statusByExt],
+    () => enabled.filter((e) => statusForKey(e)?.isQuire),
+    [enabled, statusForKey],
   );
   const doneCount = adopted.length;
   const allDone = enabled.length > 0 && doneCount === enabled.length;
@@ -175,7 +179,7 @@ export default function Onboarding({ onFinish, onSkip, embedded = false }: Props
   }, [allDone]);
 
   const systemRegisteredAll =
-    enabled.length > 0 && enabled.every((e) => !!statusByExt[e]?.registered);
+    enabled.length > 0 && enabled.every((e) => !!statusForKey(e)?.registered);
   const isRegisteredForCurrent =
     isTauri ? registeredKey === enabledKey || systemRegisteredAll : demoRegisteredKey === enabledKey;
 
@@ -287,38 +291,78 @@ export default function Onboarding({ onFinish, onSkip, embedded = false }: Props
             </button>
           </div>
         ) : null}
-        <div className="tt-grid" role="group" aria-label="选择要交给 Quire 打开的文件类型">
-          {ASSOCIABLE.map((ext) => {
-            const meta = kindMeta(ext);
-            const on = !!selected[ext];
-            const st = statusByExt[ext];
+        <div className="ob-groups" role="group" aria-label="选择要交给 Quire 打开的文件类型">
+          {ASSOCIABLE_GROUPS.map((group) => {
+            const gs = groupSelectionState(group, selected);
+            const toggleGroup = () => {
+              const nextOn = gs !== "checked";
+              setSelected((prev) => {
+                const out = { ...prev };
+                group.items.forEach((it) => { out[it.key] = nextOn; });
+                return out;
+              });
+            };
             return (
-              <button
-                key={ext}
-                type="button"
-                className={`tt ${on ? "on" : ""}`}
-                role="switch"
-                aria-checked={on}
-                onClick={() => toggle(ext)}
-              >
-                <TypeBadge kind={ext} size={34} />
-                <span className="tt-info">
-                  <span className="tt-name">
-                    {meta.cn}
-                    <span className="tt-ext">.{ext}</span>
-                  </span>
-                  <span className="tt-now">
-                    {st
-                      ? `${preview ? "模拟当前：" : "当前："}${st.current}`
-                      : query.status === "error"
-                        ? "查询失败"
-                        : "正在查询…"}
-                  </span>
-                </span>
-                <span className="tt-tick" aria-hidden="true">
-                  {on ? <IconCheck size={12} /> : null}
-                </span>
-              </button>
+              <section key={group.id} className="ob-group" data-group={group.id}>
+                <div className="ob-group-head">
+                  <input
+                    type="checkbox"
+                    aria-label={`${group.label}：全选`}
+                    aria-checked={gs === "indeterminate" ? "mixed" : gs === "checked"}
+                    checked={gs === "checked"}
+                    ref={(el) => { if (el) el.indeterminate = gs === "indeterminate"; }}
+                    onChange={toggleGroup}
+                  />
+                  <span className="ob-group-title">{group.label}</span>
+                  {group.expandable ? (
+                    <button type="button" className="btn btn-sm ob-group-expand" aria-expanded={codeOpen} onClick={() => setCodeOpen((v) => !v)}>
+                      {codeOpen ? "收起扩展名明细" : "展开扩展名明细"}
+                    </button>
+                  ) : null}
+                </div>
+                <div className="tt-grid">
+                  {group.items.map((it) => {
+                    const key = it.key;
+                    const meta = kindMeta(it.ext ?? key);
+                    const on = !!selected[key];
+                    const st = statusForKey(key);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        className={`tt ${on ? "on" : ""}`}
+                        role="switch"
+                        aria-checked={on}
+                        data-state={displayStateOf(st)}
+                        onClick={() => toggle(key)}
+                      >
+                        <TypeBadge kind={it.ext ?? key} size={34} />
+                        <span className="tt-info">
+                          <span className="tt-name">
+                            {it.label}
+                            <span className="tt-ext">{it.ext ? `.${it.ext}` : key === "html" ? ".html/.htm" : key === "csv" ? ".csv/.tsv" : ""}</span>
+                          </span>
+                          <span className="tt-now">
+                            {st
+                              ? `${preview ? "模拟当前：" : "当前："}${st.current} · ${DISPLAY_LABEL[displayStateOf(st)]}`
+                              : query.status === "error"
+                                ? "查询失败"
+                                : "正在查询…"}
+                          </span>
+                        </span>
+                        <span className="tt-tick" aria-hidden="true">
+                          {on ? <IconCheck size={12} /> : null}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {group.id === "code" && codeOpen ? (
+                  <div className="ob-code-exts" aria-label="代码扩展名明细">
+                    {CODE_ASSOCIABLE_EXTENSIONS.map((e) => <span key={e} className="ob-code-ext">.{e}</span>)}
+                  </div>
+                ) : null}
+              </section>
             );
           })}
         </div>
@@ -435,7 +479,7 @@ export default function Onboarding({ onFinish, onSkip, embedded = false }: Props
 
         <ul className="status-list" aria-label="已选类型的默认应用状态">
           {enabled.map((ext) => {
-            const st = statusByExt[ext];
+            const st = statusForKey(ext);
             const state = displayStateOf(st);
             return (
               <li key={ext} className={`status-row state-${state}`}>
@@ -598,3 +642,4 @@ export default function Onboarding({ onFinish, onSkip, embedded = false }: Props
     </div>
   );
 }
+

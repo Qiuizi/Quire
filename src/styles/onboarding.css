@@ -1,0 +1,6 @@
+.ob-groups { display: flex; flex-direction: column; gap: 14px; }
+.ob-group-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 600; font-size: 13px; color: var(--text-primary); }
+.ob-group-head input { accent-color: var(--accent-primary); }
+.ob-group-expand { margin-left: auto; }
+.ob-code-exts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ob-code-ext { font-family: var(--font-mono); font-size: 11px; padding: 2px 7px; border-radius: 7px; background: var(--surface-segment); color: var(--text-secondary); }

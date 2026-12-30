@@ -9,7 +9,7 @@ import { isTauri, preview } from "./env";
 import { registerPreviewFile } from "./preview";
 
 export { isTauri, preview };
-export { ASSOCIABLE, kindMeta, formatSize, type AssociableExt } from "../lib/kind";
+export { ASSOCIABLE, ASSOCIABLE_GROUPS, CODE_ASSOCIABLE_EXTENSIONS, DEFAULT_ASSOCIABLE, groupSelectionState, loadAssociableSelected, kindMeta, formatSize, type AssociableExt } from "../lib/kind";
 export { errorMessage } from "./errors";
 
 export interface ExtensionStatus {
