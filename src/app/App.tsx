@@ -234,6 +234,9 @@ export default function App() {
       } else if (k === "k" && !e.shiftKey) {
         e.preventDefault();
         togglePalette();
+      } else if (k === "n" && !e.shiftKey) {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("quire:new-document"));
       } else if (k === "o") {
         e.preventDefault();
         void pickFiles().then(async (paths) => {
@@ -298,5 +301,6 @@ export default function App() {
 }
 
 export { ACCEPT };
+
 
 

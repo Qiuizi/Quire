@@ -75,6 +75,7 @@ export default function LibraryToolbar() {
 
       <div className="wb-tb-spacer" />
 
+      <button type="button" className="wb-tb-btn wb-lib-new-btn" title="新建文档 (Ctrl+N)" onClick={() => window.dispatchEvent(new CustomEvent("quire:new-document"))}>新建</button>
       <button type="button" className="wb-tb-primary wb-lib-open-btn" title="打开文件" onClick={() => void openFiles()}>
         <span>+ 打开文件</span>
       </button>

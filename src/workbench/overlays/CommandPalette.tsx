@@ -224,6 +224,11 @@ export default function CommandPalette({ onOpenSettings }: { onOpenSettings: () 
             }]
           : []),
         {
+          label: "新建…",
+          hint: "Ctrl+N · Markdown / 纯文本 / DOCX / XLSX / CSV 模板",
+          run: async () => { window.dispatchEvent(new CustomEvent("quire:new-document")); },
+        },
+        {
           label: "切换自动保存原件",
           hint: getAutoSaveOriginal() ? "当前：开（默认关闭）" : "当前：关（仅本地草稿防丢）",
           run: () => setAutoSaveOriginal(!getAutoSaveOriginal()),

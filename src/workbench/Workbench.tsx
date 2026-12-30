@@ -11,6 +11,7 @@ import CommandPalette from "./overlays/CommandPalette";
 import ToastHost from "./overlays/ToastHost";
 import DialogHost from "./overlays/DialogHost";
 import StorageBanner from "./StorageBanner";
+import NewDocumentDialog from "./overlays/NewDocumentDialog";
 import LibraryView from "../library/LibraryView";
 import Settings from "../settings/Settings";
 import { useLayout, setLeftOpen, setRightOpen } from "../stores/layoutStore";
@@ -35,7 +36,13 @@ import type { CompanionQuoteInput } from "./companion/companionQuote";
 
 /** Five-slot workbench shell: Row1 tabs + Row2 context toolbar + left drawer + canvas + right inspector. */
 export default function Workbench() {
+  const [newDocOpen, setNewDocOpen] = useState(false);
   const ws = useWorkspace();
+  useEffect(() => {
+    const onNew = () => setNewDocOpen(true);
+    window.addEventListener("quire:new-document", onNew);
+    return () => window.removeEventListener("quire:new-document", onNew);
+  }, []);
   const layout = useLayout();
   const lib = useLibrary();
   useTheme();
@@ -228,6 +235,7 @@ export default function Workbench() {
       {splitTab ? <SelectionToolbar key={splitTab.id} tabId={splitTab.id} /> : null}
       <PdfExportProgressToast adapter={adapter} />
       <UnsavedChangesDialog />
+      {newDocOpen ? <NewDocumentDialog onClose={() => setNewDocOpen(false)} /> : null}
       <CommandPalette onOpenSettings={() => setSettingsOpen(true)} />
       <ToastHost />
       <DialogHost />
@@ -243,3 +251,4 @@ export default function Workbench() {
     </div>
   );
 }
+
