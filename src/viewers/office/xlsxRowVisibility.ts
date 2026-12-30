@@ -47,6 +47,10 @@ export function syncHiddenRowsInEngine(engine: HiddenRowsEngine | null | undefin
 }
 
 export function syncViewerHiddenRows(viewer: unknown, hiddenRows: number[]): boolean {
-  const engine = (viewer as { engine?: HiddenRowsEngine } | null | undefined)?.engine;
+  const v = viewer as (HiddenRowsEngine & { engine?: HiddenRowsEngine }) | null | undefined;
+  if (!v) return false;
+  // @silurus/ooxml 的 XlsxViewer 对外暴露的就是 engine 本身（含 currentWorksheet/afterOutlineMutation）；
+  // 兼容传入外层包装对象（带 .engine）的情况。
+  const engine = v.currentWorksheet ? v : v.engine;
   return syncHiddenRowsInEngine(engine, hiddenRows);
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { XlsxCellM2 } from "../../services/contractM2";
 import { filterRowsFromChunk, filterValueList, hiddenRowNumbers, readSelectionRects, selectionKey, statsForCell, statsForCells } from "./xlsxViewOverlayData";
-import { syncHiddenRowsInEngine } from "./xlsxRowVisibility";
+import { syncHiddenRowsInEngine, syncViewerHiddenRows } from "./xlsxRowVisibility";
 
 const cell = (display: string, value: string | number = display): XlsxCellM2 => ({
   address: "A1", valueType: typeof value === "number" ? "number" : "string", value, display, formula: null, style: null,
@@ -64,5 +64,15 @@ describe("XLSX filter overlay model", () => {
     expect(ws.rowHeights[3]).toBe(22);
     expect(mutations).toBe(2);
     expect(syncHiddenRowsInEngine({}, [1])).toBe(false);
+    // The real XlsxViewer instance exposes currentWorksheet directly (no .engine wrapper).
+    let directMutations = 0;
+    const viewer = { currentWorksheet: ws, afterOutlineMutation: (target: unknown) => { if (target === ws) directMutations += 1; } };
+    expect(syncViewerHiddenRows(viewer, [2])).toBe(true);
+    expect(ws.rowHeights[2]).toBe(0);
+    expect(ws.rowHeights[3]).toBe(22);
+    expect(directMutations).toBe(1);
+    expect(syncViewerHiddenRows(viewer, [])).toBe(true);
+    expect(ws.rowHeights[2]).toBe(22);
+    expect(syncViewerHiddenRows(null, [2])).toBe(false);
   });
 });

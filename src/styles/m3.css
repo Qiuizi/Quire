@@ -55,8 +55,6 @@ button.m3-save-pill:hover { background: var(--accent-subtle); color: var(--text-
 .m3-docx-table-wrap { margin: 6px 0; overflow-x: auto; }
 .m3-docx-table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 13px; }
 .m3-docx-table-cell { border: 1px solid #cbd5e1; padding: 4px 8px; vertical-align: top; white-space: pre-wrap; min-width: 48px; color: #1a2333; }
-:root[data-theme="dark"] .m3-docx-table-cell { border-color: #475569; color: #e5e7eb; }
-:root[data-theme="dark"] .m3-docx-link { color: #93c5fd; }
 .m3-docx-lock { position: relative; border: 1px dashed var(--border-subtle); }
 .m3-docx-lock-corner { position: absolute; top: 2px; right: 4px; font-size: 10px; opacity: .6; line-height: 1; }
 .m3-docx-lock-hint { position: absolute; top: -28px; right: 0; padding: 4px 8px; border-radius: 8px; font-size: 11px; white-space: nowrap; z-index: 10; }
