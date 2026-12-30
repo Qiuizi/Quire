@@ -14,6 +14,8 @@ export type DocumentKind =
   | "epub"
   | "csv"
   | "code"
+  | "html"
+  | "image"
   | "unknown";
 
 export interface PageSize {
@@ -139,6 +141,8 @@ export const KIND_LABELS: Record<DocumentKind, { label: string; cn: string }> = 
   epub: { label: "EPUB", cn: "EPUB 电子书" },
   csv: { label: "CSV", cn: "CSV 表格" },
   code: { label: "CODE", cn: "代码文件" },
+  html: { label: "HTML", cn: "网页文件" },
+  image: { label: "IMG", cn: "图片" },
   unknown: { label: "FILE", cn: "未知文件" },
 };
 
@@ -159,3 +163,6 @@ export function rotationParam(r: number): 0 | 90 | 180 | 270 {
   const n = ((Math.round(r / 90) * 90) % 360 + 360) % 360;
   return (n === 90 || n === 180 || n === 270 ? n : 0) as 0 | 90 | 180 | 270;
 }
+
+
+

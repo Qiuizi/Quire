@@ -15,7 +15,7 @@ describe("A sidebar kind normalization", () => {
     expect(canonicalKind("csv")).toBe("csv");
     expect(canonicalKind("rs")).toBe("code");
     expect(canonicalKind("image")).toBe("image");
-    expect(canonicalKind("html")).toBe("code");
+    expect(canonicalKind("html")).toBe("html");
     expect(canonicalKind("image")).toBe("image");
   });
   it("matches markdown/text counts and legacy categories", () => {
@@ -38,3 +38,4 @@ describe("A sidebar kind normalization", () => {
     expect(filterAndSortItems(items, { category: "kind:markdown", query: "", sort: "recent" }).length).toBe(1);
   });
 });
+

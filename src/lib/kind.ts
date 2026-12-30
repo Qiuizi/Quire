@@ -37,7 +37,7 @@ export function canonicalKind(kind: string): string {
   if (k === "txt" || k === "text" || k === "log") return "text";
   if (k === "tsv") return "csv";
   if (k === "image") return "image";
-  if (k === "html" || k === "htm") return "code";
+  if (k === "html" || k === "htm") return "html";
   if (["rs", "py", "ts", "tsx", "js", "jsx", "mjs", "cjs", "go", "java", "kt", "c", "h", "cc", "cpp", "cxx", "cs", "rb", "php", "swift", "json", "yaml", "yml", "toml", "xml", "css", "scss", "sh", "bash", "zsh", "ps1", "sql", "lua", "vue", "code"].includes(k)) return "code";
   return k || "unknown";
 }
@@ -46,8 +46,8 @@ export function contractKind(kind: string): DocumentKind {
   const k = String(kind ?? "").trim().toLowerCase();
   if (k === "md" || k === "markdown" || k === "mdown" || k === "mkd") return "markdown";
   if (k === "txt" || k === "text" || k === "log") return "text";
-  if (k === "pdf" || k === "docx" || k === "pptx" || k === "xlsx" || k === "epub" || k === "csv") return k;
-  if (["rs", "py", "ts", "tsx", "js", "jsx", "go", "java", "c", "cpp", "h", "json", "yaml", "yml", "toml", "xml", "html", "css", "sh", "sql"].includes(k)) return "code";
+  if (k === "pdf" || k === "docx" || k === "pptx" || k === "xlsx" || k === "epub" || k === "csv" || k === "html" || k === "htm" || k === "image") return k === "htm" ? "html" : k;
+  if (["rs", "py", "ts", "tsx", "js", "jsx", "go", "java", "c", "cpp", "h", "json", "yaml", "yml", "toml", "xml", "css", "sh", "sql"].includes(k)) return "code";
   return "unknown";
 }
 
@@ -143,5 +143,6 @@ export function groupSelectionState(group: AssociableGroup, selected: Record<str
   if (n === group.items.length) return "checked";
   return "indeterminate";
 }
+
 
 

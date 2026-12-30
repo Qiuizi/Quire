@@ -5,6 +5,7 @@ import { docxOverwriteFlow, docxSaveAsFlow } from "../../viewers/office/docxEdit
 import { saveXlsxAs } from "../../viewers/office/xlsxEditModel";
 import { saveTab, saveTabAsCopy } from "../../stores/editStore";
 import { codeToolbarKey } from "../../workbench/toolbars/codeToolbarState";
+import { htmlToolbarKey } from "../../workbench/toolbars/htmlToolbarState";
 
 export type SaveMode = "save" | "saveAs";
 
@@ -27,6 +28,10 @@ export async function saveFocused(mode: SaveMode = "save"): Promise<boolean> {
   }
   if (adapter.kind === "csv") {
     window.dispatchEvent(new CustomEvent("quire:csv-save-as", { detail: { tabId } }));
+    return true;
+  }
+  if (adapter.kind === "html") {
+    window.dispatchEvent(new CustomEvent("quire:html-command", { detail: { key: htmlToolbarKey(adapter.handle.path), cmd: mode === "saveAs" ? "save-as" : "save" } }));
     return true;
   }
   if (adapter.kind === "code") {

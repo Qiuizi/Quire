@@ -9,6 +9,7 @@ import { createXlsxAdapter } from "./office/XlsxAdapter";
 import { EpubAdapter } from "./epub/EpubAdapter";
 import { CsvAdapter } from "./csv/CsvAdapter";
 import { CodeAdapter } from "./code/CodeAdapter";
+import { HtmlAdapter } from "./html/HtmlAdapter";
 import { UnsupportedAdapter } from "./unsupported/UnsupportedAdapter";
 
 function UnsupportedView({ tabId }: { tabId: string }) {
@@ -41,6 +42,8 @@ export function createAdapter(handle: DocumentHandle): AdapterRuntime {
       return new CsvAdapter(handle);
     case "code":
       return new CodeAdapter(handle);
+    case "html":
+      return new HtmlAdapter(handle);
     default:
       return new UnsupportedAdapter(handle, UnsupportedView);
   }

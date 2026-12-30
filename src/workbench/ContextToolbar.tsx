@@ -10,6 +10,7 @@ import { useSplitWorkspace } from "../stores/splitWorkspaceStore";
 import DocxEditToolbar from "./toolbars/DocxEditToolbar";
 import CsvEditToolbar from "./toolbars/CsvEditToolbar";
 import CodeEditToolbar from "./toolbars/CodeEditToolbar";
+import HtmlToolbar from "./toolbars/HtmlToolbar";
 import { useDocxEdit, setDocxEditing, undDocxPatch, redoDocxPatch } from "../stores/docxEditStore";
 import { docxApplyAlign, docxApplyRunToggle, docxApplyStrike, docxApplyStyle, docxOverwriteFlow, docxSaveAsFlow } from "../viewers/office/docxEditActions";
 import { runPrintForTab } from "./print/printMenu";
@@ -63,6 +64,8 @@ export default function ContextToolbar({ tabId }: { tabId: string | null }) {
     content = <CsvEditToolbar tabId={effectiveTabId!} adapter={adapter} />;
   } else if (adapter.kind === "code") {
     content = <CodeEditToolbar key={effectiveTabId ?? undefined} adapter={adapter} />;
+  } else if (adapter.kind === "html") {
+    content = <HtmlToolbar key={effectiveTabId ?? undefined} tabId={effectiveTabId!} adapter={adapter} />;
   } else {
     const caps = adapter.capabilities;
     if (caps.pageNavigation && caps.rotation) {
