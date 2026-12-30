@@ -9,6 +9,7 @@ pub mod docx_edit;
 pub mod epub;
 pub mod html_preview;
 pub mod limits;
+pub mod markdown_export;
 pub mod outline;
 pub mod pptx;
 pub mod xlsx;

@@ -26,6 +26,7 @@ mod commands_v40_drafts;
 mod commands_v40_xlsx;
 mod commands_v40_html;
 mod commands_v40_image;
+mod commands_v40_md;
 mod desktop;
 mod m2_index;
 mod m2_state;
@@ -38,6 +39,8 @@ mod tests_m1;
 mod tests_v040_html;
 #[cfg(test)]
 mod tests_v040_image;
+#[cfg(test)]
+mod tests_v040_md;
 #[cfg(test)]
 mod tests_m2_outline;
 #[cfg(test)]
@@ -246,6 +249,8 @@ pub fn run() {
             commands_v40_image::image_info,
             commands_v40_image::image_list_siblings,
             commands_v40_image::image_open_sibling,
+            commands_v40_md::document_export_markdown,
+            commands_v40_md::document_export_markdown_cancel,
             commands_v40_drafts::draft_residue_cleanup,
             commands_m2_store::document_resolve,
             commands_m2_store::annotations_list,
