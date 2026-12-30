@@ -2,6 +2,10 @@ import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from "r
 import type { AdapterRuntime } from "../../viewers/adapter";
 import { ToolbarBtn } from "./ToolbarBits";
 import ModeSwitch from "./ModeSwitch";
+import XlsxRecalcPill from "./XlsxRecalcPill";
+import { currentArgIndex, formulaFunctionPrefix, splitSignatures, suggestFunction, suggestFunctions, toggleRefAtCaret, XLSX_FUNCTION_DESC_ZH } from "../../viewers/office/xlsxFormulaDict";
+import { getRecalcState, loadFunctionCatalog } from "../../viewers/office/xlsxRecalcStore";
+import { useRef } from "react";
 import {
   cellInputText,
   getXlsxState,
@@ -38,6 +42,10 @@ export default function XlsxEditToolbar({
   const m = useXlsxModel(tabId);
   const [narrow, setNarrow] = useState(false);
   const [veryNarrow, setVeryNarrow] = useState(false);
+  const [sugIdx, setSugIdx] = useState(0);
+  const [sugDismissed, setSugDismissed] = useState(false);
+  const barRef = useRef<HTMLInputElement>(null);
+  const [caretTick, setCaretTick] = useState(0);
 
   useEffect(() => {
     const onResize = () => {
@@ -55,9 +63,31 @@ export default function XlsxEditToolbar({
   const numFmt = m.cell?.style?.numberFormat ?? "常规";
   const pill = savePillText(m);
 
+  const formulaMode = barValue.startsWith("=") && m.editingCell;
+  const prefix = formulaMode ? formulaFunctionPrefix(barValue) : null;
+  const catalog = getRecalcState(tabId).catalog;
+  const suggestions = formulaMode && prefix && !sugDismissed ? suggestFunctions(prefix, catalog, 6) : [];
+  const fname = formulaMode ? (barValue.match(/([A-Za-z][A-Za-z0-9_.]*)\(/) || [])[1] : null;
+  const sig = fname ? catalog.find((c) => c.name.toUpperCase() === fname.toUpperCase())?.signature ?? "" : "";
+  const argIdx = sig ? currentArgIndex(barValue) : 0;
+  const typo = formulaMode && prefix ? suggestFunction(prefix, catalog) : null;
+  useEffect(() => { if (m.editingCell) void loadFunctionCatalog(tabId); }, [m.editingCell, tabId]);
+  const acceptSuggestion = (name: string) => {
+    const before = barValue.slice(0, barValue.length - (prefix?.length ?? 0));
+    const next = `${before}${name}(`;
+    xlsxUpdateDraft(tabId, next); setSugIdx(0); setSugDismissed(false);
+    requestAnimationFrame(() => { const el = barRef.current; if (el) { el.focus(); el.setSelectionRange(next.length, next.length); } });
+  };
   const onBarKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation();
     if (e.nativeEvent.isComposing) return;
+    if (e.key === "F4") { e.preventDefault(); const el = e.currentTarget; const pos = el.selectionStart ?? barValue.length; const r = toggleRefAtCaret(barValue, pos); xlsxUpdateDraft(tabId, r.input); requestAnimationFrame(() => el.setSelectionRange(r.caret, r.caret)); return; }
+    if (formulaMode && suggestions.length && !e.ctrlKey && !e.metaKey) {
+      if (e.key === "ArrowDown") { e.preventDefault(); setSugIdx((i) => (i + 1) % suggestions.length); return; }
+      if (e.key === "ArrowUp") { e.preventDefault(); setSugIdx((i) => (i - 1 + suggestions.length) % suggestions.length); return; }
+      if (e.key === "Tab" || e.key === "Enter") { e.preventDefault(); acceptSuggestion(suggestions[Math.min(sugIdx, suggestions.length - 1)].name); return; }
+      if (e.key === "Escape") { e.preventDefault(); setSugDismissed(true); return; }
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
       void (async () => {
@@ -90,8 +120,18 @@ export default function XlsxEditToolbar({
           if (!m.editingCell) xlsxStartBarEdit(tabId);
           xlsxUpdateDraft(tabId, e.target.value);
         }}
+        ref={barRef}
+        onKeyUp={() => setCaretTick((v) => v + 1)} onSelect={() => setCaretTick((v) => v + 1)}
         onKeyDown={onBarKey}
       />
+      <XlsxRecalcPill tabId={tabId} adapter={adapter} />
+      {formulaMode && suggestions.length ? (
+        <div className="xlsx-formula-suggest" role="listbox" style={{ position: "absolute", top: 34, left: 120, zIndex: 50, background: "var(--surface-raised, #fff)", border: "1px solid var(--border, #ccd2dd)", borderRadius: 8, padding: 4, minWidth: 280 }}>
+          {suggestions.map((f, i) => <div key={f.name} role="option" aria-selected={i === sugIdx} className={i === sugIdx ? "is-active" : ""} onMouseDown={(e) => { e.preventDefault(); acceptSuggestion(f.name); }}><strong>{f.name}</strong> <span>{XLSX_FUNCTION_DESC_ZH[f.name.toUpperCase()] ?? f.name}</span>{!f.supported ? <small style={{ opacity: .6 }}> 暂不支持</small> : null}</div>)}
+        </div>
+      ) : null}
+      {formulaMode && sig ? <div className="xlsx-formula-hint">{splitSignatures(sig).map((part, i) => <span key={i} style={{ fontWeight: i === argIdx ? 700 : 400 }}>{i > 0 ? ", " : ""}{part}</span>)}</div> : null}
+      {typo ? <div className="xlsx-formula-typo" role="status">{typo}</div> : null}
       {!narrow ? (
         <div className="m2-seg xlsx-align-seg" role="group" aria-label="水平对齐（暂不可用）" title={FORMAT_TITLE}>
           {(["left", "center", "right"] as const).map((a) => (

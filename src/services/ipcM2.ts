@@ -236,6 +236,18 @@ export const ipcM2 = {
   ): Promise<import("./contractM2").XlsxPatchResultM2> {
     return invoke<import("./contractM2").XlsxPatchResultM2>("xlsx_apply_patches", { sessionId, patches });
   },
+  xlsxRecalculate(sessionId: string, sheetIndexes?: number[] | null, requestId?: string | null): Promise<import("./contractM2").XlsxRecalcResult> {
+    return invoke<import("./contractM2").XlsxRecalcResult>("xlsx_recalculate", { sessionId, sheetIndexes: sheetIndexes ?? null, requestId: requestId ?? null });
+  },
+  xlsxRecalculateCancel(requestId: string): Promise<{ cancelled: boolean }> {
+    return invoke<{ cancelled: boolean }>("xlsx_recalculate_cancel", { requestId });
+  },
+  xlsxRecalcErrors(sessionId: string, offset = 0, limit = 100): Promise<{ total: number; items: import("./contractM2").XlsxFormulaIssue[] }> {
+    return invoke<{ total: number; items: import("./contractM2").XlsxFormulaIssue[] }>("xlsx_recalc_errors", { sessionId, offset, limit });
+  },
+  xlsxFunctionCatalog(): Promise<import("./contractM2").XlsxFunctionInfo[]> {
+    return invoke<import("./contractM2").XlsxFunctionInfo[]>("xlsx_function_catalog", {});
+  },
   xlsxSaveAs(
     sessionId: string,
     targetPath: string,
@@ -262,3 +274,4 @@ export const ipcM2 = {
     return invoke<void>("xlsx_edit_close", { sessionId });
   },
 };
+

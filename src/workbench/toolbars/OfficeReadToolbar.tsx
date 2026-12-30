@@ -6,6 +6,7 @@ import { useEditState } from "../../stores/editStore";
 import { RightActions, ToolbarBtn, ToolbarSep } from "./ToolbarBits";
 import ModeSwitch from "./ModeSwitch";
 import XlsxEditToolbar from "./XlsxEditToolbar";
+import XlsxRecalcPill from "./XlsxRecalcPill";
 
 export default function OfficeReadToolbar({
   tabId,
@@ -23,6 +24,19 @@ export default function OfficeReadToolbar({
 
   if (adapter.capabilities.cellEdit && edit.editing) {
     return <XlsxEditToolbar tabId={tabId} adapter={adapter} />;
+  }
+
+  if (adapter.capabilities.cellEdit && adapter.kind === "xlsx") {
+    return (
+      <>
+        <ToolbarBtn active={layout.leftOpen} title={layout.leftOpen ? "收起左侧抽屉" : "展开左侧抽屉"} onClick={toggleLeft}><IconSidebar size={15} /></ToolbarBtn>
+        <span className="wb-tb-title">{adapter.handle.path.split(/[\\/]/).pop()}</span>
+        <XlsxRecalcPill tabId={tabId} adapter={adapter} />
+        <div className="wb-tb-spacer" />
+        <ModeSwitch tabId={tabId} adapter={adapter} />
+        <RightActions tabId={tabId} adapter={adapter} />
+      </>
+    );
   }
 
   return (

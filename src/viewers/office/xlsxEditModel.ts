@@ -21,6 +21,7 @@ import {
   type EditSaveState,
 } from "../../stores/editStore";
 import { normalizeCellAddress } from "../../lib/officePosition";
+import { noteRecalcSummary } from "./xlsxRecalcStore";
 
 export interface XlsxUndoEntry {
   sheetIndex: number;
@@ -480,6 +481,7 @@ async function applySinglePatch(tabId: string, patch: XlsxPatchM2, entry: XlsxUn
   if (!session) return false;
   try {
     const res = await ipcM2.xlsxApplyPatches(session.sessionId, [patch]);
+    noteRecalcSummary(tabId, res.recalc);
     const after = res.changed[0] ?? entry.after;
     const key = keyOf(patch.sheetIndex, patch.address);
     const cur = getXlsxState(tabId);
@@ -803,3 +805,4 @@ export function cleanupXlsx(tabId: string, emitExternal = true): void {
     emit();
   }
 }
+

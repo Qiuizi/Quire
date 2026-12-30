@@ -22,6 +22,11 @@ export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: str
     return () => { alive = false; };
   }, [m.activeSheet, adapter.handle.docId, adapter.handle.rev]);
 
+  useEffect(() => {
+    const onJump = (ev: Event) => { const d = (ev as CustomEvent<{ sheetIndex: number; address: string }>).detail; if (d) xlsxSelectCell(tabId, d.sheetIndex, d.address, { scroll: true }); };
+    window.addEventListener("quire:xlsx-jump", onJump);
+    return () => window.removeEventListener("quire:xlsx-jump", onJump);
+  }, [tabId]);
   const range = useMemo(() => parseRangeRef(view?.autoFilterRef ?? null), [view?.autoFilterRef]);
   const stats = useMemo(() => {
     const cells = Object.values(m.changedCells).filter((c) => m.activeSheet === m.activeSheet);
@@ -64,3 +69,4 @@ export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: str
     </div>
   );
 }
+

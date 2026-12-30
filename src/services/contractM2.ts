@@ -325,6 +325,8 @@ export interface XlsxCellM2 {
   display: string;
   formula: string | null;
   style: XlsxCellStyleM2 | null;
+  recalcState?: "cached" | "recalculated" | "unsupported";
+  unsupported?: boolean;
 }
 
 export interface XlsxWindowM2 {
@@ -342,6 +344,9 @@ export interface XlsxEditSessionM2 {
   overwriteRecommended: boolean;
   editable: boolean;
   readOnlyReason: string | null;
+  formulaCount?: number;
+  recalcStatus?: XlsxRecalcStatus;
+  fullCalcOnLoad?: boolean;
 }
 
 export type XlsxPatchM2 =
@@ -351,9 +356,16 @@ export type XlsxPatchM2 =
   | { kind: "formula"; sheetIndex: number; address: string; value: string }
   | { kind: "clear"; sheetIndex: number; address: string };
 
+export type XlsxRecalcStatus = "notNeeded" | "idle" | "running" | "done" | "cancelled" | "timeout" | "skippedLimit" | "stale";
+export interface XlsxRecalcSummary { status: XlsxRecalcStatus; sessionRevision: number; formulaCount: number; changedCount: number; errorCount: number; circularCount: number; unsupportedCount: number; unsupportedFunctions: string[]; durationMs: number; }
+export interface XlsxRecalcCell { sheetIndex: number; address: string; valueType: "number" | "string" | "bool" | "error" | "blank"; value: number | string | boolean | null; display: string; error: string | null; circular: boolean; unsupported: boolean; unsupportedFunction: string | null; }
+export interface XlsxFormulaIssue { sheetIndex: number; sheetName: string; address: string; kind: "error" | "circular" | "unsupported"; error: string | null; functionName: string | null; }
+export interface XlsxRecalcResult extends XlsxRecalcSummary { requestId: string | null; changedCells: XlsxRecalcCell[]; truncated: boolean; }
+export interface XlsxFunctionInfo { name: string; category: string; signature: string; supported: boolean; }
 export interface XlsxPatchResultM2 {
   applied: number;
   changed: XlsxCellM2[];
+  recalc?: XlsxRecalcSummary | null;
 }
 
 export interface XlsxSaveResultM2 {
@@ -370,4 +382,5 @@ export interface DraftResidueReport {
   skipped: number;
   items: { sourcePath: string; action: "migrated" | "removed" | "skipped" }[];
 }
+
 
