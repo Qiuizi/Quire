@@ -26,11 +26,14 @@ export async function readAllDocxBlocksFromSession(sessionId: string, blockCount
   return blocks;
 }
 
-/** DOCX HTML source: active edit buffers if saved-in-session, otherwise read saved blocks via a temporary session. */
+/** DOCX HTML source: use the active edit session's current content (including applied patches),
+ * otherwise read saved blocks via a temporary session. */
 export async function loadDocxBlocksForExport(docId: number, rev: number, tabId?: string): Promise<DocxBlock[]> {
   const st = getDocxEdit();
-  if (st.active && st.blocks.length > 0 && (!tabId || st.activeTabId === tabId)) {
-    return st.blocks;
+  if (st.active && st.session && (!tabId || !st.activeTabId || st.activeTabId === tabId)) {
+    const blocks = await readAllDocxBlocksFromSession(st.session.sessionId, st.session.blockCount);
+    if (!blocks.length && st.session.blockCount > 0) throw new Error("DOCX 渲染块为空");
+    return blocks;
   }
   const session = await ipcM3.docxEditOpen(docId, rev);
   try {
@@ -100,13 +103,14 @@ export async function loadXlsxExportSheets(docId: number, rev: number, opts: Xls
     const sheets: ExportSheet[] = [];
     for (const idx of indices) {
       const info = all[idx];
-      let frozenRows = 1;
+      let printTitleRows = 0;
       try {
         const view = await ipcV040.xlsxGetView(docId, rev, idx);
-        frozenRows = Math.max(1, view.frozen?.rows ?? 1);
-      } catch { /* view info failure keeps the single header row */ }
+        // Only repeat rows when the workbook defines Print_Titles for this sheet; frozen panes are not headers.
+        printTitleRows = Math.max(0, Math.floor(view.printTitleRows ?? 0));
+      } catch { /* no view info => no repeated header rows */ }
       const rows = await readSheetRows(session.sessionId, idx, info.rowCount, info.columnCount);
-      sheets.push({ name: info.name, rows, headerRows: Math.max(1, Math.min(frozenRows, rows.length || 1)) });
+      sheets.push({ name: info.name, rows, headerRows: Math.min(printTitleRows, rows.length) });
     }
     return sheets;
   } finally {

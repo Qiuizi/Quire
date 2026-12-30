@@ -2469,7 +2469,7 @@ button.wb-tb-zoom:hover { background: var(--surface-hover); }
   font-size: 10px; font-weight: 700; color: #fff; pointer-events: auto; border-bottom-left-radius: 4px;
 }
 .xlsx-cell-badge.is-error { background: #dc2626; }
-.xlsx-cell-badge.is-unsupported { background: #d97706; }
+.xlsx-cell-badge.is-unsupported { background: #6b7280; }
 .xlsx-ref-outline {
   position: absolute; box-sizing: border-box; border: 2px solid #2563EB; border-radius: 2px;
   pointer-events: none; z-index: 12;

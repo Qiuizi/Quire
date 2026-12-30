@@ -1760,34 +1760,133 @@ pub async fn print_export_thumbnails_impl(
 }
 
 /// Send the generated preview PDF to the system's default print handler.
+fn print_source_path(prepared_html: Option<&str>, preview_path: &Path) -> Result<PathBuf, AppError> {
+    if let Some(raw) = prepared_html {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            let html = PathBuf::from(trimmed);
+            if html.is_file() {
+                return Ok(html);
+            }
+        }
+    }
+    if preview_path.is_file() {
+        return Ok(preview_path.to_path_buf());
+    }
+    Err(AppError::not_found("打印源文件不存在，请重新打开打印预览"))
+}
+
+#[cfg(windows)]
+fn print_system_webview2_blocking(app: &AppHandle, source: &Path) -> Result<(), AppError> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use webview2_com::NavigationCompletedEventHandler;
+    use windows_core::Interface;
+
+    let url = tauri::Url::from_file_path(source)
+        .or_else(|_| tauri::Url::from_file_path(std::fs::canonicalize(source).map_err(|_| ())?))
+        .map_err(|_| AppError::invalid_argument("打印源文件路径无法转换为 URL"))?;
+    let label = format!("quire-system-print-{}", unique_suffix());
+    let (win_tx, win_rx) = std::sync::mpsc::channel::<Result<tauri::WebviewWindow, String>>();
+    let app_main = app.clone();
+    let label_main = label.clone();
+    app.run_on_main_thread(move || {
+        let res = tauri::WebviewWindowBuilder::new(&app_main, &label_main, tauri::WebviewUrl::External(url))
+            .title("打印 - Quire")
+            .visible(true)
+            .inner_size(960.0, 760.0)
+            .build();
+        let _ = win_tx.send(res.map_err(|e| e.to_string()));
+    })
+    .map_err(|e| AppError::io(format!("无法调度 WebView2 打印窗口创建：{e}")))?;
+    let window = match win_rx.recv_timeout(Duration::from_secs(15)) {
+        Ok(Ok(w)) => w,
+        Ok(Err(e)) => return Err(AppError::io(format!("创建打印窗口失败：{e}"))),
+        Err(_) => return Err(AppError::render_timeout(15_000)),
+    };
+    let window_for_close = window.clone();
+    let (ev_tx, ev_rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    let ev_tx_with = ev_tx.clone();
+    let with_res = window.with_webview(move |platform| {
+        let setup = (|| -> Result<(), String> {
+            let controller = platform.controller();
+            let webview = unsafe { controller.CoreWebView2() }.map_err(|e| format!("CoreWebView2: {e}"))?;
+            let webview16 = webview
+                .cast::<ICoreWebView2_16>()
+                .map_err(|e| format!("当前 WebView2 运行时不支持系统打印（ICoreWebView2_16）：{e}"))?;
+            let tx_nav = ev_tx.clone();
+            let webview16_for_nav = webview16.clone();
+            let mut token = 0i64;
+            unsafe {
+                webview
+                    .add_NavigationCompleted(
+                        &NavigationCompletedEventHandler::create(Box::new(move |_sender, args| {
+                            let ok = args
+                                .as_ref()
+                                .map(|a| {
+                                    let mut b = windows_core::BOOL(0);
+                                    a.IsSuccess(&mut b).is_ok() && b.as_bool()
+                                })
+                                .unwrap_or(false);
+                            if !ok {
+                                let _ = tx_nav.send(Err("打印文档加载失败".into()));
+                                return Ok(());
+                            }
+                            std::thread::sleep(Duration::from_millis(300));
+                            match webview16_for_nav
+                                .ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM)
+                            {
+                                Ok(()) => {
+                                    let _ = tx_nav.send(Ok(()));
+                                }
+                                Err(e) => {
+                                    let _ = tx_nav.send(Err(format!("调起系统打印对话框失败：{e}")));
+                                }
+                            }
+                            Ok(())
+                        })),
+                        &mut token,
+                    )
+                    .map_err(|e| format!("add_NavigationCompleted: {e}"))?;
+            }
+            Ok(())
+        })();
+        if let Err(e) = setup {
+            let _ = ev_tx_with.send(Err(e));
+        }
+    });
+    if let Err(e) = with_res {
+        let _ = window_for_close.close();
+        return Err(AppError::io(format!("访问 WebView2 失败：{e}")));
+    }
+    match ev_rx.recv_timeout(Duration::from_secs(20)) {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(e)) => {
+            let _ = window_for_close.close();
+            Err(AppError::io(format!("系统打印失败：{e}")))
+        }
+        Err(_) => {
+            let _ = window_for_close.close();
+            Err(AppError::io("系统打印超时：未收到打印页面加载完成回调"))
+        }
+    }
+}
+
 pub async fn print_export_print_impl(
+    app: &AppHandle,
     m2: Arc<M2Backend>,
     export_id: String,
 ) -> Result<(), AppError> {
     let meta = load_prepared(&m2, &export_id)?;
     let dir = ensure_cache_dir(&m2)?;
     let preview_path = dir.join(format!("preview-{}.pdf", meta.export_id));
-    if !preview_path.is_file() {
-        return Err(AppError::not_found("预览尚未生成"));
-    }
+    let source = print_source_path(meta.html_path.as_deref(), &preview_path)?;
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let escaped = preview_path.display().to_string().replace('\'', "''");
-        let script = format!("Start-Process -LiteralPath '{}' -Verb Print", escaped);
-        let status = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
-            .creation_flags(CREATE_NO_WINDOW)
-            .status()
-            .map_err(|e| AppError::io(format!("无法调用系统打印：{e}")))?;
-        if !status.success() {
-            return Err(AppError::io("系统打印失败：默认 PDF 处理程序未接受打印请求"));
-        }
-        Ok(())
+        print_system_webview2_blocking(app, &source)
     }
     #[cfg(not(windows))]
     {
+        let _ = (app, source);
         Err(AppError::unsupported_format("当前平台不支持系统打印"))
     }
 }
@@ -1912,10 +2011,11 @@ pub async fn print_export_thumbnails(
 
 #[tauri::command]
 pub async fn print_export_print(
+    app: AppHandle,
     m2: State<'_, M2State>,
     export_id: String,
 ) -> Result<(), AppError> {
-    print_export_print_impl(m2.backend()?, export_id).await
+    print_export_print_impl(&app, m2.backend()?, export_id).await
 }
 
 fn make_progress(
@@ -2182,6 +2282,30 @@ mod tests {
         let out = embed_local_images_in_html("<p><img src=\"a.png\"></p><img src=\"https://x/y.png\">", &dir);
         assert!(out.contains("src=\"data:image/png;base64,"));
         assert!(out.contains("https://x/y.png"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn print_source_prefers_prepared_html_and_falls_back_to_preview_pdf() {
+        let dir = std::env::temp_dir().join(format!("quire-print-src-{}", unique_suffix()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let html = dir.join("doc.html");
+        let pdf = dir.join("preview.pdf");
+        // 1) 只有预览 PDF 时使用 PDF。
+        std::fs::write(&pdf, b"%PDF-1.4\n").unwrap();
+        assert_eq!(print_source_path(None, &pdf).unwrap(), pdf);
+        assert_eq!(print_source_path(Some(""), &pdf).unwrap(), pdf);
+        // 2) 准备阶段存在 HTML 时优先 HTML（DOCX/XLSX 编辑内容）。
+        std::fs::write(&html, "<html></html>").unwrap();
+        assert_eq!(print_source_path(Some(html.to_str().unwrap()), &pdf).unwrap(), html);
+        // 3) HTML 路径失效则回退到 PDF。
+        std::fs::remove_file(&html).unwrap();
+        assert_eq!(print_source_path(Some(html.to_str().unwrap()), &pdf).unwrap(), pdf);
+        // 4) 两者均缺失给出明确错误。
+        std::fs::remove_file(&pdf).unwrap();
+        let err = print_source_path(Some(html.to_str().unwrap()), &pdf).unwrap_err();
+        let v = serde_json::to_value(&err).unwrap();
+        assert_eq!(v["code"], "NOT_FOUND");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

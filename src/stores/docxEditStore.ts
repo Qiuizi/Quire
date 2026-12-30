@@ -1,6 +1,7 @@
 //! M3-C DOCX property-level editing state (never structural edits).
 import { createStore } from "../lib/store";
 import type { DocxBlock, DocxEditSession, DocxPatch } from "../services/contractM3";
+import { docxBlockEditable } from "../viewers/office/docxBlockModel";
 
 export interface DocxEditState {
   session: DocxEditSession | null;
@@ -31,7 +32,7 @@ export function setDocxSelectedIndex(index: number): void {
   store.set({ ...store.get(), selectedIndex: Math.max(0, index) });
 }
 export function selectedDocxBlock(state: DocxEditState): DocxBlock | null {
-  return state.blocks.find((b) => b.paragraphIndex === state.selectedIndex) ?? state.blocks.find((b) => b.editable) ?? state.blocks[0] ?? null;
+  return state.blocks.find((b) => b.paragraphIndex === state.selectedIndex) ?? state.blocks.find(docxBlockEditable) ?? state.blocks[0] ?? null;
 }
 
 /** Complex blocks are locked: reject any patch target and keep other edits intact. */
@@ -40,7 +41,7 @@ export function guardReadOnlyPatch(blocks: DocxBlock[], patch: DocxPatch): { ok:
   for (const idx of idxs) {
     const b = blocks.find((x) => x.paragraphIndex === idx);
     if (!b) return { ok: false, reasons: ["blockNotFound"] };
-    if (!b.editable) return { ok: false, reasons: b.readOnlyReasons.length ? b.readOnlyReasons : ["complexBlock"] };
+    if (!docxBlockEditable(b)) return { ok: false, reasons: b.readOnlyReasons.length ? b.readOnlyReasons : ["complexBlock"] };
   }
   return { ok: true };
 }

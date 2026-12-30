@@ -12,7 +12,8 @@ import { toast } from "../../stores/notificationStore";
 import { loadDocxBlocksForExport, loadXlsxExportSheets } from "../../export/pdf/exportSources";
 import { docxBlocksToHtml } from "../../export/pdf/docxExportHtml";
 import { sheetsToHtml, csvToSheet } from "../../export/pdf/sheetExportHtml";
-import { defaultPrintTargetPath, exportProgressPercent, normalizePdfTarget } from "./printDialogModel";
+import { defaultPrintTargetPath, exportProgressPercent, normalizePdfTarget, printFailureMessage } from "./printDialogModel";
+import { errorMessage } from "../../services/errors";
 
 export function pdfExportErrorMessage(e: unknown): string {
   const err = e as { code?: string; details?: { reason?: string } };
@@ -90,7 +91,7 @@ export default function PrintExportDialog({ adapter, title, onClose }: { adapter
         if (!blocks.length) throw new Error("DOCX 未返回可渲染内容");
         return docxBlocksToHtml(title, blocks, includeAnnotations);
       } catch (e) {
-        throw new Error(`DOCX 渲染失败：${e instanceof Error ? e.message : String(e)}`);
+        throw new Error(`DOCX 渲染失败：${errorMessage(e)}`);
       }
     }
     if (kind === "xlsx") {
@@ -102,7 +103,7 @@ export default function PrintExportDialog({ adapter, title, onClose }: { adapter
         if (!sheets.length) throw new Error("XLSX 未返回工作表数据");
         return sheetsToHtml(title, sheets);
       } catch (e) {
-        throw new Error(`XLSX 渲染失败：${e instanceof Error ? e.message : String(e)}`);
+        throw new Error(`XLSX 渲染失败：${errorMessage(e)}`);
       }
     }
     if (kind === "csv") {
@@ -110,7 +111,7 @@ export default function PrintExportDialog({ adapter, title, onClose }: { adapter
         const f = await ipcM2.readTextForEdit(adapter.handle.docId, adapter.handle.rev);
         return sheetsToHtml(title, [csvToSheet(title, f.text)]);
       } catch (e) {
-        throw new Error(`CSV 读取失败：${e instanceof Error ? e.message : String(e)}`);
+        throw new Error(`CSV 读取失败：${errorMessage(e)}`);
       }
     }
     return null;
@@ -140,9 +141,10 @@ export default function PrintExportDialog({ adapter, title, onClose }: { adapter
           const bust = Date.now();
           setThumbs(tl.map((t) => ({ ...t, url: `${convertFileSrc(t.path)}?t=${bust}` })));
         } catch { setThumbs([]); }
-      } catch {
+      } catch (e) {
         setPreviewUrl(null);
         setPreviewUnavailable(true);
+        setError(`预览生成失败：${errorMessage(e)}`);
       } finally {
         previewRidRef.current = null;
         setPreviewBusy(false);
@@ -167,7 +169,13 @@ export default function PrintExportDialog({ adapter, title, onClose }: { adapter
       if (p.pageCount != null) setPageCount(p.pageCount);
       schedulePreview(p.exportId);
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : pdfExportErrorMessage(e));
+      const generic = pdfExportErrorMessage(e);
+      const msg = e instanceof Error && e.message
+        ? e.message
+        : generic !== "导出失败"
+          ? generic
+          : errorMessage(e);
+      setError(msg);
     }
   };
 
@@ -229,12 +237,14 @@ export default function PrintExportDialog({ adapter, title, onClose }: { adapter
 
   const doPrint = async () => {
     if (!prepared || !previewUrl || printing) return;
+    setError("");
     setPrinting(true);
     try {
       await ipcM3.printExportPrint(prepared.exportId);
     } catch (e) {
-      const err = e as { code?: string; message?: string };
-      toast(err?.code === "NOT_FOUND" ? "预览尚未生成，请稍候再打印" : "无法调用系统打印");
+      const msg = printFailureMessage(e);
+      setError(msg);
+      toast(msg);
     } finally {
       setPrinting(false);
     }

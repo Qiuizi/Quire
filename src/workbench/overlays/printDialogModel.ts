@@ -1,4 +1,18 @@
 /** Pure helpers for the print preview dialog (layout-independent, unit-tested). */
+import { errorMessage } from "../../services/errors";
+
+export function printFailureMessage(e: unknown): string {
+  const rec = e as { code?: string; message?: unknown; error?: unknown; reason?: unknown } | null;
+  if (rec?.code === "NOT_FOUND") return "预览尚未生成，请稍候再打印";
+  if (rec && typeof rec === "object") {
+    const hasDetail = [rec.message, rec.error, rec.reason].some((v) => typeof v === "string" && v.trim());
+    if (!hasDetail) return "无法调用系统打印";
+  }
+  if (e == null || (typeof e === "string" && !e.trim())) return "无法调用系统打印";
+  const detail = errorMessage(e);
+  if (!detail || detail === "操作失败" || detail === "导出失败" || detail === "无法读取文件") return "无法调用系统打印";
+  return `无法调用系统打印：${detail}`;
+}
 
 export function defaultPrintTargetPath(sourcePath: string): string {
   const slash = Math.max(sourcePath.lastIndexOf("\\"), sourcePath.lastIndexOf("/"));

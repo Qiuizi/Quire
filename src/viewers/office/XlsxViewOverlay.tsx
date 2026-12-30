@@ -6,12 +6,21 @@ import { isTauri } from "../../services/env";
 import { ipcV040 } from "../../services/ipcV040";
 import { ipcM2 } from "../../services/ipcM2";
 import type { XlsxCellM2 } from "../../services/contractM2";
-import { colName, frozenDividers, parseRangeRef, formatStats, type XlsxFilterState, type XlsxViewInfo } from "../../services/contractV040";
-import { filterRowsFromChunk, filterValueList, hiddenRowNumbers, statsForCell, type FilterRow } from "./xlsxViewOverlayData";
+import { colName, frozenDividers, parseRangeRef, formatStats, selectionStats, type SelectionStats, type XlsxFilterState, type XlsxViewInfo } from "../../services/contractV040";
+import {
+  filterRowsFromChunk, filterValueList, hiddenRowNumbers, readSelectionRects, selectionKey, statsForCells, statsForCell,
+  type FilterRow, type SelectionStateLike, type SheetDimensions,
+} from "./xlsxViewOverlayData";
+import { syncViewerHiddenRows } from "./xlsxRowVisibility";
 import { useXlsxModel, xlsxSelectCell } from "./xlsxEditModel";
 import { ensureRecalcSession, useRecalcState } from "./xlsxRecalcStore";
 import { useLayout } from "../../stores/layoutStore";
 
+function liveSheetIndexOf(viewer: OfficeXlsxViewer | null, fallback: number): number {
+  if (!viewer) return fallback;
+  const idx = (viewer as unknown as { sheetIndex?: number }).sheetIndex;
+  return typeof idx === "number" && Number.isFinite(idx) && idx >= 0 ? idx : fallback;
+}
 
 export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: string; adapter: AdapterRuntime; viewer: OfficeXlsxViewer | null }) {
   const m = useXlsxModel(tabId);
@@ -22,18 +31,25 @@ export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: str
   const [openCol, setOpenCol] = useState<number | null>(null);
   const [popoverPos, setPopoverPos] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
   const [filterRows, setFilterRows] = useState<FilterRow[]>([]);
-  const [statCell, setStatCell] = useState<XlsxCellM2 | null>(null);
+  const [selStats, setSelStats] = useState<SelectionStats>(() => selectionStats([]));
+  const [issueCells, setIssueCells] = useState<Record<string, XlsxCellM2>>({});
   const [tick, setTick] = useState(0);
+  void tick;
   const sessionId = m.session?.sessionId ?? rec.sessionId;
+  const liveSheet = m.editing ? m.activeSheet : liveSheetIndexOf(viewer, m.activeSheet);
   const range = useMemo(() => parseRangeRef(view?.autoFilterRef ?? null), [view?.autoFilterRef]);
+  const sheetDims: SheetDimensions | null = useMemo(() => {
+    const s = m.session?.sheets?.[liveSheet] ?? rec.sheets?.[liveSheet];
+    return s ? { rowCount: s.rowCount, columnCount: s.columnCount } : null;
+  }, [m.session, rec.sheets, liveSheet]);
 
   useEffect(() => {
-    setFilter(null); setOpenCol(null); setFilterRows([]);
-    if (!isTauri) { setView({ sheetIndex: m.activeSheet, frozen: { rows: 1, cols: 0 }, autoFilter: true, autoFilterRef: "A1:C4" }); return; }
+    setFilter(null); setOpenCol(null); setFilterRows([]); setView(null); setIssueCells({});
+    if (!isTauri) { setView({ sheetIndex: liveSheet, frozen: { rows: 1, cols: 0 }, autoFilter: true, autoFilterRef: "A1:C4" }); return; }
     let alive = true;
-    void ipcV040.xlsxGetView(adapter.handle.docId, adapter.handle.rev, m.activeSheet).then((v) => { if (alive) setView(v); }).catch(() => { if (alive) setView(null); });
+    void ipcV040.xlsxGetView(adapter.handle.docId, adapter.handle.rev, liveSheet).then((v) => { if (alive) setView(v); }).catch(() => { if (alive) setView(null); });
     return () => { alive = false; };
-  }, [m.activeSheet, adapter.handle.docId, adapter.handle.rev]);
+  }, [liveSheet, adapter.handle.docId, adapter.handle.rev]);
 
   useEffect(() => {
     if (!isTauri || sessionId) return;
@@ -49,7 +65,7 @@ export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: str
   /* Reload the full filter range from the live session (works in both read and edit modes). */
   useEffect(() => {
     let alive = true;
-    if (!isTauri || !view?.autoFilter || !range || !sessionId) { setFilterRows([]); return; }
+    if (!isTauri || !view || view.sheetIndex !== liveSheet || !view.autoFilter || !range || !sessionId) { setFilterRows([]); return; }
     const rowCount = Math.max(0, range.r2 - range.r1);
     const colCount = Math.max(0, range.c2 - range.c1 + 1);
     if (rowCount <= 0 || colCount <= 0) { setFilterRows([]); return; }
@@ -64,7 +80,7 @@ export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: str
           const rc = Math.min(rowsPer, rowCount - r);
           for (let c = 0; c < colCount; c += chunkCols) {
             const cc = Math.min(chunkCols, colCount - c);
-            const win = await ipcM2.xlsxReadWindow(sessionId, m.activeSheet, rowStart + r, rc, colStart + c, cc);
+            const win = await ipcM2.xlsxReadWindow(sessionId, liveSheet, rowStart + r, rc, colStart + c, cc);
             const chunk = filterRowsFromChunk(win.cells, range.r1 + 1 + r, range.c1 + c);
             for (let i = 0; i < chunk.length; i += 1) {
               const rowIdx = r + i;
@@ -82,33 +98,96 @@ export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: str
       }
     })();
     return () => { alive = false; };
-  }, [sessionId, m.activeSheet, view?.autoFilter, view?.autoFilterRef, m.overrideCells]);
+  }, [sessionId, liveSheet, view, m.overrideCells]);
 
-  /* Repaint overlay geometry periodically so masks follow scrolling/zoom. */
+  /* Repaint overlay geometry periodically so masks/badges follow scrolling/zoom. */
   useEffect(() => {
     if (!viewer) return;
     const id = window.setInterval(() => setTick((t) => (t + 1) % 1_000_000), 180);
     return () => window.clearInterval(id);
   }, [viewer]);
 
-  /* Status-bar stats follow the real value of the currently selected cell. */
-  const activeAddr = useMemo(() => {
-    if (m.editing) return m.activeCell;
-    const sel = viewer?.selectionState;
-    const ac = sel?.activeCell;
-    if (ac) return `${colName(ac.col)}${ac.row}`;
-    return m.activeCell;
-  }, [m.editing, m.activeCell, viewer, tick]);
+  const hiddenRows = useMemo(() => hiddenRowNumbers(filterRows, filter, range), [filter, filterRows, range]);
+  /* Actually hide filtered rows in the worksheet projection (virtual scroll reflows, row numbers skip). */
+  useEffect(() => {
+    if (!viewer || !view || view.sheetIndex !== liveSheet) return;
+    syncViewerHiddenRows(viewer, hiddenRows);
+  }, [viewer, view, liveSheet, hiddenRows]);
+  useEffect(() => () => { if (viewer) syncViewerHiddenRows(viewer, []); }, [viewer]);
+
+  /* Status-bar stats: edit mode uses the active cell; read mode follows the native selection (drag / Shift range). */
+  const selection = (viewer?.selectionState ?? null) as SelectionStateLike | null;
+  const selKey = m.editing ? "" : selectionKey(selection);
   useEffect(() => {
     let alive = true;
-    if (!isTauri || !sessionId) { setStatCell(m.cell); return; }
-    void ipcM2.xlsxCellGet(sessionId, m.activeSheet, activeAddr).then((c) => { if (alive) setStatCell(c); }).catch(() => { if (alive) setStatCell(null); });
+    if (!isTauri || !sessionId) { setSelStats(selectionStats([])); return; }
+    if (m.editing) {
+      void ipcM2.xlsxCellGet(sessionId, m.activeSheet, m.activeCell)
+        .then((c) => { if (alive) setSelStats(statsForCell(c)); })
+        .catch(() => { if (alive) setSelStats(selectionStats([])); });
+      return () => { alive = false; };
+    }
+    const rects = readSelectionRects(selection, sheetDims);
+    if (!rects.length) { setSelStats(selectionStats([])); return; }
+    void (async () => {
+      try {
+        const cells: Array<XlsxCellM2 | null> = [];
+        const chunkCols = 25;
+        const rowsPer = Math.max(1, Math.floor(20_000 / chunkCols));
+        for (const rect of rects) {
+          for (let r = 0; r < rect.rowCount; r += rowsPer) {
+            const rc = Math.min(rowsPer, rect.rowCount - r);
+            for (let c = 0; c < rect.colCount; c += chunkCols) {
+              const cc = Math.min(chunkCols, rect.colCount - c);
+              const win = await ipcM2.xlsxReadWindow(sessionId, liveSheet, rect.row0 + r, rc, rect.col0 + c, cc);
+              for (const row of win.cells ?? []) for (const cell of row ?? []) cells.push(cell ?? null);
+            }
+          }
+        }
+        if (alive) setSelStats(statsForCells(cells));
+      } catch {
+        if (alive) setSelStats(selectionStats([]));
+      }
+    })();
     return () => { alive = false; };
-  }, [sessionId, m.activeSheet, activeAddr, m.cell, m.overrideCells]);
+  }, [sessionId, m.editing, m.activeSheet, liveSheet, m.activeCell, m.cell, m.overrideCells, selKey, sheetDims, rec.changedCells]);
 
-  const hiddenRows = useMemo(() => hiddenRowNumbers(filterRows, filter, range), [filter, filterRows, range]);
+  /* Read mode: scan the current sheet once the session/view is ready and badge error/unsupported cells immediately. */
+  useEffect(() => {
+    let alive = true;
+    if (!isTauri || m.editing || !sessionId || !view || view.sheetIndex !== liveSheet || !sheetDims) { setIssueCells({}); return; }
+    const maxRows = Math.min(Math.max(0, sheetDims.rowCount), 1200);
+    const maxCols = Math.min(Math.max(0, sheetDims.columnCount), 50);
+    if (maxRows <= 0 || maxCols <= 0) { setIssueCells({}); return; }
+    const chunkCols = 25;
+    const rowsPer = Math.max(1, Math.floor(20_000 / chunkCols));
+    void (async () => {
+      try {
+        const found: Record<string, XlsxCellM2> = {};
+        for (let r = 0; r < maxRows; r += rowsPer) {
+          const rc = Math.min(rowsPer, maxRows - r);
+          for (let c = 0; c < maxCols; c += chunkCols) {
+            const cc = Math.min(chunkCols, maxCols - c);
+            const win = await ipcM2.xlsxReadWindow(sessionId, liveSheet, r, rc, c, cc);
+            for (const row of win.cells ?? []) {
+              for (const cell of row ?? []) {
+                if (!cell) continue;
+                if (cell.valueType === "error" || cell.unsupported || cell.recalcState === "unsupported") {
+                  found[cell.address] = cell;
+                }
+              }
+            }
+          }
+        }
+        if (alive) setIssueCells(found);
+      } catch {
+        if (alive) setIssueCells({});
+      }
+    })();
+    return () => { alive = false; };
+  }, [sessionId, m.editing, liveSheet, view, sheetDims, rec.sessionId, rec.changedCells, rec.summary?.status, rec.errorTotal]);
 
-  const stats = useMemo(() => statsForCell(statCell), [statCell]);
+  const stats = selStats;
 
   if (!layout.rightOpen && !view) return null;
   if (!m.editing && !view) return null;
@@ -154,24 +233,22 @@ export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: str
     <div className="xlsx-view-overlay" style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 3, overflow: "hidden" }}>
       {view && cr && frozen.rows > 0 ? (() => { const r = geom(`A${frozen.rows}`); return r ? <div className="xlsx-freeze-line-h" style={{ position: "absolute", left: r.x, top: r.y + r.height, width: cr.width, height: 1, background: "var(--border-strong, #9aa3b2)", zIndex: 2 }} /> : null; })() : null}
       {view && cr && frozen.cols > 0 ? (() => { const r = geom(`${colName(frozen.cols)}1`); return r ? <div className="xlsx-freeze-line-v" style={{ position: "absolute", left: r.x + r.width, top: r.y, width: 1, height: cr.height, background: "var(--border-strong, #9aa3b2)", zIndex: 2 }} /> : null; })() : null}
-      {hiddenRows.map((row) => {
-        const r = geom(`A${row}`);
+      {!m.editing && view && view.sheetIndex === liveSheet ? Object.entries(issueCells).map(([addr, cell]) => {
+        const r = geom(addr);
         if (!r) return null;
+        const isError = cell.valueType === "error";
+        const isUnsupported = Boolean(cell.unsupported) || cell.recalcState === "unsupported";
+        if (!isError && !isUnsupported) return null;
         return (
-          <div
-            key={`hidden-${row}`}
-            className="xlsx-filter-mask"
-            aria-hidden="true"
-            style={{
-              position: "absolute", left: 0, top: r.y, width: (cr?.width ?? 800) + r.x, height: r.height,
-              background: "var(--surface-paper, #ffffff)", pointerEvents: "auto", zIndex: 1,
-            }}
-            onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
-            onDoubleClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
-          />
+          <div key={`issue-${addr}`} style={{ position: "absolute", left: r.x, top: r.y, width: r.width, height: r.height, pointerEvents: "none", zIndex: 2 }}>
+            <span
+              className={`xlsx-cell-badge ${isError ? "is-error" : "is-unsupported"}`}
+              title={isError ? `公式错误：${cell.display || String(cell.value ?? "错误")}` : `不支持的函数：${cell.display || cell.formula || ""}`}
+            >{isError ? "!" : "?"}</span>
+          </div>
         );
-      })}
-      {view?.autoFilter && range ? cols.map((c) => {
+      }) : null}
+      {view?.autoFilter && range && view.sheetIndex === liveSheet ? cols.map((c) => {
         const r = geom(`${colName(c)}${range.r1}`);
         if (!r) return null;
         const active = filter?.column === c;
@@ -196,8 +273,8 @@ export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: str
           aria-label={`筛选 ${colName(openCol)}`}
           style={{
             position: "fixed", left: popoverPos.left, top: popoverPos.top, zIndex: 400,
-            background: "var(--surface-raised, #fff)", color: "var(--text-primary, #111827)",
-            border: "1px solid var(--border, #d5d9e2)", borderRadius: 10, padding: 10,
+            background: "#ffffff", color: "#111827",
+            border: "1px solid #d5d9e2", borderRadius: 10, padding: 10,
             width: 248, boxShadow: "0 12px 32px rgba(15, 23, 42, 0.22)", pointerEvents: "auto",
             display: "flex", flexDirection: "column", gap: 8, fontSize: 12.5,
           }}
@@ -209,7 +286,7 @@ export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: str
             placeholder="文本包含…"
             value={searchText}
             autoFocus
-            style={{ width: "100%", boxSizing: "border-box", padding: "5px 8px", borderRadius: 7, border: "1px solid var(--border, #d5d9e2)", background: "var(--surface-sunken, #fff)", color: "inherit" }}
+            style={{ width: "100%", boxSizing: "border-box", padding: "5px 8px", borderRadius: 7, border: "1px solid #d5d9e2", background: "#ffffff", color: "inherit" }}
             onChange={(e) => {
               const text = e.target.value;
               setFilter({ column: openCol, selected: selectedForCol, contains: text });
@@ -218,10 +295,10 @@ export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: str
           <div style={{ display: "flex", gap: 6 }}>
             <button type="button" style={{ fontSize: 11.5 }} onClick={() => setFilter({ column: openCol, selected: null, contains: searchText })}>全选</button>
             <button type="button" style={{ fontSize: 11.5 }} onClick={() => setFilter({ column: openCol, selected: [], contains: searchText })}>全不选</button>
-            <span style={{ marginLeft: "auto", color: "var(--text-secondary, #6b7280)", fontSize: 11.5 }}>显示 {hiddenRows.length === 0 ? allRows.length : allRows.length - hiddenRows.length}/{allRows.length}</span>
+            <span style={{ marginLeft: "auto", color: "#6b7280", fontSize: 11.5 }}>显示 {hiddenRows.length === 0 ? allRows.length : allRows.length - hiddenRows.length}/{allRows.length}</span>
           </div>
           <div className="xlsx-filter-values" style={{ maxHeight: 190, overflow: "auto", display: "flex", flexDirection: "column", gap: 3, padding: "2px 0" }}>
-            {listedValues.length === 0 ? <span style={{ color: "var(--text-secondary, #6b7280)" }}>无匹配值</span> : listedValues.map((v) => (
+            {listedValues.length === 0 ? <span style={{ color: "#6b7280" }}>无匹配值</span> : listedValues.map((v) => (
               <label key={v || "__blank"} style={{ display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 <input
                   type="checkbox"

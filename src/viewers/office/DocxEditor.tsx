@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useCurrentAdapter } from "../AdapterContext";
 import { ipcM3 } from "../../services/ipcM3";
 import type { DocxBlock, DocxEditSession, DocxPatch } from "../../services/contractM3";
@@ -8,6 +8,8 @@ import DocxReadOnlyLock from "./DocxReadOnlyLock";
 import { docxApplyList, docxChangeListLevel, docxListMarkerLabels, docxOverwriteFlow, docxSaveAsFlow, type DocxListAction } from "./docxEditActions";
 import { applyDocxLinkPatch, buildRemoveLinkPatch, buildSetLinkPatch, charRangeFromSelection, hyperlinkAt, linkTextForRange, loadDocxBookmarks, openDocxLink, validateLinkAddress } from "./docxLinkActions";
 import { getFocusedTabId } from "../../stores/splitStore";
+import { docxBlockEditable, docxTextSegments } from "./docxBlockModel";
+import { groupDocxTableCells } from "./docxTableGroups";
 
 /** M3-C DOCX property-only editor: chunked DocxBlock list, 5s draft sync, save-as default. */
 export default function DocxEditor() {
@@ -91,7 +93,7 @@ export default function DocxEditor() {
     window.addEventListener("keydown", onKey, true);
     const onLinkOpen = () => {
       const st = getDocxEdit();
-      const b = st.blocks.find((x) => x.paragraphIndex === st.selectedIndex) ?? st.blocks.find((x) => x.editable);
+      const b = st.blocks.find((x) => x.paragraphIndex === st.selectedIndex) ?? st.blocks.find(docxBlockEditable);
       if (!b) return;
       const root = document.querySelector<HTMLElement>(`.m3-docx-block[data-paragraph-index="${b.paragraphIndex}"] .m3-docx-editable`);
       const picked = root ? charRangeFromSelection(root) : null;
@@ -139,6 +141,7 @@ export default function DocxEditor() {
 
   /* Editing mode list markers: bullets by level, numbered counters per list instance. */
   const listMarkers = useMemo(() => docxListMarkerLabels(state.blocks), [state.blocks]);
+  const grouped = useMemo(() => groupDocxTableCells(state.blocks), [state.blocks]);
 
   const editBlock = async (b: DocxBlock, text: string) => {
     if (!state.session) return;
@@ -158,6 +161,48 @@ export default function DocxEditor() {
 
   if (loading) return <div className="docx-editor-loading">正在载入 DOCX 编辑会话…</div>;
   if (!state.session) return <div className="docx-editor-loading">无法进入 DOCX 编辑，请阅读模式查看。</div>;
+  const renderInlineText = (b: DocxBlock, readOnlyLinks = false): ReactNode => {
+    if (!b.hyperlinks?.length) return b.text;
+    return docxTextSegments(b).map((seg, i) => seg.link ? (
+      <span
+        key={`seg-${i}`}
+        className="m3-docx-link"
+        data-href={seg.link.target.kind === "external" ? seg.link.target.url : `#${seg.link.target.bookmark}`}
+        title={seg.link.target.kind === "external" ? seg.link.target.url : `#${seg.link.target.bookmark}`}
+        contentEditable={readOnlyLinks ? undefined : false}
+        suppressContentEditableWarning
+      >{seg.text}</span>
+    ) : <span key={`seg-${i}`}>{seg.text}</span>);
+  };
+  const renderBlock = (b: DocxBlock) => docxBlockEditable(b) ? (
+    <div key={b.paragraphIndex} className={`m3-docx-block m3-docx-${b.kind}${b.list ? " has-list" : ""}${state.selectedIndex === b.paragraphIndex ? " is-selected" : ""}`} data-paragraph-index={b.paragraphIndex} data-list-kind={b.list?.listKind ?? "none"} data-list-level={b.list?.level ?? 0} data-heading={b.headingLevel ?? undefined} style={b.list ? { paddingLeft: Math.max(0, b.list.level ?? 0) * 18 } : undefined} onMouseDown={() => setDocxSelectedIndex(b.paragraphIndex)}>
+      {b.list ? <span className="m3-docx-list-marker" aria-hidden="true">{listMarkers.get(b.paragraphIndex) ?? "•"}</span> : null}
+      <div
+        className="m3-docx-editable"
+        contentEditable={state.session?.editable ?? false}
+        suppressContentEditableWarning
+        spellCheck={false}
+        onFocus={() => setDocxSelectedIndex(b.paragraphIndex)}
+        onClick={(e) => {
+          if (!(e.ctrlKey || e.metaKey)) return;
+          const root = e.currentTarget;
+          const cr = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+          if (!cr) return;
+          const pre = document.createRange(); pre.selectNodeContents(root); pre.setEnd(cr.startContainer, cr.startOffset);
+          const hl = hyperlinkAt(b, pre.toString().length);
+          if (hl) { e.preventDefault(); void openDocxLink(hl.target); }
+        }}
+        onBlur={(e) => {
+          const next = e.currentTarget.textContent ?? "";
+          if (next !== b.text) void editBlock(b, next);
+        }}
+      >{renderInlineText(b)}</div>
+    </div>
+  ) : (
+    <DocxReadOnlyLock key={b.paragraphIndex} onBlocked={() => toast("此区域包含复杂排版对象，为保护原件已设为只读，导出时将完整保留")}>
+      <div className="m3-docx-block m3-docx-locked" data-reasons={b.readOnlyReasons.join(",")}>{renderInlineText(b, true)}</div>
+    </DocxReadOnlyLock>
+  );
   return (
     <div className="m3-docx-editor" data-block-count={state.blocks.length}>
       {ctxMenu ? (
@@ -222,35 +267,31 @@ export default function DocxEditor() {
         </div>
       ) : null}
       {!state.session.editable ? <div className="m3-docx-readonly-banner" role="status">当前文档以只读方式打开：{state.session.readOnlyReason ?? "受保护"}</div> : null}
-      {state.blocks.map((b) => b.editable ? (
-        <div key={b.paragraphIndex} className={`m3-docx-block m3-docx-${b.kind}${b.list ? " has-list" : ""}${state.selectedIndex === b.paragraphIndex ? " is-selected" : ""}`} data-paragraph-index={b.paragraphIndex} data-list-kind={b.list?.listKind ?? "none"} data-list-level={b.list?.level ?? 0} data-heading={b.headingLevel ?? undefined} style={b.list ? { paddingLeft: Math.max(0, b.list.level ?? 0) * 18 } : undefined} onMouseDown={() => setDocxSelectedIndex(b.paragraphIndex)}>
-          {b.list ? <span className="m3-docx-list-marker" aria-hidden="true">{listMarkers.get(b.paragraphIndex) ?? "•"}</span> : null}
-          <div
-            className="m3-docx-editable"
-            contentEditable={state.session?.editable ?? false}
-            suppressContentEditableWarning
-            spellCheck={false}
-            onFocus={() => setDocxSelectedIndex(b.paragraphIndex)}
-            onClick={(e) => {
-              if (!(e.ctrlKey || e.metaKey)) return;
-              const root = e.currentTarget;
-              const cr = document.caretRangeFromPoint?.(e.clientX, e.clientY);
-              if (!cr) return;
-              const pre = document.createRange(); pre.selectNodeContents(root); pre.setEnd(cr.startContainer, cr.startOffset);
-              const hl = hyperlinkAt(b, pre.toString().length);
-              if (hl) { e.preventDefault(); void openDocxLink(hl.target); }
-            }}
-            onBlur={(e) => {
-              const next = e.currentTarget.textContent ?? "";
-              if (next !== b.text) void editBlock(b, next);
-            }}
-          >{b.text}</div>
+      {grouped.map((item) => item.kind === "table" ? (
+        <div
+          key={`table-${item.table.tableIndex}-${item.table.blocks[0]?.paragraphIndex ?? 0}`}
+          className="m3-docx-table-wrap"
+          data-table-index={item.table.tableIndex}
+        >
+          <table className="m3-docx-table" role="table">
+            <tbody>
+              {item.table.rows.map((r) => (
+                <tr key={r.row}>
+                  {r.cells.map((cell, c) => (
+                    <td
+                      key={`${r.row}-${c}`}
+                      className="m3-docx-table-cell"
+                      data-paragraph-index={cell?.paragraphIndex}
+                      data-row={r.row}
+                      data-col={c}
+                    >{cell ? renderInlineText(cell, true) : null}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      ) : (
-        <DocxReadOnlyLock key={b.paragraphIndex} onBlocked={() => toast("此区域包含复杂排版对象，为保护原件已设为只读，导出时将完整保留")}>
-          <div className="m3-docx-block m3-docx-locked" data-reasons={b.readOnlyReasons.join(",")}>{b.text}</div>
-        </DocxReadOnlyLock>
-      ))}
+      ) : renderBlock(item.block))}
     </div>
   );
 }

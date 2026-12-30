@@ -60,6 +60,14 @@ export function toAppError(e: unknown): AppErrorPayload {
 export function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
   if (typeof e === "string") return e;
+  // Tauri command rejections may be plain AppError objects (including codes outside the legacy
+  // ErrorCode union) — surface their real message instead of "[object Object]" / "操作失败".
+  if (e && typeof e === "object") {
+    const msg = (e as { message?: unknown }).message;
+    if (typeof msg === "string" && msg.trim()) return msg.trim();
+    const stack = (e as { error?: unknown }).error;
+    if (typeof stack === "string" && stack.trim()) return stack.trim();
+  }
   const a = toAppError(e);
   if (a.message) return a.message;
   return ERROR_UI[a.code]?.title || "操作失败";

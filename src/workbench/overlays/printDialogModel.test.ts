@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultPrintTargetPath, exportProgressPercent, normalizePdfTarget } from "./printDialogModel";
+import { defaultPrintTargetPath, exportProgressPercent, normalizePdfTarget, printFailureMessage } from "./printDialogModel";
 
 describe("P13 print preview dialog model", () => {
   it("derives an explicit save-to path beside the source document", () => {
@@ -19,5 +19,11 @@ describe("P13 print preview dialog model", () => {
     expect(exportProgressPercent("pdf", 1, 1)).toBe(95);
     expect(exportProgressPercent("verify", 1, 1)).toBe(100);
     expect(exportProgressPercent("unknown", 1, 1)).toBe(0);
+  });
+
+  it("surfaces the real backend message when printing fails", () => {
+    expect(printFailureMessage({ code: "NOT_FOUND", message: "预览尚未生成" })).toBe("预览尚未生成，请稍候再打印");
+    expect(printFailureMessage({ code: "IO_ERROR", message: "ShowPrintUI 调用失败：拒绝访问" })).toBe("无法调用系统打印：ShowPrintUI 调用失败：拒绝访问");
+    expect(printFailureMessage({})).toBe("无法调用系统打印");
   });
 });
