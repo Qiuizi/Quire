@@ -149,7 +149,8 @@ export default function DocxEditToolbar({ tabId, adapter, actions = {} }: { tabI
             >
               <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); actions.onSaveAs?.(); }}>另存为新文档…</button>
               <button type="button" role="menuitem" disabled={actions.overwriteAllowed === false} title={actions.overwriteAllowed === false ? "当前文档受保护，请另存为" : "覆盖前会再次确认"} onClick={() => { setMenuOpen(false); actions.onOverwrite?.(); }}>覆盖原文档…</button>
-              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); actions.onPrint?.(); }}>打印</button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); actions.onPrint?.(); }}>打印预览…</button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); window.dispatchEvent(new CustomEvent("quire:open-markdown-export", { detail: { tabId: adapter.handle.tabId ?? undefined } })); }}>导出为 Markdown…</button>
             </div>,
             document.body,
           )
@@ -157,4 +158,5 @@ export default function DocxEditToolbar({ tabId, adapter, actions = {} }: { tabI
     </div>
   );
 }
+
 

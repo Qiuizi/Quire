@@ -248,6 +248,11 @@ export default function CommandPalette({ onOpenSettings }: { onOpenSettings: () 
                 hint: activeTab.adapter?.kind === "pptx" ? "PPTX 暂不支持导出 PDF" : "内置导出 PDF，保留原文件",
                 run: async () => { if (activeTab.adapter) await runPrintForTab(activeTab.adapter); },
               },
+              {
+                label: "导出为 Markdown…",
+                hint: "导出正文为 Markdown（图片三模式、可选批注）",
+                run: async () => { if (activeTab.adapter) window.dispatchEvent(new CustomEvent("quire:open-markdown-export", { detail: { tabId: activeTab.adapter.handle.tabId ?? undefined } })); },
+              },
             ]
           : []),
         ...(activeId && activeTab?.adapter?.kind === "pdf"
@@ -415,4 +420,5 @@ export default function CommandPalette({ onOpenSettings }: { onOpenSettings: () 
     </div>
   );
 }
+
 

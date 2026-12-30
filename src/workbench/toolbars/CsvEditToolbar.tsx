@@ -166,7 +166,8 @@ export default function CsvEditToolbar({ tabId, adapter }: { tabId: string; adap
             <div ref={menuRef} className="wb-more-menu m3-more-menu" role="menu" aria-label="CSV 更多操作" style={{ position: "fixed", top: rect.bottom + 6, right: Math.max(8, window.innerWidth - rect.right), zIndex: 300 }}>
               <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); csvSaveAs(adapter); }}>另存为新 CSV…</button>
               <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); csvOverwrite(adapter); }}>覆盖原文件…</button>
-              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); window.dispatchEvent(new CustomEvent("quire:print-request")); }}>打印</button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); window.dispatchEvent(new CustomEvent("quire:print-request")); }}>打印预览…</button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); window.dispatchEvent(new CustomEvent("quire:open-markdown-export", { detail: { tabId: adapter.handle.tabId ?? undefined } })); }}>导出为 Markdown…</button>
             </div>,
             document.body,
           )
@@ -174,3 +175,4 @@ export default function CsvEditToolbar({ tabId, adapter }: { tabId: string; adap
     </div>
   );
 }
+

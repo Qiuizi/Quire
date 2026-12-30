@@ -13,6 +13,7 @@ import DialogHost from "./overlays/DialogHost";
 import StorageBanner from "./StorageBanner";
 import NewDocumentDialog from "./overlays/NewDocumentDialog";
 import PrintExportDialog from "./overlays/PrintExportDialog";
+import MarkdownExportDialog from "./overlays/MarkdownExportDialog";
 import PdfNativeExportToast from "./overlays/PdfNativeExportToast";
 import LibraryView from "../library/LibraryView";
 import Settings from "../settings/Settings";
@@ -40,7 +41,13 @@ import type { CompanionQuoteInput } from "./companion/companionQuote";
 export default function Workbench() {
   const [newDocOpen, setNewDocOpen] = useState(false);
   const [printTabId, setPrintTabId] = useState<string | null>(null);
+  const [mdExportTabId, setMdExportTabId] = useState<string | null>(null);
   const ws = useWorkspace();
+  useEffect(() => {
+    const onMdExport = (ev: Event) => { const d = (ev as CustomEvent<{ tabId?: string }>).detail; const id = d?.tabId ?? getWorkspace().activeTabId; if (id) setMdExportTabId(id); };
+    window.addEventListener("quire:open-markdown-export", onMdExport);
+    return () => window.removeEventListener("quire:open-markdown-export", onMdExport);
+  }, []);
   useEffect(() => {
     const onNew = () => setNewDocOpen(true);
     const onPrint = (ev: Event) => { const d = (ev as CustomEvent<{ tabId?: string }>).detail; const id = d?.tabId ?? getWorkspace().activeTabId; if (id) setPrintTabId(id); };
@@ -242,6 +249,7 @@ export default function Workbench() {
       <UnsavedChangesDialog />
       {newDocOpen ? <NewDocumentDialog onClose={() => setNewDocOpen(false)} /> : null}
       {printTabId && (() => { const tr = ws.tabs.find((t) => t.id === printTabId); return tr?.adapter ? <PrintExportDialog adapter={tr.adapter} title={tr.name} onClose={() => setPrintTabId(null)} /> : null; })()}
+      {mdExportTabId && (() => { const tr = ws.tabs.find((t) => t.id === mdExportTabId); return tr?.adapter ? <MarkdownExportDialog adapter={tr.adapter} onClose={() => setMdExportTabId(null)} /> : null; })()}
       <PdfNativeExportToast />
       <CommandPalette onOpenSettings={() => setSettingsOpen(true)} />
       <ToastHost />
@@ -258,6 +266,7 @@ export default function Workbench() {
     </div>
   );
 }
+
 
 
 
