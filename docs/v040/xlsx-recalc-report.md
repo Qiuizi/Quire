@@ -20,3 +20,34 @@
 - `cargo test --workspace` 全通过（含既有 all-green）。
 - `cargo check --all-targets` 通过，无新增警告。
 - 许可证：ironcalc/ironcalc_base 0.9.1 为 MIT OR Apache-2.0，依赖树新增 approx(MIT/Apache-2.0)、bitcode(MIT/Apache-2.0)、chrono-tz(MIT/Apache-2.0)、glam(MIT/Apache-2.0)、itertools(MIT/Apache-2.0)、libm(MIT)、phf(MIT)、regex-lite(MIT/Apache-2.0)、statrs(MIT)，均属允许列表。
+
+## B10 补测：扩展公式语料（283 个公式单元格，对比 Excel 缓存值）
+
+### 语料与口径
+- 语料文件：`crates/quire-office-meta/tests/fixtures/v040_b10_formula_corpus.xlsx`（17,478 字节），由 Microsoft Excel 16.0（本机 COM 自动化，`CalculateFull` 后另存 xlsx）计算并保存，文件内包含 Excel 写入的 `<v>` 缓存值。
+- 规模：**283 个公式单元格**（`Data` 5 + `Sheet2` 10 + `Calc` 268），全部带缓存值；另有命名区域 `RateTable = Data!$C$1:$C$12`。
+- 覆盖范围：
+  - SUM/AVERAGE/COUNT/COUNTA/COUNTBLANK/MAX/MIN/PRODUCT/MEDIAN/LARGE/SMALL/RANK/SUMPRODUCT/SUMSQ/AVERAGEA：空单元格、文本数字混合区间、多区域、跨表；
+  - IF（含 3 层、4 层嵌套 IF）、AND/OR/NOT/XOR/CHOOSE/IFS/SWITCH/IFERROR/IFNA：空单元格、文本条件、错误值；
+  - SUMIF/SUMIFS/COUNTIF/COUNTIFS/AVERAGEIF/AVERAGEIFS：通配符、比较运算符、文本数字混合、空单元格；
+  - VLOOKUP（精确、省略第 4 参数与 TRUE 近似匹配、文本键、通配符、越界列、未命中 #N/A）、HLOOKUP、INDEX、MATCH（0/1、文本通配符）、XLOOKUP（if_not_found、match_mode/search_mode、文本键）、LOOKUP；
+  - TEXT（0.00/#,##0.00/0%/日期格式/负数/文本数字）、DATE/YEAR/MONTH/DAY（含 `DATE(2024,13,1)`、`DATE(2024,2,30)`、`DATE(2024,3,0)`、`DATE(1900,1,1)`）、DATEDIF/DATEVALUE/DAYS/EDATE/EOMONTH/WEEKDAY/WEEKNUM/TIME/HOUR/MINUTE/SECOND、日期序列号引用；
+  - 定义名称、跨表引用、多区域引用；
+  - 错误值传递（#DIV/0!、#N/A、#VALUE!、#NUM!、#NAME?）、ISERROR/ISNA/ISBLANK/ISNUMBER/ISTEXT/ISNONTEXT/ISLOGICAL/TYPE、文本与数学函数（LEN/LEFT/RIGHT/MID/UPPER/LOWER/TRIM/CONCAT/CONCATENATE/VALUE/SUBSTITUTE/FIND/SEARCH/REPLACE/EXACT/TEXTJOIN/ROUND/ROUNDUP/ROUNDDOWN/INT/ABS/MOD/POWER/SQRT/CEILING/FLOOR）。
+- 比对方法：calamine 0.41 读取文件内缓存值与公式文本；`ironcalc::import::load_from_xlsx_bytes` + `Model::from_workbook` + `evaluate()` 后逐格比对（数值容差 `1e-9`，字符串/布尔/错误值精确一致）。
+- 测试：`crates/quire-office-meta/tests/v040_b10_corpus.rs`（因触发停止条件暂标记 `#[ignore]`，复现命令：`cargo test -p quire-office-meta --test v040_b10_corpus -- --ignored --nocapture`）。
+
+### 结果（触发停止条件）
+- **吻合率：280/283 = 98.94%（< 99% 门禁，停止条件触发）**。
+- 实测输出：`AGREEMENT 280/283 = 98.94% ; mismatches=3`。
+
+### 不吻合明细
+
+| # | 单元格 | 公式 | Excel 缓存值 | IronCalc 结果 | 说明 |
+|---|---|---|---|---|---|
+| 1 | Calc!A158 | `TEXT("42","0.00")` | `"42.00"` | `"42"` | TEXT 对数字文本未按格式串转换 |
+| 2 | Calc!A187 | `DATE(1900,1,1)` | `1` | `2` | 1900 日期序列号边界（Excel 1900 闰年 bug 区段）差 1；现代日期（如 `DATE(2024,1,15)=45306`）一致 |
+| 3 | Calc!A255 | `_xlfn.TEXTJOIN(",",TRUE,"a","","b")` | `"a,b"` | `"a,,b"` | TEXTJOIN `ignore_empty=TRUE` 未忽略空字符串参数 |
+
+### 结论
+- 按 backend-overview.md §3.2 spike 门禁与本次指令「吻合率低于 99% 就停下汇报」，**在 B10 补测处停止**，未继续 V040-B12/B13/B14 及前端模块，等待 PM 决定（改用 Formualizer、调整实现或明确语料口径）。
