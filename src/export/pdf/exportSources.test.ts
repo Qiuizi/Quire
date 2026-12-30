@@ -61,8 +61,8 @@ describe("print/export HTML sources never fall back to raw binary text", () => {
     xlsxEditOpen.mockResolvedValue({
       sessionId: "xs",
       sheets: [
-        { name: "Sheet1", rowCount: 3, colCount: 2, hidden: false },
-        { name: "Sheet2", rowCount: 1, colCount: 1, hidden: false },
+        { name: "Sheet1", rowCount: 3, columnCount: 2, hidden: false },
+        { name: "Sheet2", rowCount: 1, columnCount: 1, hidden: false },
       ],
     });
     xlsxGetView.mockResolvedValue({ frozen: { rows: 2, cols: 0 }, autoFilter: true, autoFilterRef: "A1:B3" });

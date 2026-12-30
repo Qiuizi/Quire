@@ -305,7 +305,7 @@ export interface PdfOpsResultM2 {
 export interface SheetInfoM2 {
   name: string;
   rowCount: number;
-  colCount: number;
+  columnCount: number;
   hidden: boolean;
 }
 

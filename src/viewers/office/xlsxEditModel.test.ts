@@ -46,7 +46,7 @@ describe("XLSX edit model override persistence after recalc", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.xlsxEditOpen.mockResolvedValue({
-      sessionId: "s-edit", fingerprint: "fp", sheets: [{ name: "Sheet1", rowCount: 8, colCount: 4, hidden: false }],
+      sessionId: "s-edit", fingerprint: "fp", sheets: [{ name: "Sheet1", rowCount: 8, columnCount: 4, hidden: false }],
       warnings: [], overwriteRecommended: true, editable: true, readOnlyReason: null, formulaCount: 2,
     });
     mocks.xlsxCellGet.mockResolvedValue({ address: "B2", valueType: "number", value: 6, display: "6", formula: "6", style: null });

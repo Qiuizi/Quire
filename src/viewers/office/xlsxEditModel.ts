@@ -527,7 +527,7 @@ export async function refreshRecalcOverrideCells(tabId: string): Promise<void> {
   const info = session.sheets[sheetIndex];
   if (!info) return;
   const maxRows = Math.min(Math.max(0, info.rowCount), 1200);
-  const maxCols = Math.min(Math.max(0, info.colCount), 50);
+  const maxCols = Math.min(Math.max(0, info.columnCount), 50);
   if (maxRows <= 0 || maxCols <= 0) return;
   const chunkCols = Math.min(maxCols, 25);
   const rowsPerChunk = Math.max(1, Math.floor(20_000 / chunkCols));

@@ -105,7 +105,7 @@ export async function loadXlsxExportSheets(docId: number, rev: number, opts: Xls
         const view = await ipcV040.xlsxGetView(docId, rev, idx);
         frozenRows = Math.max(1, view.frozen?.rows ?? 1);
       } catch { /* view info failure keeps the single header row */ }
-      const rows = await readSheetRows(session.sessionId, idx, info.rowCount, info.colCount);
+      const rows = await readSheetRows(session.sessionId, idx, info.rowCount, info.columnCount);
       sheets.push({ name: info.name, rows, headerRows: Math.max(1, Math.min(frozenRows, rows.length || 1)) });
     }
     return sheets;
