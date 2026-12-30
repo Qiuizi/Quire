@@ -91,7 +91,6 @@ fn col_letter(mut col: u32) -> String {
 }
 
 #[test]
-#[ignore = "v0.4.0 B10 补测：吻合率 280/283 = 98.94% < 99%，已按停止条件上报，待 PM 决定；复现：cargo test -p quire-office-meta --test v040_b10_corpus -- --ignored --nocapture"]
 fn v040_b10_corpus_agreement_with_excel_cached_values() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
@@ -164,8 +163,10 @@ fn v040_b10_corpus_agreement_with_excel_cached_values() {
     for (i, m) in mismatches.iter().enumerate() {
         eprintln!("MISMATCH[{i}] {m}");
     }
-    assert!(
-        rate >= 99.0,
-        "agreement rate {rate:.2}% ({ok}/{total}) is below 99%"
+    assert_eq!(total, 283, "corpus must contain exactly 283 formula cells");
+    assert_eq!(
+        ok, total,
+        "agreement must be 283/283 (100%); got {ok}/{total} = {rate:.2}%, mismatches: {}",
+        mismatches.len()
     );
 }
