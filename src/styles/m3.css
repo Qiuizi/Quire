@@ -199,3 +199,10 @@ a.md-link-quire { color: var(--accent-primary); text-decoration: underline; text
 .xlsx-formula-suggest > div { padding: 4px 8px; border-radius: 4px; cursor: pointer; }
 .xlsx-formula-suggest > div.is-active { background: var(--hover-bg, rgba(0,0,0,.06)); }
 .xlsx-formula-hint, .xlsx-formula-typo { position: absolute; top: 30px; left: 178px; font-size: 12px; z-index: 45; }
+
+.m3-print-dialog { max-height: 86vh; overflow: auto; }
+.m3-print-preview { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.m3-print-preview .m3-print-page { min-height: 520px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-raised, #fff); color: var(--text-secondary, var(--text-primary)); }
+.m3-print-iframe { display: block; width: 100%; height: 540px; flex: 1; min-height: 420px; border: 1px solid var(--border-subtle); border-radius: 10px; background: #fff; }
+.m3-print-thumbs { display: flex; flex-wrap: wrap; gap: 6px; }
+.m3-print-thumbs span { min-width: 26px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border-subtle); text-align: center; font-size: 12px; }

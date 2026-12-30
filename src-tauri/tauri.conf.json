@@ -24,7 +24,13 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: quire-asset: http://quire-asset.localhost https://quire-asset.localhost; connect-src 'self' ipc: http://ipc.localhost quire-asset: http://quire-asset.localhost https://quire-asset.localhost; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' quire-asset: http://quire-asset.localhost https://quire-asset.localhost"
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPDATA/cache/pdf-export/**"
+        ]
+      },
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: quire-asset: http://quire-asset.localhost https://quire-asset.localhost asset: http://asset.localhost https://asset.localhost; connect-src 'self' ipc: http://ipc.localhost quire-asset: http://quire-asset.localhost https://quire-asset.localhost; worker-src 'self' blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'self' quire-asset: http://quire-asset.localhost https://quire-asset.localhost asset: http://asset.localhost https://asset.localhost"
     }
   },
   "bundle": {

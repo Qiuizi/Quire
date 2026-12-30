@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import type { AdapterRuntime } from "../../viewers/adapter";
 import { ipcM3 } from "../../services/ipcM3";
 import { isTauri, pickSavePath } from "../../services/system";
@@ -32,6 +33,7 @@ export default function PrintExportDialog({ adapter, title, onClose }: { adapter
   const [includeAnnotations, setIncludeAnnotations] = useState(true);
   const [fitPdf, setFitPdf] = useState(false);
   const [previewUnavailable, setPreviewUnavailable] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const timerRef = useRef<number | null>(null);
   const isDocxLike = kind === "docx" || kind === "xlsx" || kind === "csv" ;
@@ -69,9 +71,17 @@ export default function PrintExportDialog({ adapter, title, onClose }: { adapter
     timerRef.current = window.setTimeout(async () => {
       const rid = `preview-${Date.now()}`;
       setPreviewBusy(true);
-      try { await ipcM3.printExportPreview(exportId, options(), rid); setPreviewUnavailable(true); }
-      catch { setPreviewUnavailable(true); }
-      finally { setPreviewBusy(false); }
+      setPreviewUnavailable(false);
+      try {
+        const res = await ipcM3.printExportPreview(exportId, options(), rid);
+        if (!res?.previewPath) throw new Error("缺少预览文件路径");
+        // Tauri asset 协议：scope 仅放行 $APPDATA/cache/pdf-export/**，走 convertFileSrc 读取后端导出的预览 PDF。
+        const url = `${convertFileSrc(res.previewPath)}?t=${Date.now()}`;
+        setPreviewUrl(url);
+      } catch {
+        setPreviewUrl(null);
+        setPreviewUnavailable(true);
+      } finally { setPreviewBusy(false); }
     }, 300);
   };
   useEffect(() => { void prepare(); return () => { if (timerRef.current) window.clearTimeout(timerRef.current); }; }, []);
@@ -103,7 +113,11 @@ export default function PrintExportDialog({ adapter, title, onClose }: { adapter
     <div className="wb-dialog-overlay" role="dialog" aria-label="打印预览与导出 PDF">
       <div className="wb-dialog m3-print-dialog" style={{ display: "flex", gap: 16, maxWidth: 880 }}>
         <div className="m3-print-preview" style={{ flex: 1, minWidth: 280 }}>
-          <div className="m3-print-page">{previewBusy ? "正在生成预览…" : previewUnavailable ? "预览暂不可用" : "正在准备预览…"}</div>
+          {previewUrl && !previewUnavailable ? (
+            <iframe className="m3-print-iframe" title="PDF 打印预览" src={previewUrl} />
+          ) : (
+            <div className="m3-print-page">{previewBusy ? "正在生成预览…" : previewUnavailable ? "预览暂不可用" : "正在准备预览…"}</div>
+          )}
           <div className="m3-print-thumbs">{Array.from({ length: prepared?.pageCount ?? 0 }, (_, i) => <span key={i}>{i + 1}</span>)}</div>
         </div>
         <div style={{ width: 360, display: "flex", flexDirection: "column", gap: 8 }}>
