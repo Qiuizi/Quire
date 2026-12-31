@@ -53,6 +53,12 @@ export interface CodeMirrorEditorProps {
   onSave?: (saveAs: boolean) => void;
 }
 
+/** Whether a host resize is significant enough to ask CodeMirror to re-measure its viewport. */
+export function shouldRemeasureCodeMirror(prevWidth: number, prevHeight: number, width: number, height: number): boolean {
+  if (!(width > 0) || !(height > 0)) return false;
+  return Math.abs(width - prevWidth) >= 0.5 || Math.abs(height - prevHeight) >= 0.5;
+}
+
 /** G: CodeMirror 6 editor shared by read and edit modes. */
 export default function CodeMirrorEditor({ value, language, readOnly = false, showLineNumbers = true, compact = false, onChange, onSave }: CodeMirrorEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -103,7 +109,28 @@ export default function CodeMirrorEditor({ value, language, readOnly = false, sh
       parent: host,
     });
     viewRef.current = view;
+    let lastW = host.clientWidth;
+    let lastH = host.clientHeight;
+    let raf = requestAnimationFrame(() => {
+      lastW = host.clientWidth;
+      lastH = host.clientHeight;
+      view.requestMeasure();
+    });
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver((entries) => {
+        const box = entries[0]?.contentRect;
+        if (!box) return;
+        if (!shouldRemeasureCodeMirror(lastW, lastH, box.width, box.height)) return;
+        lastW = box.width;
+        lastH = box.height;
+        view.requestMeasure();
+      });
+      observer.observe(host);
+    }
     return () => {
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
       viewRef.current = null;
       view.destroy();
     };

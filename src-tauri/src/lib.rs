@@ -149,6 +149,11 @@ fn push_pending(app: &tauri::AppHandle, files: &[String]) -> bool {
     added
 }
 
+/// 主窗口销毁时需要一并销毁的辅助窗口标签（隐藏 WebView2 导出窗口、系统打印窗口等）。
+fn auxiliary_window_labels(labels: impl IntoIterator<Item = String>) -> Vec<String> {
+    labels.into_iter().filter(|label| label != "main").collect()
+}
+
 pub fn run() {
     let builder = tauri::Builder::default()
         .manage(PendingFiles::default())
@@ -226,6 +231,19 @@ pub fn run() {
             }
             app.manage(commands_m2_edit::EditWatchState::default());
             Ok(())
+        })
+        // 主窗口关闭（Destroyed）后销毁全部辅助 WebView2 窗口并退出事件循环，避免进程残留。
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                let app = window.app_handle();
+                let labels = auxiliary_window_labels(app.webview_windows().into_keys());
+                for label in labels {
+                    if let Some(other) = app.get_webview_window(&label) {
+                        let _ = other.destroy();
+                    }
+                }
+                app.exit(0);
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
@@ -408,6 +426,18 @@ mod tests {
             absolutize(r"D:\other\a.pdf", base),
             PathBuf::from(r"D:\other\a.pdf")
         );
+    }
+
+    #[test]
+    fn auxiliary_window_labels_select_print_and_export_windows_but_not_main() {
+        let labels = vec![
+            "main".to_string(),
+            "quire-print-export-12".to_string(),
+            "quire-system-print-34".to_string(),
+        ];
+        let aux = auxiliary_window_labels(labels);
+        assert_eq!(aux, vec!["quire-print-export-12", "quire-system-print-34"]);
+        assert!(auxiliary_window_labels(vec!["main".to_string()]).is_empty());
     }
 }
 

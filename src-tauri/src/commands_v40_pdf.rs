@@ -1175,7 +1175,7 @@ fn print_html_webview2_blocking(
         }
     });
     if let Err(e) = with_res {
-        let _ = window_for_close.close();
+        let _ = window_for_close.destroy();
         return Err(AppError::io(format!("访问 WebView2 失败：{e}")));
     }
 
@@ -1211,7 +1211,7 @@ fn print_html_webview2_blocking(
     if result.is_err() {
         let _ = std::fs::remove_file(out_pdf);
     }
-    let _ = window_for_close.close();
+    let _ = window_for_close.destroy();
     result
 }
 
@@ -1776,6 +1776,60 @@ fn print_source_path(prepared_html: Option<&str>, preview_path: &Path) -> Result
     Err(AppError::not_found("打印源文件不存在，请重新打开打印预览"))
 }
 
+/// Keep the temporary system-print window alive while the native print dialog is open,
+/// then destroy it as soon as the dialog closes so no stray "打印 - Quire" window remains.
+#[cfg(windows)]
+fn spawn_print_window_cleanup(window: tauri::WebviewWindow, raw_hwnd: usize) {
+    use std::time::{Duration, Instant};
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn IsWindow(hwnd: *mut core::ffi::c_void) -> i32;
+        fn IsWindowEnabled(hwnd: *mut core::ffi::c_void) -> i32;
+    }
+
+    std::thread::spawn(move || {
+        let hwnd = raw_hwnd as *mut core::ffi::c_void;
+        if hwnd.is_null() {
+            let _ = window.destroy();
+            return;
+        }
+        // ShowPrintUI returns once the modal system dialog is shown; the owner window is
+        // disabled while it is open. Allow a short grace window in case the dialog was
+        // already dismissed immediately.
+        let mut saw_dialog = false;
+        let show_deadline = Instant::now() + Duration::from_millis(1500);
+        while Instant::now() < show_deadline {
+            unsafe {
+                if IsWindow(hwnd) == 0 {
+                    return;
+                }
+                if IsWindowEnabled(hwnd) == 0 {
+                    saw_dialog = true;
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(60));
+        }
+        if saw_dialog {
+            // Wait for the dialog to be dismissed (owner re-enabled) or the window to be destroyed.
+            let close_deadline = Instant::now() + Duration::from_secs(3600);
+            while Instant::now() < close_deadline {
+                unsafe {
+                    if IsWindow(hwnd) == 0 {
+                        return;
+                    }
+                    if IsWindowEnabled(hwnd) != 0 {
+                        break;
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+        let _ = window.destroy();
+    });
+}
+
 #[cfg(windows)]
 fn print_system_webview2_blocking(app: &AppHandle, source: &Path) -> Result<(), AppError> {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
@@ -1804,6 +1858,10 @@ fn print_system_webview2_blocking(app: &AppHandle, source: &Path) -> Result<(), 
         Err(_) => return Err(AppError::render_timeout(15_000)),
     };
     let window_for_close = window.clone();
+    let raw_hwnd = window
+        .hwnd()
+        .map(|h| h.0 as *mut core::ffi::c_void as usize)
+        .unwrap_or(0);
     let (ev_tx, ev_rx) = std::sync::mpsc::channel::<Result<(), String>>();
     let ev_tx_with = ev_tx.clone();
     let with_res = window.with_webview(move |platform| {
@@ -1855,17 +1913,21 @@ fn print_system_webview2_blocking(app: &AppHandle, source: &Path) -> Result<(), 
         }
     });
     if let Err(e) = with_res {
-        let _ = window_for_close.close();
+        let _ = window_for_close.destroy();
         return Err(AppError::io(format!("访问 WebView2 失败：{e}")));
     }
+    // ShowPrintUI 返回时系统打印对话框已打开；保持临时窗口直到对话框关闭（打印或取消）后立即销毁。
     match ev_rx.recv_timeout(Duration::from_secs(20)) {
-        Ok(Ok(())) => Ok(()),
+        Ok(Ok(())) => {
+            spawn_print_window_cleanup(window_for_close, raw_hwnd);
+            Ok(())
+        }
         Ok(Err(e)) => {
-            let _ = window_for_close.close();
+            let _ = window_for_close.destroy();
             Err(AppError::io(format!("系统打印失败：{e}")))
         }
         Err(_) => {
-            let _ = window_for_close.close();
+            let _ = window_for_close.destroy();
             Err(AppError::io("系统打印超时：未收到打印页面加载完成回调"))
         }
     }

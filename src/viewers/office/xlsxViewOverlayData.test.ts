@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { XlsxCellM2 } from "../../services/contractM2";
-import { filterRowsFromChunk, filterValueList, hiddenRowNumbers, readSelectionRects, selectionKey, statsForCell, statsForCells } from "./xlsxViewOverlayData";
+import { filterRowsFromChunk, filterValueList, hiddenRowNumbers, modelOverlayEntries, overlayCellRect, overlaySheetIndex, readSelectionRects, selectionKey, statsForCell, statsForCells } from "./xlsxViewOverlayData";
 import { syncHiddenRowsInEngine, syncViewerHiddenRows } from "./xlsxRowVisibility";
 
 const cell = (display: string, value: string | number = display): XlsxCellM2 => ({
@@ -74,5 +74,43 @@ describe("XLSX filter overlay model", () => {
     expect(syncViewerHiddenRows(viewer, [])).toBe(true);
     expect(ws.rowHeights[2]).toBe(22);
     expect(syncViewerHiddenRows(null, [2])).toBe(false);
+  });
+
+  it("projects the current edit model (edited + recalculated cells) for reading mode", () => {
+    const overrides: Record<string, XlsxCellM2> = {
+      "0:B2": { ...cell("6", 6), address: "B2", recalcState: "recalculated" },
+      "0:D8": { ...cell("224", 224), address: "D8", formula: "=B2*2", recalcState: "recalculated" },
+      "1:B1": { ...cell("448", 448), address: "B1", formula: "=销售!D8*2" },
+    };
+    const changed: Record<string, XlsxCellM2> = { "0:B2": overrides["0:B2"] };
+    const entries = modelOverlayEntries(overrides, changed, 0);
+    expect(entries.map((e) => [e.address, e.cell.display, e.dirty])).toEqual([
+      ["B2", "6", true],
+      ["D8", "224", false],
+    ]);
+    expect(modelOverlayEntries(overrides, changed, 1).map((e) => e.address)).toEqual(["B1"]);
+    expect(modelOverlayEntries(overrides, changed, 0, "b2").map((e) => e.address)).toEqual(["D8"]);
+  });
+
+  it("uses the live canvas sheet in reading mode so cross-sheet recalc overrides follow sheet switches", () => {
+    expect(overlaySheetIndex({ sheetIndex: 1 }, 0)).toBe(1);
+    expect(overlaySheetIndex({ sheetIndex: 0 }, 2)).toBe(0);
+    expect(overlaySheetIndex({ sheetIndex: -1 }, 2)).toBe(2);
+    expect(overlaySheetIndex({ sheetIndex: Number.NaN }, 2)).toBe(2);
+    expect(overlaySheetIndex({}, 2)).toBe(2);
+    expect(overlaySheetIndex(null, 2)).toBe(2);
+    const overrides: Record<string, XlsxCellM2> = {
+      "0:B2": { ...cell("6", 6), address: "B2" },
+      "1:B1": { ...cell("448", 448), address: "B1", formula: "=销售!D8*2" },
+    };
+    const live = overlaySheetIndex({ sheetIndex: 1 }, 0);
+    expect(modelOverlayEntries(overrides, { "0:B2": overrides["0:B2"] }, live).map((e) => [e.address, e.cell.display])).toEqual([["B1", "448"]]);
+  });
+
+  it("offsets viewer cell rects by the canvas origin so read-mode badges align with frozen/header rows", () => {
+    const rect = { x: 120, y: 200, width: 88, height: 20 };
+    const shifted = overlayCellRect(rect, { left: 100, top: 44 }, { left: 100, top: 22 });
+    expect(shifted).toEqual({ x: 120, y: 222, width: 88, height: 20 });
+    expect(overlayCellRect(null, { left: 0, top: 0 }, { left: 0, top: 0 })).toBeNull();
   });
 });

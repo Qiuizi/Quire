@@ -35,6 +35,7 @@ vi.mock("../../services/ipcM2", () => ({
 vi.mock("../../services/system", () => ({ isTauri: true, pickSavePath: vi.fn() }));
 
 import { getXlsxState, refreshRecalcOverrideCells, setXlsxEditing } from "./xlsxEditModel";
+import { modelOverlayEntries } from "./xlsxViewOverlayData";
 
 const adapter = (tabId: string) => ({
   tabId, docId: 7, rev: 1, path: "D:\\a.xlsx",
@@ -76,6 +77,19 @@ describe("XLSX edit model override persistence after recalc", () => {
     expect(st.overrideCells["0:B2"]?.display).toBe("6");
     expect(st.activeCell).toBe("A1");
     expect(st.overrideCells["0:D2"]?.formula).toBe("=B2*2");
+  });
+
+  it("keeps the edit model and recalculated overrides available after switching to reading mode", async () => {
+    await setXlsxEditing("tab-read-model", true, adapter("tab-read-model") as never);
+    expect(getXlsxState("tab-read-model").overrideCells["0:D2"]?.display).toBe("12");
+    await setXlsxEditing("tab-read-model", false, adapter("tab-read-model") as never);
+    const read = getXlsxState("tab-read-model");
+    expect(read.editing).toBe(false);
+    expect(read.session?.sessionId).toBe("s-edit");
+    expect(read.overrideCells["0:B2"]?.display).toBe("6");
+    expect(read.overrideCells["0:D2"]?.display).toBe("12");
+    expect(modelOverlayEntries(read.overrideCells, read.changedCells, 0).map((e) => [e.address, e.cell.display]))
+      .toEqual(expect.arrayContaining([["B2", "6"], ["D2", "12"]]));
   });
 
   it("refreshes recalculated cells for every sheet (cross-sheet dependents) and on session open", async () => {

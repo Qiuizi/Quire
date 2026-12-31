@@ -30,6 +30,7 @@ import {
   xlsxUpdateDraft,
 } from "./xlsxEditModel";
 import { FORMULA_REF_COLORS, colLetters, normalizeRange, parseFormulaRefs, type ArrowKey } from "./xlsxFormulaRefs";
+import { modelOverlayEntries, overlayCellRect, overlaySheetIndex } from "./xlsxViewOverlayData";
 
 interface Rect { x: number; y: number; w: number; h: number }
 interface Geom {
@@ -67,10 +68,12 @@ export default function XlsxCellSelection({
   const dragPreviewRef = useRef<{ r1: number; c1: number; r2: number; c2: number } | null>(null);
   const dragRef = useRef<{ start: { row: number; col: number }; current: { row: number; col: number } } | null>(null);
   const active = m.editing && !!m.session;
+  const hasModelLayer = !!m.session;
 
-  /* Geometry follows scroll/zoom/resize; capped changed-cell overlays keep the frame cheap. */
+  /* Geometry follows scroll/zoom/resize; capped changed-cell overlays keep the frame cheap.
+     In reading mode the same overlays still project the current edit model over the saved canvas. */
   useEffect(() => {
-    if (!active || !viewer) { setGeom(EMPTY_GEOM); return; }
+    if (!hasModelLayer || !viewer) { setGeom(EMPTY_GEOM); return; }
     let raf = 0;
     let last = "";
     const measure = () => {
@@ -79,35 +82,37 @@ export default function XlsxCellSelection({
       if (!root || !canvas) { raf = requestAnimationFrame(measure); return; }
       const rRect = root.getBoundingClientRect();
       const cRect = canvas.getBoundingClientRect();
-      const ox = cRect.left - rRect.left;
-      const oy = cRect.top - rRect.top;
       const scale = viewer.getScale?.() || 1;
       const headW = 50 * scale;
       const headH = 22 * scale;
       const cur = stateRef.current;
+      const editingNow = cur.editing && !!cur.session;
       const rectOf = (addr: string): Rect | null => {
         const r = viewer.getCellViewportRect?.(addr);
         if (!r) return null;
-        return { x: ox + r.x, y: oy + r.y, w: r.width, h: r.height };
+        const shifted = overlayCellRect(r, cRect, rRect);
+        return shifted ? { x: shifted.x, y: shifted.y, w: shifted.width, h: shifted.height } : null;
       };
-      const activeRect = rectOf(cur.activeCell);
+      const activeRect = editingNow ? rectOf(cur.activeCell) : null;
       const changed: Geom["changed"] = [];
       let n = 0;
-      const shown: Record<string, XlsxCellM2> = { ...cur.overrideCells, ...cur.changedCells };
-      for (const [key, cell] of Object.entries(shown)) {
+      const modelSheet = editingNow ? cur.activeSheet : overlaySheetIndex(viewer, cur.activeSheet);
+      const entries = modelOverlayEntries(
+        cur.overrideCells,
+        cur.changedCells,
+        modelSheet,
+        editingNow && cur.editingCell ? cur.activeCell : null,
+      );
+      for (const entry of entries) {
         if (n >= 400) break;
-        const i = key.indexOf(":");
-        if (Number(key.slice(0, i)) !== cur.activeSheet) continue;
-        const address = key.slice(i + 1);
-        if (cur.editingCell && address === cur.activeCell) continue;
-        const rect = rectOf(address);
+        const rect = rectOf(entry.address);
         if (!rect) continue;
         if (rect.x + rect.w <= headW || rect.y + rect.h <= headH || rect.x > cRect.width || rect.y > cRect.height) continue;
-        changed.push({ key, rect, cell, address, dirty: Boolean(cur.changedCells[key]) });
+        changed.push({ key: entry.key, rect, cell: entry.cell, address: entry.address, dirty: entry.dirty });
         n += 1;
       }
       const refs: Geom["refs"] = [];
-      if (cur.editingCell && cur.draft.startsWith("=")) {
+      if (editingNow && cur.editingCell && cur.draft.startsWith("=")) {
         const spans = parseFormulaRefs(cur.draft.slice(1));
         spans.forEach((span, idx) => {
           const a = rectOf(`${colLetters(span.range.c1)}${span.range.r1}`);
@@ -122,7 +127,7 @@ export default function XlsxCellSelection({
       }
       let dragRect: Rect | null = null;
       const dp = dragPreviewRef.current;
-      if (dp) {
+      if (editingNow && dp) {
         const a = rectOf(`${colLetters(dp.c1)}${dp.r1}`);
         const b = rectOf(`${colLetters(dp.c2)}${dp.r2}`);
         if (a && b) {
@@ -138,7 +143,7 @@ export default function XlsxCellSelection({
     };
     raf = requestAnimationFrame(measure);
     return () => cancelAnimationFrame(raf);
-  }, [active, viewer]);
+  }, [hasModelLayer, m.editing, m.session?.sessionId, viewer]);
 
   useEffect(() => {
     if (!active || !m.editingCell || m.editFocus !== "cell") return;
@@ -302,7 +307,7 @@ export default function XlsxCellSelection({
   }, [active, m.editingCell, m.editFocus, m.draft, m.formulaCaret]);
 
   const fileName = useMemo(() => baseFileName(adapter.handle.path), [adapter.handle.path]);
-  if (!active) return null;
+  if (!hasModelLayer) return null;
 
   const a = geom.active;
   const formulaEditing = m.editingCell && m.draft.startsWith("=");

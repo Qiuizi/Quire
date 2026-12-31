@@ -66,7 +66,7 @@ button.m3-save-pill:hover { background: var(--accent-subtle); color: var(--text-
 .m3-csv-grid th, .m3-csv-grid td { border: 1px solid var(--border-subtle); padding: 5px 10px; min-width: 92px; white-space: pre; color: var(--text-primary); }
 .m3-csv-grid th { background: var(--surface-segment); font-weight: 600; position: sticky; top: 0; }
 .m3-csv-cell-input { width: 100%; border: 0; outline: 2px solid var(--accent-primary); background: var(--paper-bg); color: var(--text-primary); font: inherit; }
-.m3-code-viewer { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--paper-bg); color: var(--text-primary); }
+.m3-code-viewer { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; isolation: isolate; background: var(--paper-bg); color: var(--text-primary); }
 .m3-code-bar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--border-subtle); font-size: 12px; }
 .m3-code-pre, .m3-code-textarea { flex: 1; min-height: 0; margin: 0; overflow: auto; padding: 14px 16px; font-family: var(--font-mono); font-size: 13px; line-height: 1.6; background: transparent; color: var(--text-primary); border: 0; resize: none; white-space: pre; }
 .m3-code-line { display: flex; gap: 14px; }
@@ -154,10 +154,10 @@ a.md-link-quire { color: var(--accent-primary); text-decoration: underline; text
 .m3-code-draft-banner { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--border-subtle); font-size: 12px; background: color-mix(in srgb, var(--accent-subtle) 60%, transparent); }
 .m3-code-draft-banner button { height: 24px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--border-subtle); background: var(--surface-segment); color: var(--text-primary); cursor: pointer; font-size: 12px; }
 /* G: CodeMirror 6 theme mapped to Quire tokens. */
-.m3-code-cm { flex: 1; min-height: 0; overflow: hidden; display: flex; --code-keyword: #7C6AA8; --code-string: #4F8A6C; --code-number: #A56B4A; --code-type: #2B4C7E; }
+.m3-code-cm { position: relative; flex: 1 1 auto; width: 100%; min-width: 0; min-height: 0; overflow: hidden; display: flex; --code-keyword: #7C6AA8; --code-string: #4F8A6C; --code-number: #A56B4A; --code-type: #2B4C7E; }
 :root[data-theme="dark"] .m3-code-cm { --code-keyword: #B4A0E0; --code-string: #8FC9A8; --code-number: #D9A47A; --code-type: #9DBBE8; }
-.m3-code-cm .cm-editor { flex: 1; height: 100%; background: transparent; color: var(--text-primary); font-family: var(--font-mono); font-size: 13px; line-height: 1.6; }
-.m3-code-cm .cm-scroller { font-family: inherit; line-height: inherit; overflow: auto; }
+.m3-code-cm .cm-editor { position: relative; flex: 1 1 auto; width: 100%; max-width: 100%; min-width: 0; height: 100%; overflow: hidden; background: transparent; color: var(--text-primary); font-family: var(--font-mono); font-size: 13px; line-height: 1.6; }
+.m3-code-cm .cm-scroller { min-width: 0; max-width: 100%; font-family: inherit; line-height: inherit; overflow: auto; }
 .m3-code-cm .cm-gutters { background: transparent; border: 0; color: var(--text-primary); }
 .m3-code-cm .cm-lineNumbers .cm-gutterElement { opacity: .35; padding: 0 12px 0 14px; min-width: 46px; }
 .m3-code-cm .cm-content { padding: 14px 0; caret-color: #2B4C7E; }

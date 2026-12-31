@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import type { AdapterRuntime } from "../adapter";
 import type { OfficeXlsxViewer } from "./useOfficeDocument";
@@ -8,19 +8,13 @@ import { ipcM2 } from "../../services/ipcM2";
 import type { XlsxCellM2 } from "../../services/contractM2";
 import { colName, frozenDividers, parseRangeRef, formatStats, selectionStats, type SelectionStats, type XlsxFilterState, type XlsxViewInfo } from "../../services/contractV040";
 import {
-  filterRowsFromChunk, filterValueList, hiddenRowNumbers, readSelectionRects, selectionKey, statsForCells, statsForCell,
+  filterRowsFromChunk, filterValueList, hiddenRowNumbers, overlayCellRect, overlaySheetIndex, readSelectionRects, selectionKey, statsForCells, statsForCell,
   type FilterRow, type SelectionStateLike, type SheetDimensions,
 } from "./xlsxViewOverlayData";
 import { syncViewerHiddenRows } from "./xlsxRowVisibility";
 import { useXlsxModel, xlsxSelectCell } from "./xlsxEditModel";
 import { ensureRecalcSession, useRecalcState } from "./xlsxRecalcStore";
 import { useLayout } from "../../stores/layoutStore";
-
-function liveSheetIndexOf(viewer: OfficeXlsxViewer | null, fallback: number): number {
-  if (!viewer) return fallback;
-  const idx = (viewer as unknown as { sheetIndex?: number }).sheetIndex;
-  return typeof idx === "number" && Number.isFinite(idx) && idx >= 0 ? idx : fallback;
-}
 
 export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: string; adapter: AdapterRuntime; viewer: OfficeXlsxViewer | null }) {
   const m = useXlsxModel(tabId);
@@ -35,8 +29,9 @@ export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: str
   const [issueCells, setIssueCells] = useState<Record<string, XlsxCellM2>>({});
   const [tick, setTick] = useState(0);
   void tick;
+  const rootRef = useRef<HTMLDivElement>(null);
   const sessionId = m.session?.sessionId ?? rec.sessionId;
-  const liveSheet = m.editing ? m.activeSheet : liveSheetIndexOf(viewer, m.activeSheet);
+  const liveSheet = m.editing ? m.activeSheet : overlaySheetIndex(viewer, m.activeSheet);
   const range = useMemo(() => parseRangeRef(view?.autoFilterRef ?? null), [view?.autoFilterRef]);
   const sheetDims: SheetDimensions | null = useMemo(() => {
     const s = m.session?.sheets?.[liveSheet] ?? rec.sheets?.[liveSheet];
@@ -192,10 +187,17 @@ export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: str
   if (!layout.rightOpen && !view) return null;
   if (!m.editing && !view) return null;
 
-  const geom = (addr: string) => viewer?.getCellViewportRect?.(addr) ?? null;
-  const frozen = view ? frozenDividers(view) : { rows: 0, cols: 0 };
   const canvas = viewer?.canvasElement;
   const cr = canvas?.getBoundingClientRect();
+  const rr = rootRef.current?.getBoundingClientRect();
+  /* viewer.getCellViewportRect 以 canvas 为原点；叠加层以根节点为原点，必须补上 canvas 的偏移（含表头/冻结行高度）。 */
+  const geom = (addr: string) => {
+    const raw = viewer?.getCellViewportRect?.(addr) ?? null;
+    if (!raw) return null;
+    if (!cr || !rr) return raw;
+    return overlayCellRect(raw, cr, rr);
+  };
+  const frozen = view ? frozenDividers(view) : { rows: 0, cols: 0 };
   const cols = range ? Array.from({ length: range.c2 - range.c1 + 1 }, (_, i) => range.c1 + i) : [];
   const allRows = filterRows;
   const sortedOpenValues = openCol !== null ? filterValueList(allRows, openCol) : [];
@@ -230,7 +232,7 @@ export default function XlsxViewOverlay({ tabId, adapter, viewer }: { tabId: str
   };
 
   return (
-    <div className="xlsx-view-overlay" style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 3, overflow: "hidden" }}>
+    <div className="xlsx-view-overlay" ref={rootRef} style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 3, overflow: "hidden" }}>
       {view && cr && frozen.rows > 0 ? (() => { const r = geom(`A${frozen.rows}`); return r ? <div className="xlsx-freeze-line-h" style={{ position: "absolute", left: r.x, top: r.y + r.height, width: cr.width, height: 1, background: "var(--border-strong, #9aa3b2)", zIndex: 2 }} /> : null; })() : null}
       {view && cr && frozen.cols > 0 ? (() => { const r = geom(`${colName(frozen.cols)}1`); return r ? <div className="xlsx-freeze-line-v" style={{ position: "absolute", left: r.x + r.width, top: r.y, width: 1, height: cr.height, background: "var(--border-strong, #9aa3b2)", zIndex: 2 }} /> : null; })() : null}
       {!m.editing && view && view.sheetIndex === liveSheet ? Object.entries(issueCells).map(([addr, cell]) => {

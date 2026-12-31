@@ -140,3 +140,54 @@ export function statsForCells(cells: Array<XlsxCellM2 | null | undefined>): Sele
   }
   return selectionStats(values);
 }
+
+/** Sheet currently shown by the canvas viewer: edit mode follows the model, reading mode follows the live canvas. */
+export function overlaySheetIndex(viewer: unknown, fallback: number): number {
+  if (!viewer || typeof viewer !== "object") return fallback;
+  const idx = (viewer as { sheetIndex?: unknown }).sheetIndex;
+  return typeof idx === "number" && Number.isFinite(idx) && idx >= 0 ? idx : fallback;
+}
+
+export interface ModelOverlayEntry {
+  key: string;
+  address: string;
+  cell: XlsxCellM2;
+  dirty: boolean;
+}
+
+/**
+ * Cells from the current in-memory edit model that must override the saved canvas projection.
+ * Used in both edit and reading modes so unsaved values / recalc overrides stay visible.
+ */
+export function modelOverlayEntries(
+  overrideCells: Record<string, XlsxCellM2>,
+  changedCells: Record<string, XlsxCellM2>,
+  sheetIndex: number,
+  skipAddress?: string | null,
+): ModelOverlayEntry[] {
+  const shown: Record<string, XlsxCellM2> = { ...overrideCells, ...changedCells };
+  const skip = skipAddress ? skipAddress.toUpperCase() : null;
+  const out: ModelOverlayEntry[] = [];
+  for (const [key, cell] of Object.entries(shown)) {
+    const i = key.indexOf(":");
+    if (i < 0 || Number(key.slice(0, i)) !== sheetIndex) continue;
+    const address = key.slice(i + 1);
+    if (skip && address.toUpperCase() === skip) continue;
+    out.push({ key, address, cell, dirty: Boolean(changedCells[key]) });
+  }
+  return out;
+}
+
+export interface CellViewportRect { x: number; y: number; width: number; height: number }
+export interface ClientBox { left: number; top: number }
+
+/** Convert viewer.canvas-relative cell rect to overlay-root coordinates (accounts for canvas top/left offset). */
+export function overlayCellRect(rect: CellViewportRect | null | undefined, canvasBox: ClientBox, rootBox: ClientBox): CellViewportRect | null {
+  if (!rect) return null;
+  return {
+    x: rect.x + (canvasBox.left - rootBox.left),
+    y: rect.y + (canvasBox.top - rootBox.top),
+    width: rect.width,
+    height: rect.height,
+  };
+}
