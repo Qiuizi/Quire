@@ -5,16 +5,15 @@ This directory contains a vendored copy of IronCalc 0.9.1, wired in through
 
 - `ironcalc/` — upstream `ironcalc` crate 0.9.1 (unmodified), MIT OR Apache-2.0.
 - `ironcalc_base/` — upstream `ironcalc_base` crate 0.9.1 with Quire's
-  V040-B10 compatibility patches, MIT OR Apache-2.0.
+  Excel compatibility patches, MIT OR Apache-2.0.
 
 Original license files are kept alongside each crate (`LICENSE-MIT`,
 `LICENSE-APACHE-2.0`, and `ironcalc_base/THIRD-PARTY-NOTICES.md`).
 
 ## Why vendored
 
-Quire's B10 formula-recalculation verification found three places where
-IronCalc 0.9.1 disagreed with Microsoft Excel on the 283-cell corpus
-(`crates/quire-office-meta/tests/fixtures/v040_b10_formula_corpus.xlsx`).
+Quire's formula-recalculation verification found three places where
+IronCalc 0.9.1 disagreed with Microsoft Excel on a 283-cell formula corpus
 Quire's wrapper layer cannot fix arbitrary nested formulas evaluated inside
 IronCalc, so the three fixes live in `ironcalc_base`:
 
@@ -37,7 +36,4 @@ IronCalc, so the three fixes live in `ironcalc_base`:
 Upstream's own `#[cfg(test)]` tests in `ironcalc_base/src/test/` still encode
 the old pre-fix behavior for early 1900 dates; they are not compiled or run by
 the Quire workspace gates (the crate is consumed as a dependency). All three
-edits are marked with `Quire patch (V040-B10)` comments in the source.
-
-See `docs/v040/xlsx-recalc-report.md` for the corpus, comparison results, and
-gate output.
+edits are marked with `Quire patch` comments in the source.

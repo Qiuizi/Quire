@@ -4,6 +4,42 @@
 
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.0] - 2026-12-31
+
+### Added
+
+- 新建文档：可创建 Markdown、纯文本、DOCX、XLSX 和 CSV 文件；Markdown 和 DOCX 提供空白、读书笔记、会议纪要模板。
+- XLSX 公式重算：基于 IronCalc 0.9.1，修改单元格后相关公式自动更新；保存时写入重算后的缓存值，公式保持不变。IronCalc 以源码形式放在 `third_party/ironcalc`（MIT OR Apache-2.0），其中 `ironcalc_base` 为兼容 Excel 修改了 3 处。
+- XLSX 公式栏：查看和编辑公式，编辑时高亮引用的单元格，并显示重算状态和公式错误。
+- XLSX 冻结窗格、按列筛选（只改变显示）和状态栏选区统计（计数、数值计数、求和、平均值）。
+- 内置打印预览与导出 PDF，可选导出范围、纸张、方向、页边距和缩放；导出完成后可在文件夹中显示文件。
+- 正文导出 Markdown：图片默认保存到同名的 `_assets` 文件夹，也可内嵌或不导出；可选附带批注。
+- 图片查看器：PNG、JPEG、WebP、GIF、BMP、SVG，支持缩放、适应窗口、EXIF 方向摆正、GIF 逐帧查看和同文件夹图片切换；书库新增「图片」分类和缩略图。
+- DOCX 编辑支持项目符号和编号列表、列表级别、超链接（外部链接和文档内书签）以及按节或整篇设置页边距。
+- HTML 安全预览：`.html` / `.htm` 渲染为网页，可切换源码编辑；脚本和事件属性被移除，外部资源被拦截。
+
+### Changed
+
+- 代码编辑改用 CodeMirror 6，编辑时也有行号和语法高亮。
+- 标题栏的 Quire 字标改用 Literata 衬线字形。
+- 书库数据升级到新的存储版本（schema v3）；升级后旧版本仍可打开书库。
+- 含无法识别字符的文本文件以只读方式打开，可另存为 UTF-8 副本。
+
+### Fixed
+
+- 应用内「设为默认应用」引导现在覆盖安装包登记的全部格式，包括 EPUB、CSV/TSV、HTML 和代码文件。
+- 修正书库侧栏按格式统计的文档数量。
+- 分屏时 `Ctrl+S` 保存当前有焦点的那一栏。
+- 编辑草稿统一保存在应用数据目录，不再写到源文件旁边；旧版本留在源文件旁的草稿会自动迁移或清理。
+
+### Known Issues
+
+- PPTX 只能阅读和放映，不能编辑，也不能导出 PDF。
+- 从 PDF 导出 Markdown 只提取文字层，属于尽力而为。
+- Word、Excel、CSV 导出 PDF 的分页与 Office 不完全一致。
+- DOCX 中的插图、页眉页脚、修订、公式和域仍为只读，导出时完整保留。
+- 安装包和 `quire.exe` 未代码签名。
+
 ## [0.3.0] - 2026-12-29
 
 Quire 的首个 GitHub 发布版本。
@@ -36,4 +72,5 @@ Quire 的首个 GitHub 发布版本。
 - `.html` 文件按代码文件打开，不当网页渲染，计划在 v0.3.1 修复。
 - 安装包和 `quire.exe` 未代码签名。
 
+[0.4.0]: https://github.com/Qiuizi/Quire/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Qiuizi/Quire/releases/tag/v0.3.0
