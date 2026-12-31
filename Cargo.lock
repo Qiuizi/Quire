@@ -3934,7 +3934,7 @@ dependencies = [
 
 [[package]]
 name = "quire"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "image",
  "lopdf",
@@ -3962,7 +3962,7 @@ dependencies = [
 
 [[package]]
 name = "quire-automation"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "clap",
  "quire-core",
@@ -3973,7 +3973,7 @@ dependencies = [
 
 [[package]]
 name = "quire-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "encoding_rs",
  "serde",
@@ -3983,7 +3983,7 @@ dependencies = [
 
 [[package]]
 name = "quire-docs"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "blake3",
  "quire-core",
@@ -3994,7 +3994,7 @@ dependencies = [
 
 [[package]]
 name = "quire-image"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "image",
  "quick-xml 0.38.4",
@@ -4005,7 +4005,7 @@ dependencies = [
 
 [[package]]
 name = "quire-md"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "comrak",
  "quire-core",
@@ -4013,7 +4013,7 @@ dependencies = [
 
 [[package]]
 name = "quire-office-meta"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "blake3",
  "calamine",
@@ -4029,7 +4029,7 @@ dependencies = [
 
 [[package]]
 name = "quire-pdf"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "hayro",
  "image",
@@ -4045,7 +4045,7 @@ dependencies = [
 
 [[package]]
 name = "quire-store"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "blake3",
  "chrono",
